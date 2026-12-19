@@ -6,6 +6,10 @@ Type an expression such as `x^2 + 2x + x^2` or `sqrt(2)*3`. Each entry in the hi
 
 `=` follows one rule: a plain name on the left defines it (`x = 2+4`, listed in the Vars tab and usable afterwards); anything else is an equation, checked if it has no unknowns (`2+4 = 6` → true) or solved if it has one (`2+4 = x` → `x = 6`, `x^2 = 4` → `x ∈ {-2, 2}`). math.js is the only parser and owns the variables; Algebrite only receives cleaned expressions. With **Store solutions** switched on (Settings tab, off by default), an equation with a single solution also defines its unknown.
 
+History (last 200 entries) and variables are saved in `localStorage` and restored on the next visit; **Clear** empties the history and keeps the variables.
+
+**Keys:** Enter evaluates, Shift+Enter adds a line, Up/Down browse earlier inputs, and Ctrl+R opens a fuzzy-finder-style search over them (Ctrl+R or Up/Down move through matches, Enter picks one into the input, Esc closes; each match is tagged `expr`, `def`, `eq` or `error`).
+
 ## Stack
 
 - [Vue 3](https://vuejs.org/) + [Pinia](https://pinia.vuejs.org/), TypeScript, [Vite](https://vite.dev/)

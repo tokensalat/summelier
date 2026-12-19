@@ -1,11 +1,21 @@
 import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
+import { nextTick } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 import { useCalcStore } from './calc.ts'
 import { useSettingsStore } from './settings.ts'
 
+const KEY = 'sumeral:state'
+let saved: Map<string, string>
+
 beforeEach(() => {
-  Object.assign(globalThis, { localStorage: { getItem: () => null, setItem: () => {} } })
+  saved = new Map()
+  Object.assign(globalThis, {
+    localStorage: {
+      getItem: (k: string) => saved.get(k) ?? null,
+      setItem: (k: string, v: string) => saved.set(k, v),
+    },
+  })
   setActivePinia(createPinia())
 })
 
@@ -51,4 +61,57 @@ test('single solutions are stored only when the setting is on', () => {
   useSettingsStore().storeSolutions = true
   store.evaluate('x+2 = 4')
   assert.equal(store.vars.x, '2')
+})
+
+test('history and variables survive a reload', async () => {
+  useCalcStore().evaluate('x = 2+4; x*2')
+  await nextTick()
+
+  setActivePinia(createPinia()) // a fresh "page load"
+  const store = useCalcStore()
+  assert.deepEqual(
+    store.history.map((e) => e.symbolic),
+    ['6', '12'],
+  )
+  assert.equal(store.vars.x, '2 + 4')
+})
+
+test('clear empties the history but keeps variables, and that is saved too', async () => {
+  const store = useCalcStore()
+  store.evaluate('x = 1')
+  store.clear()
+  await nextTick()
+  assert.deepEqual(store.history, [])
+  assert.deepEqual(JSON.parse(saved.get(KEY) ?? '{}'), { history: [], vars: { x: '1' } })
+})
+
+test('only the most recent 200 entries are saved', async () => {
+  const store = useCalcStore()
+  store.evaluate(Array.from({ length: 205 }, (_, i) => String(i)).join(';'))
+  await nextTick()
+  const { history } = JSON.parse(saved.get(KEY) ?? '{}')
+  assert.equal(history.length, 200)
+  assert.equal(history.at(-1).input, '204')
+})
+
+test('an unreadable save starts fresh', () => {
+  saved.set(KEY, '{not json')
+  const store = useCalcStore()
+  assert.deepEqual(store.history, [])
+  assert.deepEqual(store.vars, {})
+})
+
+test('a failing save does not break the app', async () => {
+  Object.assign(globalThis, {
+    localStorage: {
+      getItem: () => null,
+      setItem: () => {
+        throw new Error('quota')
+      },
+    },
+  })
+  const store = useCalcStore()
+  store.evaluate('1+1')
+  await nextTick()
+  assert.equal(store.history[0].symbolic, '2')
 })

@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { nextTick, ref, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from 'vue'
 import katex from 'katex'
 import { parse } from 'mathjs'
 import { useRegisterSW } from 'virtual:pwa-register/vue'
+import { useRecall } from './recall'
 import { useCalcStore } from './stores/calc'
 import { useSettingsStore } from './stores/settings'
 
@@ -21,7 +22,29 @@ const tabs = [
 const tab = ref<(typeof tabs)[number]['name']>('Calc')
 const screen = useTemplateRef('screen')
 const field = useTemplateRef('field')
+const searchField = useTemplateRef('searchField')
 const { needRefresh, updateServiceWorker } = useRegisterSW()
+const { step, reset, search, hits, openSearch, closeSearch, moveSearch, acceptSearch } = useRecall(
+  () => store.history.map((e) => ({ input: e.input, kind: e.error ? 'error' : (e.kind ?? '') })),
+  input,
+)
+
+// the finder lists up to VISIBLE matches, newest at the bottom (next to the prompt)
+const VISIBLE = 8
+const rows = computed(() => {
+  const skip = search.value?.skip ?? 0
+  const from = Math.max(0, skip - (VISIBLE - 1))
+  return hits.value
+    .slice(from, from + VISIBLE)
+    .map((h, k) => ({ ...h, i: from + k }))
+    .reverse()
+})
+
+function pick(i: number) {
+  acceptSearch(i)
+  field.value?.focus()
+  caretToEnd()
+}
 
 const tex = (s: string) => katex.renderToString(s, { throwOnError: false })
 const varTex = (name: string, expr: string) => tex(`${name} = ${parse(expr).toTex()}`)
@@ -31,17 +54,55 @@ function insert(name: string) {
   field.value?.focus()
 }
 
-// Enter submits, Shift+Enter inserts a newline
-function onEnter(e: KeyboardEvent) {
+function caretToEnd() {
+  nextTick(() => field.value?.setSelectionRange(input.value.length, input.value.length))
+}
+
+// Enter submits, Shift+Enter inserts a newline, Up/Down browse history from the first/last
+// line, Ctrl+R searches it
+function onKey(e: KeyboardEvent) {
   if (e.isComposing) return
+  const el = e.currentTarget as HTMLTextAreaElement
+  const plain = !(e.shiftKey || e.ctrlKey || e.altKey || e.metaKey)
+  if (e.key === 'Enter' && plain) {
+    e.preventDefault()
+    submit()
+  } else if (e.key === 'r' && e.ctrlKey && !e.altKey && !e.metaKey) {
+    e.preventDefault()
+    openSearch()
+    nextTick(() => searchField.value?.focus())
+  } else if (e.key === 'ArrowUp' && plain && !el.value.slice(0, el.selectionStart).includes('\n')) {
+    if (step(1)) caretToEnd()
+    e.preventDefault()
+  } else if (e.key === 'ArrowDown' && plain && !el.value.slice(el.selectionEnd).includes('\n')) {
+    if (step(-1)) caretToEnd()
+    e.preventDefault()
+  }
+}
+
+function onSearchKey(e: KeyboardEvent) {
+  if (e.isComposing) return
+  if ((e.ctrlKey && e.key === 'r') || e.key === 'ArrowUp') moveSearch(1)
+  else if (e.key === 'ArrowDown') moveSearch(-1)
+  else if (e.key === 'Enter') acceptSearch()
+  else if (e.key === 'Escape') closeSearch()
+  else return
   e.preventDefault()
-  submit()
+  if (e.key === 'Enter' || e.key === 'Escape') {
+    field.value?.focus()
+    caretToEnd()
+  }
+}
+
+function clear() {
+  if (confirm('Clear the history? Variables are kept.')) store.clear()
 }
 
 function submit() {
   if (!input.value.trim()) return
   store.evaluate(input.value)
   input.value = ''
+  reset()
 }
 
 // grow the input with its content
@@ -50,15 +111,14 @@ watch(input, () =>
     const el = field.value
     if (!el) return
     el.style.height = 'auto'
-    el.style.height = `${el.scrollHeight}px`
+    el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px` // + borders
   }),
 )
 
 // newest entry sits at the bottom, like the TI home screen
-watch(
-  () => [store.history.length, tab.value],
-  () => nextTick(() => screen.value?.scrollTo(0, screen.value.scrollHeight)),
-)
+const toBottom = () => nextTick(() => screen.value?.scrollTo(0, screen.value.scrollHeight))
+watch(() => [store.history.length, tab.value], toBottom)
+onMounted(toBottom)
 </script>
 
 <template>
@@ -152,21 +212,67 @@ expression has no free variables.</pre>
       </li>
     </ul>
 
-    <form @submit.prevent="submit">
-      <label for="expr">Expression</label>
-      <textarea
-        id="expr"
-        ref="field"
-        v-model="input"
-        rows="1"
-        autocomplete="off"
-        autocapitalize="off"
-        spellcheck="false"
-        autofocus
-        @keydown.enter.exact="onEnter"
-      />
-      <button type="submit">Enter</button>
-    </form>
+    <div class="dock">
+      <div v-if="search" class="finder" role="search">
+        <ul v-if="rows.length" class="matches" role="listbox" aria-label="Matches">
+          <li
+            v-for="r in rows"
+            :key="r.i"
+            role="option"
+            :aria-selected="r.i === search.skip"
+            @mousedown.prevent="pick(r.i)"
+          >
+            <code>{{ r.input.replaceAll('\n', ' ↵ ') }}</code>
+            <small :class="{ bad: r.kind === 'error' }">{{ r.kind }}</small>
+          </li>
+        </ul>
+        <p v-else class="none">no match</p>
+        <label class="prompt">
+          <span aria-hidden="true">›</span>
+          <input
+            ref="searchField"
+            v-model="search.query"
+            aria-label="Search history"
+            placeholder="search history"
+            autocomplete="off"
+            spellcheck="false"
+            @input="search.skip = 0"
+            @keydown="onSearchKey"
+            @blur="closeSearch"
+          />
+          <small>{{ hits.length ? search.skip + 1 : 0 }}/{{ hits.length }}</small>
+        </label>
+      </div>
+
+      <form @submit.prevent="submit">
+        <label for="expr">Expression</label>
+        <textarea
+          id="expr"
+          ref="field"
+          v-model="input"
+          rows="1"
+          autocomplete="off"
+          autocapitalize="off"
+          spellcheck="false"
+          autofocus
+          @input="reset"
+          @keydown="onKey"
+        />
+        <button type="submit" aria-label="Enter" title="Enter (Shift+Enter for a new line)">
+          ↵
+        </button>
+        <button
+          type="button"
+          class="clear"
+          aria-label="Clear history"
+          title="Clear history"
+          :disabled="!store.history.length"
+          @click="clear"
+        >
+          ⌫
+        </button>
+      </form>
+    </div>
 
     <div v-if="needRefresh" class="toast" role="status">
       New version available.

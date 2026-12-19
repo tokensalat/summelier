@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { calculate, locate, splitStatements } from './engine.ts'
+import { calculate, locate, restore, splitStatements } from './engine.ts'
 
 test('definitions are stored and used by later input', () => {
   const { define } = calculate('x = 2+4', {})
@@ -22,6 +22,13 @@ test('single solutions are stored only when asked', () => {
   assert.equal(calculate('x+2 = 4', {}).define, undefined)
   assert.deepEqual(calculate('x+2 = 4', {}, true).define, { name: 'x', expr: '2' })
   assert.equal(calculate('x^2 = 4', {}, true).define, undefined)
+})
+
+test('results say what kind of input they were', () => {
+  assert.equal(calculate('2+4', {}).kind, 'expr')
+  assert.equal(calculate('x = 1', {}).kind, 'def')
+  assert.equal(calculate('x+2 = 4', {}).kind, 'eq')
+  assert.equal(calculate('2+4 = 6', {}).kind, 'eq')
 })
 
 test('plain expressions still simplify', () => {
@@ -72,4 +79,24 @@ test('syntax errors point at the failing position', () => {
   assert.deepEqual(locate('(x+4', 4), { before: '(x+4', at: '\u00a0', after: '', col: 4, rest: '' })
   assert.equal(err('y = (2+').pos, 7) // offset into the right-hand side
   assert.deepEqual(locate('a\n(b\nc', 3), { before: 'a\n(', at: 'b', after: '', col: 1, rest: 'c' })
+})
+
+test('restore keeps good saved state and drops malformed parts', () => {
+  const good = calculate('2+4', {})
+  const entry = { input: '2+4', ...good }
+  assert.deepEqual(restore({ history: [entry], vars: { x: '2 + 4' } }), {
+    history: [entry],
+    vars: { x: '2 + 4' },
+  })
+  const bad = restore({
+    history: [entry, { input: 1 }, null, 'x'],
+    vars: { x: '2 + 4', y: '(1+', z: 5 },
+  })
+  assert.deepEqual(bad, { history: [entry], vars: { x: '2 + 4' } })
+  const located = { ...entry, error: 'oops', where: locate('(x+4', 4) }
+  assert.deepEqual(restore({ history: [located] }).history, [located])
+  assert.deepEqual(restore({ history: [{ ...located, where: { col: 'x' } }] }).history, [])
+  assert.deepEqual(restore({ history: [{ ...entry, kind: 'bogus' }] }).history, [])
+  assert.deepEqual(restore(null), { history: [], vars: {} })
+  assert.deepEqual(restore({ history: 'x', vars: [] }), { history: [], vars: {} })
 })

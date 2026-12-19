@@ -1,13 +1,25 @@
 import { defineStore } from 'pinia'
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 import { useSettingsStore } from './settings.ts'
-import { calculate, locate, splitStatements, type Entry, type Vars } from '../engine.ts'
+import { calculate, locate, restore, splitStatements, type Entry, type Vars } from '../engine.ts'
 
 export type { Entry }
 
+const KEY = 'sumeral:state'
+const MAX_HISTORY = 200
+
+function load() {
+  try {
+    return restore(JSON.parse(localStorage.getItem(KEY) ?? 'null'))
+  } catch {
+    return restore(null) // unreadable save: start fresh
+  }
+}
+
 export const useCalcStore = defineStore('calc', () => {
-  const history = ref<Entry[]>([])
-  const vars = ref<Vars>({})
+  const saved = load()
+  const history = ref<Entry[]>(saved.history)
+  const vars = ref<Vars>(saved.vars)
   const settings = useSettingsStore()
 
   function evaluateOne(input: string) {
@@ -30,9 +42,27 @@ export const useCalcStore = defineStore('calc', () => {
     splitStatements(input).forEach(evaluateOne)
   }
 
+  watch(
+    [history, vars],
+    () => {
+      try {
+        const state = { history: history.value.slice(-MAX_HISTORY), vars: vars.value }
+        localStorage.setItem(KEY, JSON.stringify(state))
+      } catch {
+        // storage full or unavailable: keep working, just don't persist
+      }
+    },
+    { deep: true },
+  )
+
+  /** Clears the display; variables stay (delete them individually). */
+  function clear() {
+    history.value = []
+  }
+
   function remove(name: string) {
     delete vars.value[name]
   }
 
-  return { history, vars, evaluate, remove }
+  return { history, vars, evaluate, remove, clear }
 })

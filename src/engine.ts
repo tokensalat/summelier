@@ -10,6 +10,8 @@ export interface Entry {
   numeric: string
   symbolic: string
   symbolicTex: string
+  /** What the input was: an expression, a definition or an equation. */
+  kind?: 'expr' | 'def' | 'eq'
   error?: string
   /** What the user might have meant; shown under the error. */
   hint?: string
@@ -107,6 +109,7 @@ function define(name: string, rhs: string, offset: number, vars: Vars): Result {
     )
   return {
     ...describe(node, `${name} = ${parsed.toTex()}`),
+    kind: 'def',
     define: { name, expr: str(node) },
   }
 }
@@ -118,7 +121,7 @@ function solve(lhs: string, rhs: string, offset: number, vars: Vars, store: bool
   const free = unknowns(l, r)
   if (!free.length) {
     const ok = String(equal(l.evaluate(), r.evaluate()))
-    return { inputTex, numeric: '', symbolic: ok, symbolicTex: `\\text{${ok}}` }
+    return { inputTex, kind: 'eq', numeric: '', symbolic: ok, symbolicTex: `\\text{${ok}}` }
   }
   if (free.length > 1)
     throw fail(
@@ -144,6 +147,7 @@ function solve(lhs: string, rhs: string, offset: number, vars: Vars, store: bool
     .split(/\s*&\s*/) ?? [tex]
   return {
     inputTex,
+    kind: 'eq',
     numeric: '',
     // a single root can also be stored as the unknown's value
     define: store && row.length === 1 ? { name: v, expr: str(parse(sol)) } : undefined,
@@ -166,7 +170,7 @@ function dispatch(input: string, vars: Vars, storeSolutions: boolean): Result {
   }
   if (sides.length === 1) {
     const parsed = parseAt(input)
-    return describe(expand(parsed, vars), parsed.toTex())
+    return { ...describe(expand(parsed, vars), parsed.toTex()), kind: 'expr' }
   }
   const [lhs, rhs] = sides
   const offset = lhs.length + 1 // position of rhs within the input
@@ -226,3 +230,39 @@ function splitTopLevel(input: string, seps: string): string[] {
 
 /** Statements are separated by `;` or a newline. */
 export const splitStatements = (input: string) => splitTopLevel(input, ';\n')
+
+const isStr = (v: unknown): v is string => typeof v === 'string'
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null
+
+const isWhere = (w: unknown) =>
+  isObj(w) && [w.before, w.at, w.after, w.rest].every(isStr) && typeof w.col === 'number'
+
+const isEntry = (e: unknown): e is Entry =>
+  isObj(e) &&
+  [e.input, e.inputTex, e.numeric, e.symbolic, e.symbolicTex].every(isStr) &&
+  (e.kind === undefined || (isStr(e.kind) && ['expr', 'def', 'eq'].includes(e.kind))) &&
+  (e.error === undefined || isStr(e.error)) &&
+  (e.hint === undefined || isStr(e.hint)) &&
+  (e.where === undefined || isWhere(e.where))
+
+const parses = (src: string) => {
+  try {
+    parse(src)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** Rebuild saved state, dropping anything malformed (storage may be stale or hand-edited). */
+export function restore(raw: unknown): { history: Entry[]; vars: Vars } {
+  const { history, vars } = isObj(raw) ? raw : {}
+  return {
+    history: Array.isArray(history) ? history.filter(isEntry) : [],
+    vars: Object.fromEntries(
+      Object.entries(isObj(vars) && !Array.isArray(vars) ? vars : {}).filter(
+        (kv): kv is [string, string] => isStr(kv[1]) && parses(kv[1]),
+      ),
+    ),
+  }
+}
