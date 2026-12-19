@@ -11,9 +11,29 @@ export interface Entry {
   symbolic: string
   symbolicTex: string
   error?: string
+  /** What the user might have meant; shown under the error. */
+  hint?: string
+  /** Where a syntax error occurred, ready to draw. */
+  where?: Where
 }
 
-export type Result = Omit<Entry, 'input' | 'error'> & { define?: { name: string; expr: string } }
+/** `input` cut around an error position: `at` is the failing character (a space past the end of a line). */
+export interface Where {
+  before: string
+  at: string
+  after: string
+  /** column of `at` within its line */
+  col: number
+  /** lines following the failing one */
+  rest: string
+}
+
+export type Result = Omit<Entry, 'input' | 'error' | 'hint' | 'where'> & {
+  define?: { name: string; expr: string }
+}
+
+const fail = (message: string, hint: string) => Object.assign(new Error(message), { hint })
+const EQ = /(?<![=<>!])=(?!=)/
 
 // math.js is the only parser and owns variables; Algebrite just gets cleaned strings.
 const str = (n: MathNode) => n.toString({ parenthesis: 'all' })
@@ -67,32 +87,61 @@ function describe(node: MathNode, inputTex: string): Result {
   }
 }
 
-function define(name: string, rhs: string, vars: Vars): Result {
-  const node = expand(parse(rhs), vars)
-  if (unknowns(node).includes(name)) throw new Error(`${name} is defined in terms of itself`)
+/** Parse `src`, which starts at `offset` within the full input, so error positions stay absolute. */
+function parseAt(src: string, offset = 0): MathNode {
+  try {
+    return parse(src)
+  } catch (e) {
+    if (typeof (e as { char?: number }).char === 'number') (e as { char: number }).char += offset
+    throw e
+  }
+}
+
+function define(name: string, rhs: string, offset: number, vars: Vars): Result {
+  const parsed = parseAt(rhs, offset)
+  const node = expand(parsed, vars)
+  if (unknowns(node).includes(name))
+    throw fail(
+      `${name} is defined in terms of itself`,
+      `Give ${name} a value first, or use another name.`,
+    )
   return {
-    ...describe(node, `${name} = ${parse(rhs).toTex()}`),
+    ...describe(node, `${name} = ${parsed.toTex()}`),
     define: { name, expr: str(node) },
   }
 }
 
-function solve(lhs: string, rhs: string, vars: Vars, store: boolean): Result {
-  const [l, r] = [expand(parse(lhs), vars), expand(parse(rhs), vars)]
-  const inputTex = `${parse(lhs).toTex()} = ${parse(rhs).toTex()}`
+function solve(lhs: string, rhs: string, offset: number, vars: Vars, store: boolean): Result {
+  const [pl, pr] = [parseAt(lhs), parseAt(rhs, offset)]
+  const [l, r] = [expand(pl, vars), expand(pr, vars)]
+  const inputTex = `${pl.toTex()} = ${pr.toTex()}`
   const free = unknowns(l, r)
   if (!free.length) {
     const ok = String(equal(l.evaluate(), r.evaluate()))
     return { inputTex, numeric: '', symbolic: ok, symbolicTex: `\\text{${ok}}` }
   }
-  if (free.length > 1) throw new Error(`Can't solve for several unknowns (${free.join(', ')})`)
+  if (free.length > 1)
+    throw fail(
+      `Can't solve for several unknowns (${free.join(', ')})`,
+      'Define all but one first, e.g. y = 2, then solve again.',
+    )
   const [v] = free
   const roots = `roots((${str(l)}) - (${str(r)}), ${v})`
-  const tex = cas(`printlatex(${roots})`)
+  let sol: string
+  let tex: string
+  try {
+    sol = cas(roots)
+    tex = cas(`printlatex(${roots})`)
+  } catch (e) {
+    throw fail(
+      (e as Error).message,
+      'Only polynomial equations can be solved, e.g. x^2 = 4 or 2x+1 = 7.',
+    )
+  }
   // several roots print as a one-row bmatrix: split them back out
   const row = /^\\begin\{bmatrix\}\s*(.*?)\s*\\end\{bmatrix\}$/s
     .exec(tex)?.[1]
     .split(/\s*&\s*/) ?? [tex]
-  const sol = cas(roots)
   return {
     inputTex,
     numeric: '',
@@ -103,19 +152,77 @@ function solve(lhs: string, rhs: string, vars: Vars, store: boolean): Result {
   }
 }
 
+function dispatch(input: string, vars: Vars, storeSolutions: boolean): Result {
+  const sides = input.split(EQ)
+  if (sides.length > 2) {
+    const parts = splitTopLevel(input, ',')
+    const perStatement = parts.length > 1 && parts.every((p) => p.split(EQ).length === 2)
+    throw fail(
+      'Only one "=" allowed',
+      perStatement
+        ? `Did you mean "${parts.join('; ')}"? Separate statements with ; or a new line.`
+        : 'Separate statements with ; or a new line.',
+    )
+  }
+  if (sides.length === 1) {
+    const parsed = parseAt(input)
+    return describe(expand(parsed, vars), parsed.toTex())
+  }
+  const [lhs, rhs] = sides
+  const offset = lhs.length + 1 // position of rhs within the input
+  return /^\s*[A-Za-z_]\w*\s*$/.test(lhs)
+    ? define(lhs.trim(), rhs, offset, vars)
+    : solve(lhs, rhs, offset, vars, storeSolutions)
+}
+
 /**
  * One input line, one rule for "=": a plain name on the left defines it,
  * anything else is an equation (checked if closed, solved if it has one unknown).
+ * Syntax errors carry `pos`, the 0-based index in `input` where parsing failed.
  */
 export function calculate(input: string, vars: Vars, storeSolutions = false): Result {
-  const sides = input.split(/(?<![=<>!])=(?!=)/)
-  if (sides.length > 2) throw new Error('Only one "=" allowed')
-  if (sides.length === 1) {
-    const node = expand(parse(input), vars)
-    return describe(node, parse(input).toTex())
+  try {
+    return dispatch(input, vars, storeSolutions)
+  } catch (e) {
+    const char = (e as { char?: number }).char
+    if (typeof char !== 'number') throw e
+    throw Object.assign(new Error((e as Error).message.replace(/ \(char \d+\)$/, '')), {
+      pos: char - 1,
+    })
   }
-  const [lhs, rhs] = sides
-  return /^\s*[A-Za-z_]\w*\s*$/.test(lhs)
-    ? define(lhs.trim(), rhs, vars)
-    : solve(lhs, rhs, vars, storeSolutions)
 }
+
+/** Cut `input` around the 0-based position `pos` of a syntax error. */
+export function locate(input: string, pos: number): Where {
+  const end = input.indexOf('\n', pos)
+  const lineEnd = end < 0 ? input.length : end
+  const onLine = pos < lineEnd
+  return {
+    before: input.slice(0, pos),
+    at: onLine ? input[pos] : '\u00a0',
+    after: onLine ? input.slice(pos + 1, lineEnd) : '',
+    col: pos - (input.lastIndexOf('\n', pos - 1) + 1),
+    rest: input.slice(lineEnd + 1),
+  }
+}
+
+/** Split at any of `seps`, but not inside brackets (`[1,2;3,4]`); trims and drops empty parts. */
+function splitTopLevel(input: string, seps: string): string[] {
+  const out: string[] = []
+  let depth = 0
+  let start = 0
+  for (let i = 0; i < input.length; i++) {
+    const c = input[i]
+    if ('([{'.includes(c)) depth++
+    else if (')]}'.includes(c)) depth = Math.max(0, depth - 1)
+    else if (depth === 0 && seps.includes(c)) {
+      out.push(input.slice(start, i))
+      start = i + 1
+    }
+  }
+  out.push(input.slice(start))
+  return out.map((s) => s.trim()).filter(Boolean)
+}
+
+/** Statements are separated by `;` or a newline. */
+export const splitStatements = (input: string) => splitTopLevel(input, ';\n')

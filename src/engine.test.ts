@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { calculate } from './engine.ts'
+import { calculate, locate, splitStatements } from './engine.ts'
 
 test('definitions are stored and used by later input', () => {
   const { define } = calculate('x = 2+4', {})
@@ -28,8 +28,40 @@ test('plain expressions still simplify', () => {
   assert.equal(calculate('2x + x', {}).symbolic, '3*x')
 })
 
+test('errors carry a hint at what was meant', () => {
+  assert.throws(
+    () => calculate('a=3, b=4', {}),
+    (e: { hint?: string }) => e.hint?.includes('"a=3; b=4"') ?? false,
+  )
+})
+
 test('bad input throws', () => {
   assert.throws(() => calculate('x = x+1', {}), /itself/)
   assert.throws(() => calculate('x+y = 1', {}), /several unknowns/)
   assert.throws(() => calculate('a = b = c', {}), /Only one/)
+})
+
+test('statements split on ; and newline, not inside brackets', () => {
+  assert.deepEqual(splitStatements('x = 1; y = [1,2;3,4]\nz = 3\n\n'), [
+    'x = 1',
+    'y = [1,2;3,4]',
+    'z = 3',
+  ])
+})
+
+test('syntax errors point at the failing position', () => {
+  const err = (input: string) => {
+    try {
+      calculate(input, {})
+    } catch (e) {
+      return e as Error & { pos?: number }
+    }
+    throw new Error('expected an error')
+  }
+  const e = err('(x+4')
+  assert.equal(e.pos, 4)
+  assert.equal(e.message, 'Parenthesis ) expected')
+  assert.deepEqual(locate('(x+4', 4), { before: '(x+4', at: '\u00a0', after: '', col: 4, rest: '' })
+  assert.equal(err('y = (2+').pos, 7) // offset into the right-hand side
+  assert.deepEqual(locate('a\n(b\nc', 3), { before: 'a\n(', at: 'b', after: '', col: 1, rest: 'c' })
 })

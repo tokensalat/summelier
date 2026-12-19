@@ -30,11 +30,28 @@ function insert(name: string) {
   field.value?.focus()
 }
 
+// Enter submits, Shift+Enter inserts a newline
+function onEnter(e: KeyboardEvent) {
+  if (e.isComposing) return
+  e.preventDefault()
+  submit()
+}
+
 function submit() {
   if (!input.value.trim()) return
   store.evaluate(input.value)
   input.value = ''
 }
+
+// grow the input with its content
+watch(input, () =>
+  nextTick(() => {
+    const el = field.value
+    if (!el) return
+    el.style.height = 'auto'
+    el.style.height = `${el.scrollHeight}px`
+  }),
+)
 
 // newest entry sits at the bottom, like the TI home screen
 watch(
@@ -73,7 +90,21 @@ watch(
     <section ref="screen" class="screen" role="tabpanel">
       <template v-if="tab === 'Calc'">
         <div v-for="(e, i) in store.history" :key="i" class="entry">
-          <div v-if="e.error" class="error">{{ e.input }}<br />{{ e.error }}</div>
+          <div v-if="e.error" class="error" :class="{ located: e.where }">
+            <template v-if="e.where">
+              <pre
+                class="src">{{ e.where.before }}<mark>{{ e.where.at }}</mark>{{ e.where.after }}</pre>
+              <div class="arrow" :style="{ '--col': e.where.col }" />
+              <div class="bubble">
+                {{ e.error }}<small v-if="e.hint" class="hint">{{ e.hint }}</small>
+              </div>
+              <pre v-if="e.where.rest" class="src">{{ e.where.rest }}</pre>
+            </template>
+            <template v-else>
+              <pre class="src">{{ e.input }}</pre>
+              {{ e.error }}<small v-if="e.hint" class="hint">{{ e.hint }}</small>
+            </template>
+          </div>
           <template v-else>
             <div class="in" v-html="tex(e.inputTex)" />
             <div v-if="e.symbolicTex" class="out" v-html="tex(e.symbolicTex)" />
@@ -107,7 +138,8 @@ expression has no free variables.</pre>
       <p v-else class="soon">{{ tab }} is coming soon.</p>
     </section>
 
-    <ul v-if="Object.keys(store.vars).length" class="vars" aria-label="Variables">
+    <ul class="vars" aria-label="Variables">
+      <li v-if="!Object.keys(store.vars).length" class="empty">No variables yet, try x = 2+4</li>
       <li v-for="(expr, name) in store.vars" :key="name">
         <button
           type="button"
@@ -129,14 +161,16 @@ expression has no free variables.</pre>
 
     <form @submit.prevent="submit">
       <label for="expr">Expression</label>
-      <input
+      <textarea
         id="expr"
         ref="field"
         v-model="input"
+        rows="1"
         autocomplete="off"
         autocapitalize="off"
         spellcheck="false"
         autofocus
+        @keydown.enter.exact="onEnter"
       />
       <button type="submit">Enter</button>
     </form>

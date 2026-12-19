@@ -154,7 +154,8 @@ nav button[aria-selected='true'] {
   color: var(--rose-ink);
 }
 
-input {
+input,
+textarea {
   flex: 1;
   min-width: 0;
   font: inherit;
@@ -163,11 +164,14 @@ input {
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background: var(--panel);
+  max-height: 8rem;
   color: var(--text);
+  resize: none;
   outline: none;
 }
 
-input:focus {
+input:focus,
+textarea:focus {
   border-color: var(--accent);
   box-shadow: 0 0 0 3px #a8c7fa55;
 }
@@ -287,4 +291,64 @@ nav button span {
   border-left-color: var(--line);
   background: var(--rose-ink);
   color: #fff;
+}
+
+.hint {
+  display: block;
+  margin-top: 0.15rem;
+  opacity: 0.8;
+}
+
+.error .src {
+  color: var(--rose-ink);
+  max-width: 100%;
+  margin: 0 0 0.15rem;
+  overflow-x: auto;
+  font:
+    0.95rem ui-monospace,
+    monospace;
+}
+
+.located {
+  padding: 0.35rem 0;
+  background: none;
+}
+
+.located .src {
+  color: var(--text);
+}
+
+.src mark {
+  border-radius: 2px;
+  background: var(--rose);
+  box-shadow: inset 0 -2px 0 var(--rose-ink);
+  color: var(--rose-ink);
+}
+
+.arrow {
+  width: 1ch;
+  height: 0.4rem;
+  margin-top: 0.3rem;
+  margin-left: calc(var(--col) * 1ch);
+  background: var(--rose);
+  font:
+    0.95rem ui-monospace,
+    monospace;
+  clip-path: polygon(50% 0, 0 100%, 100% 100%);
+}
+
+.bubble {
+  padding: 0.5rem 0.85rem;
+  border-radius: var(--radius);
+  background: var(--rose);
+  color: var(--rose-ink);
+}
+
+.bubble .hint {
+  opacity: 0.85;
+}
+
+.empty {
+  padding: 0.1rem 0;
+  color: var(--dim);
 }

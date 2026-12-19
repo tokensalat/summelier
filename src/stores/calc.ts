@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { useSettingsStore } from './settings'
-import { calculate, type Entry, type Vars } from '../engine'
+import { calculate, locate, splitStatements, type Entry, type Vars } from '../engine'
 
 export type { Entry }
 
@@ -10,7 +10,7 @@ export const useCalcStore = defineStore('calc', () => {
   const vars = ref<Vars>({})
   const settings = useSettingsStore()
 
-  function evaluate(input: string) {
+  function evaluateOne(input: string) {
     const entry: Entry = { input, inputTex: '', numeric: '', symbolic: '', symbolicTex: '' }
     try {
       const { define, ...result } = calculate(input, vars.value, settings.storeSolutions)
@@ -18,8 +18,16 @@ export const useCalcStore = defineStore('calc', () => {
       if (define) vars.value[define.name] = define.expr
     } catch (e) {
       entry.error = (e as Error).message
+      entry.hint = (e as { hint?: string }).hint
+      const pos = (e as { pos?: number }).pos
+      if (pos !== undefined) entry.where = locate(input, pos)
     }
     history.value.push(entry)
+  }
+
+  /** Runs each statement in order; a failing one is reported and the rest still run. */
+  function evaluate(input: string) {
+    splitStatements(input).forEach(evaluateOne)
   }
 
   function remove(name: string) {

@@ -10,6 +10,6 @@ export default defineConfig(
   tseslint.configs.recommended,
   vue.configs['flat/recommended'],
   { files: ['**/*.vue'], languageOptions: { parserOptions: { parser: tseslint.parser } } },
-  { rules: { 'vue/no-v-html': 'off' } }, // v-html only receives KaTeX output
+  { rules: { 'vue/no-v-html': 'off', 'no-undef': 'off' } }, // v-html only gets KaTeX output; TS checks undefined names
   prettier, // last: turns off rules that conflict with Prettier
 )
