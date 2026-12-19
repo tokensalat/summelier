@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { ref } from 'vue'
-import { matching, recent, useRecall } from './recall.ts'
+import { matching, onFirstLine, onLastLine, recent, useRecall } from './recall.ts'
 
 const r = (...inputs: string[]) => inputs.map((input) => ({ input, kind: 'expr' }))
 
@@ -17,6 +17,7 @@ test('recent lists each input once, newest first', () => {
 test('matching is a case-insensitive substring search', () => {
   assert.deepEqual(matching(r('x = 1', 'SIN(x)', 'y'), 'x'), r('x = 1', 'SIN(x)'))
   assert.deepEqual(matching(r('sin(x)'), 'SIN'), r('sin(x)'))
+  assert.deepEqual(matching(r('SIN(x)'), 'sin'), r('SIN(x)'))
 })
 
 test('up/down browse the past and bring back the draft', () => {
@@ -64,6 +65,9 @@ test('search finds matches, steps to older ones and accepts', () => {
   assert.equal(rc.hit.value?.input, 'x = 1')
   rc.moveSearch(-1)
   assert.equal(rc.hit.value?.input, 'x = 3')
+  rc.moveSearch(-1) // clamped at the newest match
+  assert.equal(rc.search.value!.skip, 0)
+  assert.equal(rc.hit.value?.input, 'x = 3')
   rc.acceptSearch()
   assert.equal(text.value, 'x = 3')
   assert.equal(rc.search.value, null)
@@ -84,4 +88,13 @@ test('search with no match leaves the text alone on accept', () => {
   assert.equal(text.value, 'keep')
   rc.moveSearch(1) // closed: ignored
   assert.equal(rc.search.value, null)
+})
+
+test('Up/Down only browse from the first/last line of a multi-line input', () => {
+  const t = 'ab\ncd\nef'
+  assert.ok(onFirstLine(t, 0) && onFirstLine(t, 2)) // before the first newline
+  assert.ok(!onFirstLine(t, 3) && !onFirstLine(t, 9))
+  assert.ok(onLastLine(t, 9) && onLastLine(t, 6))
+  assert.ok(!onLastLine(t, 5) && !onLastLine(t, 0))
+  assert.ok(onFirstLine('', 0) && onLastLine('', 0)) // single line: both
 })

@@ -43,7 +43,8 @@ const str = (n: MathNode) => n.toString({ parenthesis: 'all' })
 function cas(script: string): string {
   algebrite.run('clearall') // Algebrite keeps global state; never let it accumulate
   const out = algebrite.run(script)
-  if (out.startsWith('Stop:')) throw new Error(out.slice(5).trim())
+  const stop = out.indexOf('Stop:') // may follow echoed input, e.g. "simplify($ ? )\nStop: ..."
+  if (stop >= 0) throw new Error(out.slice(stop + 5).trim())
   return out
 }
 
@@ -173,6 +174,8 @@ function dispatch(input: string, vars: Vars, storeSolutions: boolean): Result {
     return { ...describe(expand(parsed, vars), parsed.toTex()), kind: 'expr' }
   }
   const [lhs, rhs] = sides
+  if (!lhs.trim() || !rhs.trim())
+    throw fail('Nothing on one side of "="', 'Write something on both sides, e.g. x = 2+4.')
   const offset = lhs.length + 1 // position of rhs within the input
   return /^\s*[A-Za-z_]\w*\s*$/.test(lhs)
     ? define(lhs.trim(), rhs, offset, vars)

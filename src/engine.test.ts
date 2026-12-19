@@ -100,3 +100,32 @@ test('restore keeps good saved state and drops malformed parts', () => {
   assert.deepEqual(restore(null), { history: [], vars: {} })
   assert.deepEqual(restore({ history: 'x', vars: [] }), { history: [], vars: {} })
 })
+
+test('an empty side of "=" is an error, not a definition or equation', () => {
+  for (const input of ['x =', '= 5', '=', 'x = ', ' = ']) {
+    assert.throws(
+      () => calculate(input, {}),
+      (e: Error & { hint?: string }) => /Nothing on one side/.test(e.message) && !!e.hint,
+      input,
+    )
+  }
+})
+
+test('Algebrite failures are errors even when it echoes the input first', () => {
+  assert.throws(() => calculate('$', {}), /syntax error/)
+})
+
+test('unsolvable equations carry a hint', () => {
+  for (const input of ['sqrt(x) = 2', 'x + 1 = x + 1', 'f(x) = x^2']) {
+    assert.throws(
+      () => calculate(input, {}),
+      (e: Error & { hint?: string }) => !!e.hint,
+      input,
+    )
+  }
+})
+
+test('a definition is stored with its variables substituted', () => {
+  const r = calculate('x = y + 1', { y: '2' })
+  assert.deepEqual(r.define, { name: 'x', expr: '2 + 1' }) // so deleting y later can't break x
+})

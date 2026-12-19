@@ -1,5 +1,9 @@
 import { computed, ref, type Ref } from 'vue'
 
+/** Up/Down browse history only when the caret has no further line to move to. */
+export const onFirstLine = (text: string, caret: number) => !text.slice(0, caret).includes('\n')
+export const onLastLine = (text: string, caret: number) => !text.slice(caret).includes('\n')
+
 /** A past input and what it was ("expr", "def", "eq", "error"). */
 export interface Recalled {
   input: string

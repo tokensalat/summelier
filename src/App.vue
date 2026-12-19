@@ -3,7 +3,7 @@ import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from 'vue'
 import katex from 'katex'
 import { parse } from 'mathjs'
 import { useRegisterSW } from 'virtual:pwa-register/vue'
-import { useRecall } from './recall'
+import { onFirstLine, onLastLine, useRecall } from './recall'
 import { useCalcStore } from './stores/calc'
 import { useSettingsStore } from './stores/settings'
 
@@ -71,10 +71,10 @@ function onKey(e: KeyboardEvent) {
     e.preventDefault()
     openSearch()
     nextTick(() => searchField.value?.focus())
-  } else if (e.key === 'ArrowUp' && plain && !el.value.slice(0, el.selectionStart).includes('\n')) {
+  } else if (e.key === 'ArrowUp' && plain && onFirstLine(el.value, el.selectionStart)) {
     if (step(1)) caretToEnd()
     e.preventDefault()
-  } else if (e.key === 'ArrowDown' && plain && !el.value.slice(el.selectionEnd).includes('\n')) {
+  } else if (e.key === 'ArrowDown' && plain && onLastLine(el.value, el.selectionEnd)) {
     if (step(-1)) caretToEnd()
     e.preventDefault()
   }
