@@ -2,7 +2,7 @@
   "name": "sumeral",
   "private": true,
   "license": "MIT",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -12,7 +12,8 @@
     "lint:fix": "eslint . --fix && stylelint \"**/*.css\" --fix",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "test": "node --test \"src/**/*.test.ts\""
+    "test": "node --test \"src/**/*.test.ts\"",
+    "coverage": "node --test --experimental-test-coverage --test-coverage-exclude=\"**/*.test.ts\" \"src/**/*.test.ts\""
   },
   "dependencies": {
     "algebrite": "^1.4.0",

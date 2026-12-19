@@ -1,5 +1,10 @@
 # Sumeral
 
+[![CI](https://github.com/tokensalat/sumeral/actions/workflows/ci.yml/badge.svg)](https://github.com/tokensalat/sumeral/actions/workflows/ci.yml)
+[![coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Ftokensalat.github.io%2Fsumeral%2Fcoverage.json)](https://github.com/tokensalat/sumeral/actions/workflows/ci.yml)
+
+**Live: <https://tokensalat.github.io/sumeral/>** (installable as an app from the browser)
+
 Mathematics in your pocket: an installable (PWA) calculator that gives both a numeric result and a simplified symbolic result, rendered with KaTeX.
 
 Type an expression such as `x^2 + 2x + x^2` or `sqrt(2)*3`. Each entry in the history shows the parsed input, the numeric value (when the expression has no free variables) and the simplified symbolic form.
@@ -38,7 +43,8 @@ npm install
 npm run dev       # start dev server
 npm run build     # type-check and build to dist/
 npm run preview   # serve the production build
-npm test          # engine checks (node:test)
+npm test          # tests (node:test)
+npm run coverage  # tests + line/branch coverage (CI publishes the line % as the badge)
 npm run lint      # ESLint (TS, Vue) + Stylelint (CSS); lint:fix to autofix
 npm run format    # Prettier; format:check to verify
 ```

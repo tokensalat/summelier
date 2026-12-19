@@ -7,6 +7,9 @@ import { onFirstLine, onLastLine, useRecall } from './recall'
 import { useCalcStore } from './stores/calc'
 import { useSettingsStore } from './stores/settings'
 
+const REPO = 'https://github.com/tokensalat/sumeral'
+const version = __APP_VERSION__
+const versionUrl = __APP_COMMIT__ ? `${REPO}/commit/${__APP_COMMIT__}` : REPO
 const store = useCalcStore()
 const settings = useSettingsStore()
 const input = ref('')
@@ -125,6 +128,14 @@ onMounted(toBottom)
   <div class="calc">
     <header>
       <h1>Sumeral</h1>
+      <a
+        class="version"
+        :href="versionUrl"
+        target="_blank"
+        rel="noopener"
+        title="View this build on GitHub"
+        >v{{ version }}</a
+      >
     </header>
 
     <nav role="tablist">

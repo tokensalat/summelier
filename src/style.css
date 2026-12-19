@@ -202,7 +202,19 @@ textarea:focus {
 header {
   display: flex;
   justify-content: space-between;
-  align-items: center;
+  align-items: baseline;
+}
+
+.version {
+  color: var(--dim);
+  font-size: 0.75rem;
+  text-decoration: none;
+  opacity: 0.6;
+}
+
+.version:hover {
+  text-decoration: underline;
+  opacity: 1;
 }
 
 h1 {

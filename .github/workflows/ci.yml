@@ -13,6 +13,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6 # v4/v5 can't fetch SHA-256 repositories
+        with:
+          fetch-depth: 0 # full history: the patch number is the commit count
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -20,10 +22,15 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run format:check
-      - run: npm test
+      - run: npm run coverage | tee coverage.txt
       - run: npm run build
         env:
           BASE: /sumeral/ # project page lives under /<repo>/
+      - name: Coverage badge data (shields.io endpoint, served with the site)
+        run: |
+          pct=$(awk -F'|' '/all files/ {gsub(/ /, "", $2); print $2}' coverage.txt)
+          color=$([ "${pct%.*}" -ge 90 ] && echo brightgreen || echo yellow)
+          printf '{"schemaVersion":1,"label":"coverage","message":"%s%%","color":"%s"}' "$pct" "$color" > dist/coverage.json
       - uses: actions/upload-pages-artifact@v3
         if: github.event_name == 'push'
         with:
