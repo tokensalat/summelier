@@ -22,7 +22,7 @@ const full = sha ? `${version.replace(/\.\d+$/, '')}.${count}+${sha}` : version
 
 export default defineConfig({
   define: { __APP_VERSION__: JSON.stringify(full), __APP_COMMIT__: JSON.stringify(sha) },
-  base: process.env.BASE ?? '/', // set to /<repo>/ for GitHub Pages
+  base: process.env.BASE ?? '/', // served from the domain root; set BASE for a subpath
   plugins: [
     vue(),
     VitePWA({

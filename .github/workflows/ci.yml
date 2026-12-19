@@ -24,8 +24,6 @@ jobs:
       - run: npm run format:check
       - run: npm run coverage | tee coverage.txt
       - run: npm run build
-        env:
-          BASE: /summelier/ # project page lives under /<repo>/
       - name: Coverage badge data (shields.io endpoint, served with the site)
         run: |
           pct=$(awk -F'|' '/all files/ {gsub(/ /, "", $2); print $2}' coverage.txt)
