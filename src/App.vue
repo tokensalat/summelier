@@ -19,9 +19,16 @@ const tabs = [
 ] as const
 const tab = ref<(typeof tabs)[number]['name'] | 'Settings'>('Calc')
 const screen = useTemplateRef('screen')
+const field = useTemplateRef('field')
 const { needRefresh, updateServiceWorker } = useRegisterSW()
 
 const tex = (s: string) => katex.renderToString(s, { throwOnError: false })
+const varTex = (name: string, expr: string) => tex(`${name} = ${parse(expr).toTex()}`)
+
+function insert(name: string) {
+  input.value += name
+  field.value?.focus()
+}
 
 function submit() {
   if (!input.value.trim()) return
@@ -86,11 +93,7 @@ a numeric value is shown when the
 expression has no free variables.</pre>
       <template v-else-if="tab === 'Vars'">
         <p v-if="!Object.keys(store.vars).length" class="soon">No variables yet. Try x = 2+4</p>
-        <div
-          v-for="(expr, name) in store.vars"
-          :key="name"
-          v-html="tex(`${name} = ${parse(expr).toTex()}`)"
-        />
+        <div v-for="(expr, name) in store.vars" :key="name" v-html="varTex(name, expr)" />
       </template>
       <label v-else-if="tab === 'Settings'" class="setting">
         <input v-model="settings.storeSolutions" type="checkbox" />
@@ -104,10 +107,31 @@ expression has no free variables.</pre>
       <p v-else class="soon">{{ tab }} is coming soon.</p>
     </section>
 
+    <ul v-if="Object.keys(store.vars).length" class="vars" aria-label="Variables">
+      <li v-for="(expr, name) in store.vars" :key="name">
+        <button
+          type="button"
+          class="chip"
+          :title="`Insert ${name}`"
+          @click="insert(name)"
+          v-html="varTex(name, expr)"
+        />
+        <button
+          type="button"
+          class="chip del"
+          :aria-label="`Delete ${name}`"
+          @click="store.remove(name)"
+        >
+          ×
+        </button>
+      </li>
+    </ul>
+
     <form @submit.prevent="submit">
       <label for="expr">Expression</label>
       <input
         id="expr"
+        ref="field"
         v-model="input"
         autocomplete="off"
         autocapitalize="off"

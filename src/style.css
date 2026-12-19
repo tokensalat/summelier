@@ -241,3 +241,50 @@ nav button span {
 .setting small {
   color: var(--dim);
 }
+
+.vars {
+  display: flex;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0;
+  overflow-x: auto;
+  list-style: none;
+}
+
+.vars li {
+  display: flex;
+  flex: none;
+  align-items: stretch;
+}
+
+.chip {
+  padding: 0.1rem 0.5rem;
+  border: 1px solid var(--line);
+  border-right: 0;
+  border-radius: var(--radius) 0 0 var(--radius);
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.chip:hover {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.chip.del {
+  padding-inline: 0.4rem;
+  border: 1px solid var(--rose);
+  border-left-color: var(--line);
+  border-radius: 0 var(--radius) var(--radius) 0;
+  background: var(--rose);
+  color: var(--rose-ink);
+}
+
+.chip.del:hover {
+  border-color: var(--rose-ink);
+  border-left-color: var(--line);
+  background: var(--rose-ink);
+  color: #fff;
+}
