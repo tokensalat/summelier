@@ -23,7 +23,7 @@
 html,
 body,
 #app {
-  height: 100%;
+  height: var(--vh, 100%);
   margin: 0;
   background: var(--bg);
   color: var(--text);
@@ -262,7 +262,20 @@ nav button span {
   color: var(--dim);
 }
 
+.varbar {
+  display: flex;
+  gap: 0.4rem;
+}
+
+.clearvars {
+  flex: none;
+  border-radius: var(--radius);
+  font-size: inherit;
+}
+
 .vars {
+  flex: 1;
+  min-width: 0;
   display: flex;
   gap: 0.4rem;
   margin: 0;

@@ -124,3 +124,22 @@ test('a save under the former app name is still loaded, and written under the ne
   await nextTick()
   assert.deepEqual(JSON.parse(saved.get(KEY) ?? '{}').vars, { x: '5', y: '5 + 1' })
 })
+
+test('functions persist across reload and survive clear', async () => {
+  const store = useCalcStore()
+  store.evaluate('f(x) = x^2')
+  store.clear()
+  await nextTick()
+  setActivePinia(createPinia()) // a fresh "page load"
+  const again = useCalcStore()
+  again.evaluate('f(3)')
+  assert.equal(again.history.at(-1)?.numeric, '9')
+})
+
+test('clearVars forgets variables and functions but keeps the history', () => {
+  const store = useCalcStore()
+  store.evaluate('x = 1; f(y) = y')
+  store.clearVars()
+  assert.deepEqual(store.vars, {})
+  assert.equal(store.history.length, 2)
+})

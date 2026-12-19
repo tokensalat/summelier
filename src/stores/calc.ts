@@ -63,9 +63,14 @@ export const useCalcStore = defineStore('calc', () => {
     history.value = []
   }
 
+  /** Forgets every variable and function; the history stays. */
+  function clearVars() {
+    vars.value = {}
+  }
+
   function remove(name: string) {
     delete vars.value[name]
   }
 
-  return { history, vars, evaluate, remove, clear }
+  return { history, vars, evaluate, remove, clear, clearVars }
 })

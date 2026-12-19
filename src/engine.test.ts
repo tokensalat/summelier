@@ -116,7 +116,7 @@ test('Algebrite failures are errors even when it echoes the input first', () => 
 })
 
 test('unsolvable equations carry a hint', () => {
-  for (const input of ['sqrt(x) = 2', 'x + 1 = x + 1', 'f(x) = x^2']) {
+  for (const input of ['sqrt(x) = 2', 'x + 1 = x + 1']) {
     assert.throws(
       () => calculate(input, {}),
       (e: Error & { hint?: string }) => !!e.hint,
@@ -128,4 +128,37 @@ test('unsolvable equations carry a hint', () => {
 test('a definition is stored with its variables substituted', () => {
   const r = calculate('x = y + 1', { y: '2' })
   assert.deepEqual(r.define, { name: 'x', expr: '2 + 1' }) // so deleting y later can't break x
+})
+
+test('functions are defined, stored and called', () => {
+  const def = calculate('f(x) = x^2', {})
+  assert.equal(def.kind, 'def')
+  assert.equal(def.define?.name, 'f')
+  const vars = { f: def.define!.expr }
+  const r = calculate('f(3)', vars)
+  assert.equal(r.numeric, '9')
+  assert.equal(r.symbolic, '9')
+  assert.equal(calculate('f(y+1)', vars).symbolic, 'y^2+2*y+1')
+})
+
+test('functions can use variables, other functions and several parameters', () => {
+  const f = calculate('f(x) = x^2', {}).define!.expr
+  const a = calculate('a = 3', {}).define!.expr
+  const g = calculate('g(x, y) = f(x) + y*a', { f, a }).define!
+  assert.equal(calculate('g(2, 5)', { f, a, g: g.expr }).numeric, '19')
+})
+
+test('function calls check arity; recursion is a hinted error', () => {
+  const f = calculate('f(x) = x', {}).define!.expr
+  assert.throws(() => calculate('f(1, 2)', { f }), /takes 1 argument, got 2/)
+  assert.throws(
+    () => calculate('f(x) = f(x-1)', {}),
+    (e: Error & { hint?: string }) => /itself/.test(e.message) && !!e.hint,
+  )
+})
+
+test('restore keeps stored functions', () => {
+  assert.deepEqual(restore({ history: [], vars: { f: 'f(x) = x ^ 2' } }).vars, {
+    f: 'f(x) = x ^ 2',
+  })
 })

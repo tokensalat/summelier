@@ -1,7 +1,16 @@
 import algebrite from 'algebrite'
-import { equal, evaluate, isSymbolNode, parse, type MathNode } from 'mathjs'
+import {
+  equal,
+  evaluate,
+  isFunctionAssignmentNode,
+  isFunctionNode,
+  isSymbolNode,
+  parse,
+  type FunctionAssignmentNode,
+  type MathNode,
+} from 'mathjs'
 
-/** Defined names → expression string (already fully expanded). */
+/** Defined names → expression string (already fully expanded); functions are stored as `f(x) = body`. */
 export type Vars = Record<string, string>
 
 export interface Entry {
@@ -48,12 +57,43 @@ function cas(script: string): string {
   return out
 }
 
+/** The function stored under `name`, if it is one. */
+function funcOf(vars: Vars, name: string): FunctionAssignmentNode | undefined {
+  const node = Object.hasOwn(vars, name) ? parse(vars[name]) : undefined
+  return node && isFunctionAssignmentNode(node) ? node : undefined
+}
+
 function expand(node: MathNode, vars: Vars): MathNode {
-  return node.transform((n, path) =>
-    isSymbolNode(n) && path !== 'fn' && Object.hasOwn(vars, n.name)
+  return node.transform((n, path) => {
+    if (isFunctionNode(n)) {
+      const f = funcOf(vars, n.fn.name)
+      if (f) {
+        if (f.params.length !== n.args.length)
+          throw fail(
+            `${f.name} takes ${f.params.length} argument${f.params.length === 1 ? '' : 's'}, got ${n.args.length}`,
+            `Call it like ${f.name}(${f.params.join(', ')}).`,
+          )
+        const args = n.args.map((a) => expand(a, vars))
+        const body = f.expr.transform((m, p) => {
+          const i = isSymbolNode(m) && p !== 'fn' ? f.params.indexOf(m.name) : -1
+          return i < 0 ? m : parse(`(${str(args[i])})`)
+        })
+        return expand(body, vars)
+      }
+    }
+    return isSymbolNode(n) && path !== 'fn' && Object.hasOwn(vars, n.name) && !funcOf(vars, n.name)
       ? parse(`(${vars[n.name]})`)
-      : n,
-  )
+      : n
+  })
+}
+
+/** `sqrt(x) = 2` is an equation, not a redefinition of sqrt. */
+const builtin = (name: string) => {
+  try {
+    return typeof evaluate(name) === 'function'
+  } catch {
+    return false
+  }
 }
 
 const isConstant = (name: string) => {
@@ -112,6 +152,30 @@ function define(name: string, rhs: string, offset: number, vars: Vars): Result {
     ...describe(node, `${name} = ${parsed.toTex()}`),
     kind: 'def',
     define: { name, expr: str(node) },
+  }
+}
+
+const CALL = /^\s*([A-Za-z_]\w*)\s*\(\s*([A-Za-z_]\w*(?:\s*,\s*[A-Za-z_]\w*)*)\s*\)\s*$/
+
+/** `f(x, y) = body`: stored with its other names already expanded, parameters kept free. */
+function defineFunction(name: string, params: string[], rhs: string, offset: number, vars: Vars) {
+  const parsed = parseAt(rhs, offset)
+  let self = false
+  parsed.traverse((n, path) => {
+    if (isFunctionNode(n) && n.fn.name === name && path !== 'fn') self = true
+  })
+  if (self)
+    throw fail(
+      `${name} is defined in terms of itself`,
+      `Recursion isn't supported; write ${name}'s body without calling ${name}.`,
+    )
+  const local = Object.fromEntries(Object.entries(vars).filter(([k]) => !params.includes(k)))
+  const node = expand(parsed, local)
+  const head = `${name}(${params.join(', ')})`
+  return {
+    ...describe(node, `${head} = ${parsed.toTex()}`),
+    kind: 'def' as const,
+    define: { name, expr: `${head} = ${str(node)}` },
   }
 }
 
@@ -177,6 +241,11 @@ function dispatch(input: string, vars: Vars, storeSolutions: boolean): Result {
   if (!lhs.trim() || !rhs.trim())
     throw fail('Nothing on one side of "="', 'Write something on both sides, e.g. x = 2+4.')
   const offset = lhs.length + 1 // position of rhs within the input
+  const call = CALL.exec(lhs)
+  if (call && !builtin(call[1])) {
+    const params = call[2].split(',').map((p) => p.trim())
+    return defineFunction(call[1], params, rhs, offset, vars)
+  }
   return /^\s*[A-Za-z_]\w*\s*$/.test(lhs)
     ? define(lhs.trim(), rhs, offset, vars)
     : solve(lhs, rhs, offset, vars, storeSolutions)

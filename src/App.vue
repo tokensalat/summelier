@@ -51,7 +51,10 @@ function pick(i: number) {
 }
 
 const tex = (s: string) => katex.renderToString(s, { throwOnError: false })
-const varTex = (name: string, expr: string) => tex(`${name} = ${parse(expr).toTex()}`)
+const varTex = (name: string, expr: string) => {
+  const node = parse(expr)
+  return tex(node.type === 'FunctionAssignmentNode' ? node.toTex() : `${name} = ${node.toTex()}`)
+}
 
 function insert(name: string) {
   input.value += name
@@ -100,6 +103,10 @@ function onSearchKey(e: KeyboardEvent) {
 
 function clear() {
   if (confirm('Clear the history? Variables are kept.')) store.clear()
+}
+
+function clearVars() {
+  if (confirm('Delete all variables and functions? The history is kept.')) store.clearVars()
 }
 
 function submit() {
@@ -203,26 +210,37 @@ expression has no free variables.</pre>
       <p v-else class="soon">{{ tab }} is coming soon.</p>
     </section>
 
-    <ul class="vars" aria-label="Variables">
-      <li v-if="!Object.keys(store.vars).length" class="empty">No variables yet, try x = 2+4</li>
-      <li v-for="(expr, name) in store.vars" :key="name">
-        <button
-          type="button"
-          class="chip"
-          :title="`Insert ${name}`"
-          @click="insert(name)"
-          v-html="varTex(name, expr)"
-        />
-        <button
-          type="button"
-          class="chip del"
-          :aria-label="`Delete ${name}`"
-          @click="store.remove(name)"
-        >
-          ×
-        </button>
-      </li>
-    </ul>
+    <div class="varbar">
+      <ul class="vars" aria-label="Variables">
+        <li v-if="!Object.keys(store.vars).length" class="empty">No variables yet, try x = 2+4</li>
+        <li v-for="(expr, name) in store.vars" :key="name">
+          <button
+            type="button"
+            class="chip"
+            :title="`Insert ${name}`"
+            @click="insert(name)"
+            v-html="varTex(name, expr)"
+          />
+          <button
+            type="button"
+            class="chip del"
+            :aria-label="`Delete ${name}`"
+            @click="store.remove(name)"
+          >
+            ×
+          </button>
+        </li>
+      </ul>
+      <button
+        v-if="Object.keys(store.vars).length"
+        type="button"
+        class="chip del clearvars"
+        title="Delete all variables"
+        @click="clearVars"
+      >
+        Clear all
+      </button>
+    </div>
 
     <div class="dock">
       <div v-if="search" class="finder" role="search">
