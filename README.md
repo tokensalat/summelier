@@ -4,6 +4,8 @@ Mathematics in your pocket: an installable (PWA) calculator that gives both a nu
 
 Type an expression such as `x^2 + 2x + x^2` or `sqrt(2)*3`. Each entry in the history shows the parsed input, the numeric value (when the expression has no free variables) and the simplified symbolic form.
 
+`=` follows one rule: a plain name on the left defines it (`x = 2+4`, listed in the Vars tab and usable afterwards); anything else is an equation, checked if it has no unknowns (`2+4 = 6` → true) or solved if it has one (`2+4 = x` → `x = 6`, `x^2 = 4` → `x ∈ {-2, 2}`). math.js is the only parser and owns the variables; Algebrite only receives cleaned expressions. With **Store solutions** switched on (gear icon, off by default), an equation with a single solution also defines its unknown.
+
 ## Stack
 
 - [Vue 3](https://vuejs.org/) + [Pinia](https://pinia.vuejs.org/), TypeScript, [Vite](https://vite.dev/)
@@ -32,6 +34,7 @@ npm install
 npm run dev       # start dev server
 npm run build     # type-check and build to dist/
 npm run preview   # serve the production build
+npm test          # engine checks (node:test)
 npm run lint      # ESLint (TS, Vue) + Stylelint (CSS); lint:fix to autofix
 npm run format    # Prettier; format:check to verify
 ```

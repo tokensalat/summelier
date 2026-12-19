@@ -1,37 +1,26 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
-import { parse } from 'mathjs'
-import { run } from 'algebrite'
+import { useSettingsStore } from './settings'
+import { calculate, type Entry, type Vars } from '../engine'
 
-export interface Entry {
-  input: string
-  inputTex: string
-  numeric: string
-  symbolic: string
-  symbolicTex: string
-  error?: string
-}
+export type { Entry }
 
 export const useCalcStore = defineStore('calc', () => {
   const history = ref<Entry[]>([])
+  const vars = ref<Vars>({})
+  const settings = useSettingsStore()
 
   function evaluate(input: string) {
     const entry: Entry = { input, inputTex: '', numeric: '', symbolic: '', symbolicTex: '' }
     try {
-      const node = parse(input)
-      entry.inputTex = node.toTex()
-      try {
-        entry.numeric = String(node.evaluate())
-      } catch {
-        // free variables: no numeric value, symbolic result still useful
-      }
-      entry.symbolic = run(`simplify(${input})`)
-      entry.symbolicTex = run(`printlatex(simplify(${input}))`)
+      const { define, ...result } = calculate(input, vars.value, settings.storeSolutions)
+      Object.assign(entry, result)
+      if (define) vars.value[define.name] = define.expr
     } catch (e) {
       entry.error = (e as Error).message
     }
     history.value.push(entry)
   }
 
-  return { history, evaluate }
+  return { history, vars, evaluate }
 })

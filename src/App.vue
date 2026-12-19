@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import { nextTick, ref, useTemplateRef, watch } from 'vue'
 import katex from 'katex'
+import { parse } from 'mathjs'
 import { useRegisterSW } from 'virtual:pwa-register/vue'
 import { useCalcStore } from './stores/calc'
+import { useSettingsStore } from './stores/settings'
 
 const store = useCalcStore()
+const settings = useSettingsStore()
 const input = ref('')
 const tabs = [
   { name: 'Calc', color: '#a8c7fa', icon: '＝' },
@@ -81,6 +84,18 @@ Try:
 Results are simplified symbolically;
 a numeric value is shown when the
 expression has no free variables.</pre>
+      <template v-else-if="tab === 'Vars'">
+        <p v-if="!Object.keys(store.vars).length" class="soon">No variables yet. Try x = 2+4</p>
+        <div
+          v-for="(expr, name) in store.vars"
+          :key="name"
+          v-html="tex(`${name} = ${parse(expr).toTex()}`)"
+        />
+      </template>
+      <label v-else-if="tab === 'Settings'" class="setting">
+        <input v-model="settings.storeSolutions" type="checkbox" />
+        Store solutions: a solved equation with one solution also defines the unknown
+      </label>
       <p v-else class="soon">{{ tab }} is coming soon.</p>
     </section>
 

@@ -220,3 +220,15 @@ nav button span {
 .entry:first-child {
   margin-top: auto;
 }
+
+.setting {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  position: static;
+}
+
+.setting input {
+  flex: none;
+  padding: 0;
+}

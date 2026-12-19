@@ -11,7 +11,8 @@
     "lint": "eslint . && stylelint \"**/*.css\"",
     "lint:fix": "eslint . --fix && stylelint \"**/*.css\" --fix",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "test": "node --test src/engine.test.ts"
   },
   "dependencies": {
     "algebrite": "^1.4.0",

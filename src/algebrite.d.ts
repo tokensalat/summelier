@@ -1,4 +1,7 @@
 declare module 'algebrite' {
-  /** Evaluate an Algebrite script; returns the printed result. */
-  export function run(script: string): string
+  const algebrite: {
+    /** Evaluate an Algebrite script; returns the printed result. */
+    run(script: string): string
+  }
+  export default algebrite
 }
