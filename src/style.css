@@ -146,12 +146,14 @@ nav button[aria-selected='true'] {
 .num,
 .error {
   display: inline-block;
-  align-self: flex-end;
   padding: 0.1rem 0.6rem;
   border-radius: var(--radius);
 }
 
 .num {
+  display: block;
+  width: fit-content;
+  margin-left: auto;
   font-size: 1em;
   background: var(--mint);
   color: var(--mint-ink);
