@@ -1,3 +1,7 @@
 dist
 dev-dist
 package-lock.json
+.beads
+.agents
+AGENTS.md
+CLAUDE.md
