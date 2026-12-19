@@ -232,3 +232,12 @@ nav button span {
   flex: none;
   padding: 0;
 }
+
+.setting span {
+  display: flex;
+  flex-direction: column;
+}
+
+.setting small {
+  color: var(--dim);
+}

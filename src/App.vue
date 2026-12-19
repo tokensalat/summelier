@@ -94,7 +94,12 @@ expression has no free variables.</pre>
       </template>
       <label v-else-if="tab === 'Settings'" class="setting">
         <input v-model="settings.storeSolutions" type="checkbox" />
-        Store solutions: a solved equation with one solution also defines the unknown
+        <span>
+          <strong>Store solutions</strong>
+          <small
+            >A single solution also defines the unknown: <code>x+2 = 4</code> sets x to 2.</small
+          >
+        </span>
       </label>
       <p v-else class="soon">{{ tab }} is coming soon.</p>
     </section>
