@@ -135,7 +135,10 @@ onMounted(toBottom)
 <template>
   <div class="calc">
     <header>
-      <h1><img :src="logo" alt="" />Summelier</h1>
+      <div>
+        <h1><img :src="logo" alt="" />Summelier</h1>
+        <p class="tagline" lang="de">Nachgerechnet und originalverkorkst in Massachusetts</p>
+      </div>
       <a
         class="version"
         :href="versionUrl"

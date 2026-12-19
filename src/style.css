@@ -205,6 +205,13 @@ header {
   align-items: baseline;
 }
 
+.tagline {
+  margin: 0.15rem 0 0;
+  color: var(--dim);
+  font-size: 0.75rem;
+  font-style: italic;
+}
+
 .version {
   color: var(--dim);
   font-size: 0.75rem;
