@@ -12,7 +12,7 @@
     "lint:fix": "eslint . --fix && stylelint \"**/*.css\" --fix",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "test": "node --test src/engine.test.ts"
+    "test": "node --test \"src/**/*.test.ts\""
   },
   "dependencies": {
     "algebrite": "^1.4.0",

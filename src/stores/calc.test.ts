@@ -1,0 +1,54 @@
+import assert from 'node:assert/strict'
+import { beforeEach, test } from 'node:test'
+import { createPinia, setActivePinia } from 'pinia'
+import { useCalcStore } from './calc.ts'
+import { useSettingsStore } from './settings.ts'
+
+beforeEach(() => {
+  Object.assign(globalThis, { localStorage: { getItem: () => null, setItem: () => {} } })
+  setActivePinia(createPinia())
+})
+
+test('statements run in order and definitions carry over', () => {
+  const store = useCalcStore()
+  store.evaluate('x = 2+4; y = x*2\nx+y')
+  assert.deepEqual(
+    store.history.map((e) => e.symbolic),
+    ['6', '12', '18'],
+  )
+  assert.equal(store.vars.x, '2 + 4')
+})
+
+test('a failing statement is reported and the rest still run', () => {
+  const store = useCalcStore()
+  store.evaluate('1+; 2+3')
+  assert.equal(store.history.length, 2)
+  assert.ok(store.history[0].error)
+  assert.equal(store.history[1].symbolic, '5')
+})
+
+test('errors keep their hint and position', () => {
+  const store = useCalcStore()
+  store.evaluate('a=3, b=4')
+  assert.match(store.history[0].hint ?? '', /a=3; b=4/)
+  store.evaluate('(x+4')
+  assert.equal(store.history[1].where?.col, 4)
+  assert.equal(store.history[1].where?.before, '(x+4')
+})
+
+test('remove forgets a variable', () => {
+  const store = useCalcStore()
+  store.evaluate('x = 1')
+  store.remove('x')
+  assert.deepEqual(store.vars, {})
+})
+
+test('single solutions are stored only when the setting is on', () => {
+  const store = useCalcStore()
+  store.evaluate('x+2 = 4')
+  assert.deepEqual(store.vars, {})
+
+  useSettingsStore().storeSolutions = true
+  store.evaluate('x+2 = 4')
+  assert.equal(store.vars.x, '2')
+})

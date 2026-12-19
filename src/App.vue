@@ -16,8 +16,9 @@ const tabs = [
   { name: 'Matrix', color: '#fdb7d0', icon: '▦' },
   { name: 'Vars', color: '#d4c1f5', icon: 'x' },
   { name: 'Docs', color: '#fff3b0', icon: 'ⓘ' },
+  { name: 'Settings', color: '#dfe2ea', icon: '⚙' },
 ] as const
-const tab = ref<(typeof tabs)[number]['name'] | 'Settings'>('Calc')
+const tab = ref<(typeof tabs)[number]['name']>('Calc')
 const screen = useTemplateRef('screen')
 const field = useTemplateRef('field')
 const { needRefresh, updateServiceWorker } = useRegisterSW()
@@ -64,14 +65,6 @@ watch(
   <div class="calc">
     <header>
       <h1>Sumeral</h1>
-      <button
-        class="gear"
-        aria-label="Settings"
-        :aria-pressed="tab === 'Settings'"
-        @click="tab = 'Settings'"
-      >
-        ⚙
-      </button>
     </header>
 
     <nav role="tablist">

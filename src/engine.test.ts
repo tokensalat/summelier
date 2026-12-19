@@ -35,6 +35,14 @@ test('errors carry a hint at what was meant', () => {
   )
 })
 
+test('unsolvable equations explain what can be solved', () => {
+  assert.throws(
+    () => calculate('sin(x) = 0', {}),
+    (e: Error & { hint?: string }) =>
+      /not a polynomial/.test(e.message) && /polynomial/.test(e.hint ?? ''),
+  )
+})
+
 test('bad input throws', () => {
   assert.throws(() => calculate('x = x+1', {}), /itself/)
   assert.throws(() => calculate('x+y = 1', {}), /several unknowns/)

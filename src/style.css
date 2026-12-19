@@ -82,6 +82,14 @@ nav button {
   cursor: pointer;
 }
 
+/* Settings: far right, and pinned there when the tab bar scrolls */
+nav button:last-child {
+  position: sticky;
+  right: 0;
+  margin-left: auto;
+  background: var(--bg);
+}
+
 nav button:hover {
   color: var(--text);
 }
@@ -198,23 +206,6 @@ h1 {
   font-size: 1.25rem;
   font-weight: 700;
   letter-spacing: -0.01em;
-}
-
-.gear {
-  border: 0;
-  background: none;
-  font-size: 1.4rem;
-  line-height: 1;
-  color: var(--dim);
-  cursor: pointer;
-  padding: 0.25rem 0.5rem;
-  border-radius: var(--radius);
-}
-
-.gear:hover,
-.gear[aria-pressed='true'] {
-  color: var(--accent-ink);
-  background: var(--accent);
 }
 
 nav button span {

@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
-import { useSettingsStore } from './settings'
-import { calculate, locate, splitStatements, type Entry, type Vars } from '../engine'
+import { useSettingsStore } from './settings.ts'
+import { calculate, locate, splitStatements, type Entry, type Vars } from '../engine.ts'
 
 export type { Entry }
 
