@@ -1,6 +1,8 @@
 # Summelier
 
-_Nachgerechnet und originalverkorkst in Massachusetts._
+> _Nachgerechnet und originalverkorkst in Massachusetts._
+>
+> – frei nach Loriot
 
 [![CI](https://github.com/tokensalat/summelier/actions/workflows/ci.yml/badge.svg)](https://github.com/tokensalat/summelier/actions/workflows/ci.yml)
 [![coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fsummelier.app%2Fcoverage.json)](https://github.com/tokensalat/summelier/actions/workflows/ci.yml)
