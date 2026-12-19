@@ -30,7 +30,7 @@ export const useCalcStore = defineStore('calc', () => {
     } catch (e) {
       entry.error = (e as Error).message
     }
-    history.value.unshift(entry)
+    history.value.push(entry)
   }
 
   return { history, evaluate }

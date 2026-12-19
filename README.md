@@ -12,6 +12,19 @@ Type an expression such as `x^2 + 2x + x^2` or `sqrt(2)*3`. Each entry in the hi
 - [KaTeX](https://katex.org/) for rendering
 - [vite-plugin-pwa](https://vite-pwa-org.netlify.app/) for offline use and installation
 
+## Color scheme
+
+Light pastel. Pastels are used for fills (tabs, chips, buttons) and are always paired with a dark ink of the same hue, since pastel text on white fails contrast. Tokens live in `src/style.css`.
+
+| Role           | Color                                                                                            | Ink / use                                     |
+| -------------- | ------------------------------------------------------------------------------------------------ | --------------------------------------------- |
+| Background     | `#f7f5fb`                                                                                        | lavender-tinted white; panels are `#fff`      |
+| Text / dim     | `#2a2640` / `#6b6785`                                                                            | body / secondary                              |
+| Accent (blue)  | `#a8c7fa`                                                                                        | Enter button, focus ring, gear; ink `#1f3a6b` |
+| Numeric (mint) | `#b5ead7`                                                                                        | numeric result chip; ink `#1d5c47`            |
+| Error (rose)   | `#ffd1d6`                                                                                        | error chip; ink `#8a1c2b`                     |
+| Tabs           | Calc `#a8c7fa`, Graph `#b5ead7`, CAS `#ffd6a5`, Matrix `#fdb7d0`, Vars `#d4c1f5`, Docs `#fff3b0` | one hue per tab; active tab filled            |
+
 ## Development
 
 ```sh
@@ -19,6 +32,8 @@ npm install
 npm run dev       # start dev server
 npm run build     # type-check and build to dist/
 npm run preview   # serve the production build
+npm run lint      # ESLint (TS, Vue) + Stylelint (CSS); lint:fix to autofix
+npm run format    # Prettier; format:check to verify
 ```
 
 ## License
