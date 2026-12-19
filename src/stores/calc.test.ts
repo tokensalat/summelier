@@ -5,7 +5,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { useCalcStore } from './calc.ts'
 import { useSettingsStore } from './settings.ts'
 
-const KEY = 'sumeral:state'
+const KEY = 'summelier:state'
 let saved: Map<string, string>
 
 beforeEach(() => {
@@ -114,4 +114,13 @@ test('a failing save does not break the app', async () => {
   store.evaluate('1+1')
   await nextTick()
   assert.equal(store.history[0].symbolic, '2')
+})
+
+test('a save under the former app name is still loaded, and written under the new one', async () => {
+  saved.set('sumeral:state', JSON.stringify({ history: [], vars: { x: '5' } }))
+  const store = useCalcStore()
+  assert.deepEqual(store.vars, { x: '5' })
+  store.evaluate('y = x + 1')
+  await nextTick()
+  assert.deepEqual(JSON.parse(saved.get(KEY) ?? '{}').vars, { x: '5', y: '5 + 1' })
 })

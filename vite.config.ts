@@ -27,11 +27,11 @@ export default defineConfig({
     vue(),
     VitePWA({
       registerType: 'prompt',
-      // Icons + head links generated from public/favicon.svg
-      pwaAssets: {},
+      // Icons + head links generated from public/favicon.svg, see pwa-assets.config.ts
+      pwaAssets: { config: true },
       manifest: {
-        name: 'Sumeral',
-        short_name: 'Sumeral',
+        name: 'Summelier',
+        short_name: 'Summelier',
         description: 'Mathematics in your pocket',
         theme_color: '#1e3a8a',
         background_color: '#ffffff',

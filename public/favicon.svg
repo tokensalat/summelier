@@ -1,1 +1,22 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="96" fill="#1e3a8a"/><text x="256" y="370" font-family="Georgia,serif" font-size="340" text-anchor="middle" fill="#fff">&#931;</text></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#a8c7fa"/>
+  <!-- glass -->
+  <path d="M168 120h176c0 108-40 170-88 170s-88-62-88-170z" fill="#fff"/>
+  <!-- wine -->
+  <path d="M176 188h160c-6 66-38 92-80 92s-74-26-80-92z" fill="#fdb7d0"/>
+  <!-- stem and foot -->
+  <rect x="246" y="288" width="20" height="84" fill="#fff"/>
+  <rect x="192" y="366" width="128" height="20" rx="10" fill="#fff"/>
+  <!-- face -->
+  <circle cx="226" cy="222" r="9" fill="#2a2640"/>
+  <circle cx="286" cy="222" r="9" fill="#2a2640"/>
+  <path d="M238 244q18 18 36 0" fill="none" stroke="#2a2640" stroke-width="8" stroke-linecap="round"/>
+  <circle cx="204" cy="244" r="9" fill="#fff" opacity=".55"/>
+  <circle cx="308" cy="244" r="9" fill="#fff" opacity=".55"/>
+  <!-- sums -->
+  <g stroke="#fff" stroke-width="14" stroke-linecap="round">
+    <path d="M392 96v44M370 118h44"/>
+    <path d="M118 150v28M104 164h28" stroke-width="10"/>
+    <path d="M404 262v24M392 274h24" stroke-width="9"/>
+  </g>
+</svg>

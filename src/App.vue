@@ -7,7 +7,8 @@ import { onFirstLine, onLastLine, useRecall } from './recall'
 import { useCalcStore } from './stores/calc'
 import { useSettingsStore } from './stores/settings'
 
-const REPO = 'https://github.com/tokensalat/sumeral'
+const logo = `${import.meta.env.BASE_URL}favicon.svg`
+const REPO = 'https://github.com/tokensalat/summelier'
 const version = __APP_VERSION__
 const versionUrl = __APP_COMMIT__ ? `${REPO}/commit/${__APP_COMMIT__}` : REPO
 const store = useCalcStore()
@@ -127,7 +128,7 @@ onMounted(toBottom)
 <template>
   <div class="calc">
     <header>
-      <h1>Sumeral</h1>
+      <h1><img :src="logo" alt="" />Summelier</h1>
       <a
         class="version"
         :href="versionUrl"

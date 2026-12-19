@@ -5,12 +5,15 @@ import { calculate, locate, restore, splitStatements, type Entry, type Vars } fr
 
 export type { Entry }
 
-const KEY = 'sumeral:state'
+const KEY = 'summelier:state'
+const LEGACY_KEY = 'sumeral:state' // the app's former name: still read once so saves survive
 const MAX_HISTORY = 200
 
 function load() {
   try {
-    return restore(JSON.parse(localStorage.getItem(KEY) ?? 'null'))
+    return restore(
+      JSON.parse(localStorage.getItem(KEY) ?? localStorage.getItem(LEGACY_KEY) ?? 'null'),
+    )
   } catch {
     return restore(null) // unreadable save: start fresh
   }

@@ -4,7 +4,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { nextTick } from 'vue'
 import { useSettingsStore } from './settings.ts'
 
-const KEY = 'sumeral:settings'
+const KEY = 'summelier:settings'
 let saved: Map<string, string>
 
 beforeEach(() => {
@@ -34,4 +34,9 @@ test('changes are saved and restored', async () => {
 test('a corrupt saved value falls back to defaults', () => {
   saved.set(KEY, '{not json')
   assert.equal(useSettingsStore().storeSolutions, false)
+})
+
+test('a setting saved under the former app name is still loaded', () => {
+  saved.set('sumeral:settings', JSON.stringify({ storeSolutions: true }))
+  assert.equal(useSettingsStore().storeSolutions, true)
 })

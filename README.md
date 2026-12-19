@@ -1,9 +1,9 @@
-# Sumeral
+# Summelier
 
-[![CI](https://github.com/tokensalat/sumeral/actions/workflows/ci.yml/badge.svg)](https://github.com/tokensalat/sumeral/actions/workflows/ci.yml)
-[![coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Ftokensalat.github.io%2Fsumeral%2Fcoverage.json)](https://github.com/tokensalat/sumeral/actions/workflows/ci.yml)
+[![CI](https://github.com/tokensalat/summelier/actions/workflows/ci.yml/badge.svg)](https://github.com/tokensalat/summelier/actions/workflows/ci.yml)
+[![coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Ftokensalat.github.io%2Fsummelier%2Fcoverage.json)](https://github.com/tokensalat/summelier/actions/workflows/ci.yml)
 
-**Live: <https://tokensalat.github.io/sumeral/>** (installable as an app from the browser)
+**Live: <https://tokensalat.github.io/summelier/>** (installable as an app from the browser)
 
 Mathematics in your pocket: an installable (PWA) calculator that gives both a numeric result and a simplified symbolic result, rendered with KaTeX.
 
