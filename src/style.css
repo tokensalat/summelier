@@ -763,11 +763,26 @@ nav button span {
   min-width: 10rem;
   max-width: min(20rem, calc(100vw - 1rem));
   padding: 0.25rem;
-  overflow: hidden;
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background: var(--panel);
   box-shadow: 0 -4px 16px rgb(42 38 64 / 12%);
+}
+
+/* Callout pointing down at the chip; z-index -1 keeps the buttons above it
+   and lets its fill hide the menu's bottom border where they meet. */
+.pastemenu::after {
+  content: '';
+  position: absolute;
+  bottom: calc(-0.35rem - 1px);
+  left: clamp(0.75rem, calc(var(--anchor) - var(--left) - 1px - 0.35rem), calc(100% - 1.5rem));
+  z-index: -1;
+  width: 0.7rem;
+  height: 0.7rem;
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+  transform: rotate(45deg);
 }
 
 .pastemenu button[type='button'] {
