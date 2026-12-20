@@ -1,0 +1,69 @@
+import { onFirstLine, onLastLine } from './recall.ts'
+
+/** The parts of a keyboard event the key decisions depend on. */
+export interface KeyPress {
+  key: string
+  shiftKey: boolean
+  ctrlKey: boolean
+  metaKey: boolean
+  altKey: boolean
+  isComposing: boolean
+}
+
+/** The input text and its selection, as the textarea reports them. */
+export interface EditorState {
+  text: string
+  start: number
+  end: number
+}
+
+export type EditorAction =
+  { type: 'none' } | { type: 'submit' } | { type: 'openSearch' } | { type: 'step'; dir: 1 | -1 }
+
+export type FinderAction =
+  { type: 'none' } | { type: 'moveSearch'; dir: 1 | -1 } | { type: 'accept' } | { type: 'close' }
+
+const NONE = { type: 'none' } as const
+
+/** Enter submits, Shift+Enter is a newline, Up/Down browse history at the edges of the input. */
+export function editorKeyAction(press: KeyPress, editor: EditorState): EditorAction {
+  if (press.isComposing) return NONE
+  const plain = !(press.shiftKey || press.ctrlKey || press.altKey || press.metaKey)
+  if (press.key === 'Enter') return plain ? { type: 'submit' } : NONE
+  if (press.key === 'r') {
+    return press.ctrlKey && !press.altKey && !press.metaKey ? { type: 'openSearch' } : NONE
+  }
+  if (!plain) return NONE
+  if (press.key === 'ArrowUp' && onFirstLine(editor.text, editor.start)) {
+    return { type: 'step', dir: 1 }
+  }
+  if (press.key === 'ArrowDown' && onLastLine(editor.text, editor.end)) {
+    return { type: 'step', dir: -1 }
+  }
+  return NONE
+}
+
+/** Up and Ctrl+R go to older matches, Down to newer; Enter accepts, Escape closes. */
+export function finderKeyAction(press: KeyPress): FinderAction {
+  if (press.isComposing) return NONE
+  if ((press.ctrlKey && press.key === 'r') || press.key === 'ArrowUp') {
+    return { type: 'moveSearch', dir: 1 }
+  }
+  if (press.key === 'ArrowDown') return { type: 'moveSearch', dir: -1 }
+  if (press.key === 'Enter') return { type: 'accept' }
+  if (press.key === 'Escape') return { type: 'close' }
+  return NONE
+}
+
+/** The newest `visible` matches from `skip` back, newest at the bottom, each with its index. */
+export function finderRows<T>(
+  hits: readonly T[],
+  skip: number,
+  visible: number,
+): (T & { i: number })[] {
+  const from = Math.max(0, skip - (visible - 1))
+  return hits
+    .slice(from, from + visible)
+    .map((hit, k) => ({ ...hit, i: from + k }))
+    .reverse()
+}

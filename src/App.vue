@@ -4,7 +4,8 @@ import katex from 'katex'
 import GraphTab from './GraphTab.vue'
 import { parse } from 'mathjs'
 import { useRegisterSW } from 'virtual:pwa-register/vue'
-import { onFirstLine, onLastLine, useRecall } from './recall'
+import { useRecall } from './recall'
+import { editorKeyAction, finderKeyAction, finderRows } from './keys'
 import { funcOf } from './engine'
 import { useCalcStore } from './stores/calc'
 import { useGraphStore } from './stores/graph'
@@ -42,14 +43,7 @@ const { step, reset, search, hits, openSearch, closeSearch, moveSearch, acceptSe
 
 // the finder lists up to VISIBLE matches, newest at the bottom (next to the prompt)
 const VISIBLE = 8
-const rows = computed(() => {
-  const skip = search.value?.skip ?? 0
-  const from = Math.max(0, skip - (VISIBLE - 1))
-  return hits.value
-    .slice(from, from + VISIBLE)
-    .map((h, k) => ({ ...h, i: from + k }))
-    .reverse()
-})
+const rows = computed(() => finderRows(hits.value, search.value?.skip ?? 0, VISIBLE))
 
 function pick(i: number) {
   acceptSearch(i)
@@ -89,37 +83,30 @@ function caretToEnd() {
 // Enter submits, Shift+Enter inserts a newline, Up/Down browse history from the first/last
 // line, Ctrl+R searches it
 function onKey(e: KeyboardEvent) {
-  if (e.isComposing) return
   const el = e.currentTarget as HTMLTextAreaElement
-  const plain = !(e.shiftKey || e.ctrlKey || e.altKey || e.metaKey)
-  if (e.key === 'Enter' && plain) {
-    e.preventDefault()
-    submit()
-  } else if (e.key === 'r' && e.ctrlKey && !e.altKey && !e.metaKey) {
-    e.preventDefault()
+  const action = editorKeyAction(e, {
+    text: el.value,
+    start: el.selectionStart,
+    end: el.selectionEnd,
+  })
+  if (action.type === 'none') return
+  e.preventDefault()
+  if (action.type === 'submit') submit()
+  else if (action.type === 'openSearch') {
     openSearch()
     nextTick(() => searchField.value?.focus())
-  } else if (e.key === 'ArrowUp' && plain && onFirstLine(el.value, el.selectionStart)) {
-    if (step(1)) caretToEnd()
-    e.preventDefault()
-  } else if (e.key === 'ArrowDown' && plain && onLastLine(el.value, el.selectionEnd)) {
-    if (step(-1)) caretToEnd()
-    e.preventDefault()
-  }
+  } else if (step(action.dir)) caretToEnd()
 }
 
 function onSearchKey(e: KeyboardEvent) {
-  if (e.isComposing) return
-  if ((e.ctrlKey && e.key === 'r') || e.key === 'ArrowUp') moveSearch(1)
-  else if (e.key === 'ArrowDown') moveSearch(-1)
-  else if (e.key === 'Enter') acceptSearch()
-  else if (e.key === 'Escape') closeSearch()
-  else return
+  const action = finderKeyAction(e)
+  if (action.type === 'none') return
   e.preventDefault()
-  if (e.key === 'Enter' || e.key === 'Escape') {
-    field.value?.focus()
-    caretToEnd()
-  }
+  if (action.type === 'moveSearch') return moveSearch(action.dir)
+  if (action.type === 'accept') acceptSearch()
+  else closeSearch()
+  field.value?.focus()
+  caretToEnd()
 }
 
 const onGraph = computed(() => tab.value === 'Graph')
