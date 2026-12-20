@@ -21,7 +21,7 @@ Apply with `coding-generic`. Project: Vue 3 + Pinia + Vite, ESM, Prettier (no se
 - Small pure functions in `.ts` modules (see `engine.ts`, `graph.ts`); components stay thin.
 - Array methods (`map`/`filter`/`reduce`) over index loops when clearer. Optional chaining and `??` over manual checks.
 - Throw `Error` subclasses or return typed results; never throw strings.
-- No default exports for modules; named exports.
+- Named exports for modules. Default exports only where a tool requires one (`vite.config.ts`, `eslint.config.js`, Vue SFCs).
 
 ## Vue
 
