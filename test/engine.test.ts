@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { calculate, locate, restore, splitStatements } from './engine.ts'
+import { calculate, endsStatement, locate, restore, splitStatements } from '../src/engine.ts'
 
 test('definitions are stored and used by later input', () => {
   const { define } = calculate('x = 2+4', {})
@@ -161,4 +161,31 @@ test('restore keeps stored functions', () => {
   assert.deepEqual(restore({ history: [], vars: { f: 'f(x) = x ^ 2' } }).vars, {
     f: 'f(x) = x ^ 2',
   })
+})
+
+test('several roots are listed as a set, one per root', () => {
+  const two = calculate('x^2 = 4', {})
+  assert.equal(two.symbolic, 'x = [-2,2]')
+  assert.equal(two.symbolicTex, 'x \\in \\{ -2,\\ 2 \\}')
+  assert.equal(calculate('x^3 = x', {}).symbolicTex, 'x \\in \\{ -1,\\ 0,\\ 1 \\}')
+})
+
+test('a single root is shown as an assignment', () => {
+  assert.equal(calculate('x+2 = 4', {}).symbolicTex, 'x = 2')
+  assert.equal(calculate('x^2 = 0', {}).symbolicTex, 'x = 0')
+})
+
+test('endsStatement is true when the text ends with ; or a newline', () => {
+  assert.equal(endsStatement(';'), true)
+  assert.equal(endsStatement('a;'), true)
+  assert.equal(endsStatement('a; '), true)
+  assert.equal(endsStatement('a\n'), true)
+  assert.equal(endsStatement('a \n '), true)
+})
+
+test('endsStatement is false otherwise', () => {
+  assert.equal(endsStatement(''), false)
+  assert.equal(endsStatement(' '), false)
+  assert.equal(endsStatement('a'), false)
+  assert.equal(endsStatement('a;b'), false)
 })

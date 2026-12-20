@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { plan } from '../graph.ts'
-import { useGraphStore } from '../stores/graph.ts'
+import { plan } from '../../src/graph.ts'
+import { useGraphStore } from '../../src/stores/graph.ts'
 import { freshApp } from './harness.ts'
 
 test('submitted expressions become curves in the order typed', () => {

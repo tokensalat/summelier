@@ -1,0 +1,49 @@
+name: SonarQube
+on:
+  push:
+    branches:
+      - master
+  pull_request:
+    types: [opened, synchronize, reopened]
+jobs:
+  build:
+    name: Build and analyze
+    runs-on: ubuntu-latest
+    # Fork PRs get no id-token: write, so the OIDC auth cannot work for them.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v6 # v4/v5 can't fetch SHA-256 repositories
+        with:
+          fetch-depth: 0 # Shallow clones should be disabled for a better relevancy of analysis
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Test with coverage
+        run: |
+          mkdir -p coverage
+          node --test --experimental-test-coverage --test-coverage-exclude="test/**" --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage/lcov.info "test/**/*.test.ts"
+      - name: Cache SonarQube packages
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.sonar/cache
+          key: ${{ runner.os }}-sonar
+          restore-keys: ${{ runner.os }}-sonar
+      - uses: SonarSource/sonarqube-auth-action@b372e2c2930aadfcc4f4399446da1e12772709ad # v1.2.0
+        id: auth
+      - name: SonarQube Scan
+        uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
+        with:
+          # .git, dist and coverage are not source. SCM is disabled because the scanner cannot read this SHA-256 repository.
+          # test/ is excluded from coverage only; Sonar still reports issues in test code.
+          args: >
+            -Dsonar.organization=tokensalat
+            -Dsonar.projectKey=tokensalat_summelier
+            -Dsonar.javascript.lcov.reportPaths=coverage/lcov.info
+            -Dsonar.exclusions=.git/**,dist/**,coverage/**
+            -Dsonar.coverage.exclusions=test/**
+            -Dsonar.scm.disabled=true

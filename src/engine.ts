@@ -179,6 +179,18 @@ function defineFunction(name: string, params: string[], rhs: string, offset: num
   }
 }
 
+// several roots print as a one-row bmatrix: split them back out
+function rootsOf(tex: string): string[] {
+  const open = '\\begin{bmatrix}'
+  const close = '\\end{bmatrix}'
+  if (!tex.startsWith(open) || !tex.endsWith(close)) return [tex]
+  return tex
+    .slice(open.length, tex.length - close.length)
+    .trim()
+    .split('&')
+    .map((root) => root.trim())
+}
+
 function solve(lhs: string, rhs: string, offset: number, vars: Vars, store: boolean): Result {
   const [pl, pr] = [parseAt(lhs), parseAt(rhs, offset)]
   const [l, r] = [expand(pl, vars), expand(pr, vars)]
@@ -206,10 +218,7 @@ function solve(lhs: string, rhs: string, offset: number, vars: Vars, store: bool
       'Only polynomial equations can be solved, e.g. x^2 = 4 or 2x+1 = 7.',
     )
   }
-  // several roots print as a one-row bmatrix: split them back out
-  const row = /^\\begin\{bmatrix\}\s*(.*?)\s*\\end\{bmatrix\}$/s
-    .exec(tex)?.[1]
-    .split(/\s*&\s*/) ?? [tex]
+  const row = rootsOf(tex)
   return {
     inputTex,
     kind: 'eq',
@@ -302,6 +311,12 @@ function splitTopLevel(input: string, seps: string): string[] {
 
 /** Statements are separated by `;` or a newline. */
 export const splitStatements = (input: string) => splitTopLevel(input, ';\n')
+
+/** True when the text ends a statement: a `;`, or a newline, before any trailing spaces. */
+export function endsStatement(text: string): boolean {
+  const body = text.trimEnd()
+  return body.endsWith(';') || text.slice(body.length).includes('\n')
+}
 
 const isStr = (v: unknown): v is string => typeof v === 'string'
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null
