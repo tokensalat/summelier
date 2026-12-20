@@ -58,6 +58,15 @@ This protocol applies when ending a Beads implementation workflow. It is subordi
 <!-- END BEADS INTEGRATION -->
 
 
+## Coding
+
+- **Planning, research, review: do it yourself. Writing code: delegate to a coder agent** (Agent tool, `subagent_type`), never write it inline.
+  - `coder-ts` for `.ts`/`.vue`, `coder-css` for `.css` and `<style>`, `coder-generic` for everything else.
+  - Task touching several kinds: one coder per kind, or split the task.
+  - Coders run on Haiku and preload skills `coding-generic` plus `coding-ts` / `coding-css` (`.claude/skills/`). Give them a precise brief: goal, files, acceptance criteria, relevant context. Review their diff and rerun gates.
+- **TDD is mandatory for logic changes**: failing test first (see it fail), minimal code to pass, then refactor green. Bug fix starts with a test reproducing the bug. Pure style/markup/docs changes are exempt.
+- Gates before done: `npm test`, `npm run lint`, `npm run format:check`, `npm run build`.
+
 ## Build & Test
 
 _Add your build and test commands here_
