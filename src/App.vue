@@ -6,7 +6,7 @@ import { parse } from 'mathjs'
 import { useRegisterSW } from 'virtual:pwa-register/vue'
 import { useRecall } from './recall'
 import { editorKeyAction, finderKeyAction, finderRows } from './keys'
-import { funcOf } from './engine'
+import { endsStatement, funcOf } from './engine'
 import { useCalcStore } from './stores/calc'
 import { useGraphStore } from './stores/graph'
 import { useSettingsStore } from './stores/settings'
@@ -66,7 +66,7 @@ function insert(name: string, e: MouseEvent) {
   const cur = e.ctrlKey || e.metaKey ? '' : input.value
   // keep the result parseable: `a`+`b` would read as one name, a definition needs its own statement
   const sep = whole
-    ? cur.trim() && !/[;\n]\s*$/.test(cur)
+    ? cur.trim() && !endsStatement(cur)
       ? '; '
       : ''
     : /[A-Za-z_]$/.test(cur) && /^[A-Za-z_]/.test(text)
@@ -147,6 +147,7 @@ watch(input, () =>
 const toBottom = () => nextTick(() => screen.value?.scrollTo(0, screen.value.scrollHeight))
 watch(() => [store.history.length, tab.value], toBottom)
 onMounted(toBottom)
+onMounted(() => field.value?.focus())
 </script>
 
 <template>
@@ -310,7 +311,6 @@ expression has no free variables.</pre>
           autocomplete="off"
           autocapitalize="off"
           spellcheck="false"
-          autofocus
           @input="reset"
           @keydown="onKey"
         />
