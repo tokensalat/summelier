@@ -70,3 +70,8 @@ if command -v bd >/dev/null 2>&1; then
   if [ "$_bd_exit" -ne 0 ]; then exit "$_bd_exit"; fi
 fi
 # --- END BEADS INTEGRATION v1.4.0 ---
+
+# --- Project checks (not managed by beads) ---
+echo >&2 "pre-commit: format:check + lint"
+npm run --silent format:check >&2 || { echo >&2 "pre-commit: formatting failed; run 'npm run format'"; exit 1; }
+npm run --silent lint >&2 || { echo >&2 "pre-commit: lint failed; run 'npm run lint:fix'"; exit 1; }
