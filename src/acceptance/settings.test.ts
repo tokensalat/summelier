@@ -9,7 +9,8 @@ const LEGACY_KEY = 'sumeral:settings'
 
 test('solutions are not stored by default', () => {
   const { calc, run } = freshApp()
-  run(['x+2 = 4'])
+  const [entry] = run(['x+2 = 4'])
+  assert.deepEqual(outputs([entry]), ['x = 2'])
   assert.equal(calc.vars.x, undefined)
 })
 

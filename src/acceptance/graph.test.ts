@@ -37,12 +37,22 @@ test('an unfinished expression is not offered as a curve; the reason is shown', 
   assert.throws(() => plan('x^2 + (', {}))
 })
 
-test('an equation that is not a definition is rejected, not plotted', () => {
+test('malformed input with two = signs is rejected, not plotted', () => {
   const { calc } = freshApp()
   const graph = useGraphStore()
   graph.submit('y = 1 = 2')
   assert.deepEqual(graph.curves, [])
   assert.notEqual(graph.error, '')
+  assert.deepEqual(calc.vars, {})
+})
+
+test('a valid equation that is not a definition goes to the calculator, not the graph', () => {
+  const { calc } = freshApp()
+  const graph = useGraphStore()
+  graph.submit('x + 2 = 4')
+  assert.deepEqual(graph.curves, [])
+  assert.equal(graph.error, '')
+  assert.equal(calc.history.length, 1)
   assert.deepEqual(calc.vars, {})
 })
 
