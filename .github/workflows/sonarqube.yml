@@ -38,11 +38,10 @@ jobs:
       - name: SonarQube Scan
         uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
         with:
+          # .git, dist and coverage are not source. SCM is disabled because the scanner cannot read this SHA-256 repository.
           args: >
             -Dsonar.organization=tokensalat
             -Dsonar.projectKey=tokensalat_summelier
-            -Dsonar.sources=src
-            -Dsonar.tests=src
-            -Dsonar.test.inclusions=**/*.test.ts
-            -Dsonar.exclusions=**/*.test.ts,src/version.d.ts,src/algebrite.d.ts
             -Dsonar.javascript.lcov.reportPaths=coverage/lcov.info
+            -Dsonar.exclusions=.git/**,dist/**,coverage/**
+            -Dsonar.scm.disabled=true
