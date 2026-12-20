@@ -16,13 +16,13 @@ import {
 import { editorKeyAction, finderKeyAction, finderRows } from './keys'
 import {
   COMMANDS,
-  commandHint,
   commandStep,
-  idleHint,
+  dockHint,
   inputStep,
   type CmdAction,
   type CmdState,
 } from './commands'
+import KeyHint from './KeyHint.vue'
 import { funcOf } from './engine'
 import { useCalcStore } from './stores/calc'
 import { useGraphStore } from './stores/graph'
@@ -236,11 +236,7 @@ function pasteHandle(handle: string, form: PasteForm) {
   setCaret(pasted.caret)
 }
 
-const hintParts = computed(() =>
-  cmd.value
-    ? commandHint(cmd.value, settings.activeLeader, settings.activeKeys)
-    : idleHint(settings.activeLeader),
-)
+const hintParts = computed(() => dockHint(cmd.value, settings.activeLeader, settings.activeKeys))
 
 function chipTitle(name: string) {
   const handle = handleFor(name)
@@ -589,12 +585,12 @@ Keys:
     </div>
 
     <div class="dock">
-      <p v-if="settings.showHints" class="keyhint" :class="{ active: cmd }" role="status">
-        <template v-for="(part, i) in hintParts" :key="i"
-          ><kbd v-if="typeof part !== 'string'">{{ part.key }}</kbd
-          ><template v-else>{{ part }}</template></template
-        >
+      <!-- the idle hint is static; only a pending command is announced -->
+      <p v-if="settings.showHints" class="keyhint" :class="{ active: cmd }">
+        <KeyHint v-if="!cmd" :parts="hintParts" />
+        <span v-else role="status"><KeyHint :parts="hintParts" /></span>
       </p>
+      <span v-else-if="cmd" class="sronly" role="status"><KeyHint :parts="hintParts" /></span>
       <div v-if="search" class="finder" role="search">
         <ul v-if="rows.length" class="matches" role="listbox" aria-label="Matches">
           <li

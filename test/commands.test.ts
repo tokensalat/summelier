@@ -6,7 +6,7 @@ import {
   commandHint,
   commandStep,
   defaultKeys,
-  hintText,
+  dockHint,
   idleHint,
   inputStep,
   leaderEdit,
@@ -15,12 +15,14 @@ import {
   validLeader,
   type CmdAction,
   type CmdState,
+  type HintPart,
   type InputSnapshot,
   type InputStep,
+  type PendingCmd,
 } from '../src/commands.ts'
 
 const keys = defaultKeys()
-const awaiting: CmdState = { cmd: 'await' }
+const awaiting: PendingCmd = { cmd: 'await' }
 
 const snapshot = (over: Partial<InputSnapshot>): InputSnapshot => ({
   cmd: null,
@@ -45,6 +47,11 @@ function apply(typing: Typing, key: string, step: InputStep): Typing {
   if (step.prevent) return { ...typing, cmd: step.cmd }
   const { text, caret } = typing
   return { cmd: step.cmd, text: text.slice(0, caret) + key + text.slice(caret), caret: caret + 1 }
+}
+
+/** A hint as plain text, keys as typed. */
+function hintText(parts: readonly HintPart[]): string {
+  return parts.map((part) => (typeof part === 'string' ? part : part.key)).join('')
 }
 
 test('the default keys are p, /, c and d', () => {
@@ -217,47 +224,32 @@ test('the hint for an awaited command lists the keys and the leader as keycaps',
   ])
 })
 
-test('the awaited hint reads as the plain sentence', () => {
-  assert.equal(
-    hintText(commandHint(awaiting, ',,', keys)),
-    ',, then p paste · / search · c clear · d delete · Esc cancels',
-  )
-})
-
 test('the hint for an awaited command shows the given leader and keys', () => {
   const custom = { ...keys, paste: 'g' }
   assert.match(hintText(commandHint(awaiting, ';;', custom)), /^;; then g paste · /)
 })
 
-test('the hint with no command in progress is empty', () => {
-  assert.deepEqual(commandHint(null, ',,', keys), [])
-})
-
-test('the hint for a paste asks for a variable', () => {
-  assert.equal(
-    hintText(commandHint({ cmd: 'paste' }, ',,', keys)),
-    'paste: pick a variable (1-9, 0, a-z)',
-  )
+test('the hint for a paste asks for a variable by handle ranges', () => {
   assert.deepEqual(commandHint({ cmd: 'paste' }, ',,', keys), [
     'paste: pick a variable (',
-    { key: '1-9' },
+    { key: '1' },
+    '–',
+    { key: '9' },
     ', ',
     { key: '0' },
     ', ',
-    { key: 'a-z' },
+    { key: 'a' },
+    '–',
+    { key: 'z' },
     ')',
   ])
 })
 
 test('the hint for a paste with a handle asks for the form', () => {
-  assert.equal(
-    hintText(commandHint({ cmd: 'paste', handle: '2' }, ',,', keys)),
-    'paste "2": n name · b body · d definition · Enter default',
-  )
   assert.deepEqual(commandHint({ cmd: 'paste', handle: '2' }, ',,', keys), [
-    'paste "',
+    'paste ',
     { key: '2' },
-    '": ',
+    ': ',
     { key: 'n' },
     ' name · ',
     { key: 'b' },
@@ -269,8 +261,40 @@ test('the hint for a paste with a handle asks for the form', () => {
   ])
 })
 
-test('the hint for a delete asks for a variable', () => {
-  assert.equal(hintText(commandHint({ cmd: 'remove' }, ',,', keys)), 'delete: pick a variable')
+test('the hint for a delete asks for a variable by handle ranges', () => {
+  assert.deepEqual(commandHint({ cmd: 'remove' }, ',,', keys), [
+    'delete: pick a variable (',
+    { key: '1' },
+    '–',
+    { key: '9' },
+    ', ',
+    { key: '0' },
+    ', ',
+    { key: 'a' },
+    '–',
+    { key: 'z' },
+    ')',
+  ])
+})
+
+test('the dock shows the idle hint when no command is pending', () => {
+  assert.deepEqual(dockHint(null, ',,', keys), idleHint(',,'))
+})
+
+test('the dock shows the idle hint with the custom leader when no command is pending', () => {
+  assert.deepEqual(dockHint(null, ';;;', keys), idleHint(';;;'))
+})
+
+test('the dock shows the command hint for each pending state', () => {
+  const pending: readonly PendingCmd[] = [
+    awaiting,
+    { cmd: 'paste' },
+    { cmd: 'paste', handle: '2' },
+    { cmd: 'remove' },
+  ]
+  for (const state of pending) {
+    assert.deepEqual(dockHint(state, ',,', keys), commandHint(state, ',,', keys))
+  }
 })
 
 test('the idle hint names the default leader as a keycap', () => {

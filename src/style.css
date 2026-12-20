@@ -50,6 +50,19 @@ label {
   left: -9999px;
 }
 
+/* visually hidden, still announced: for screen-reader-only live regions */
+.sronly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
 form button {
   font: inherit;
   font-size: 1.3rem;
@@ -485,31 +498,25 @@ nav button span {
 
 .keyhint {
   margin: 0 0 0.3rem;
-  overflow: hidden;
   color: var(--dim);
   font-size: 0.8rem;
   line-height: 1.6;
-  white-space: nowrap;
-  text-overflow: ellipsis;
 }
 
 .keyhint kbd {
   padding: 0.05rem 0.4rem;
-  border: 1px solid var(--line);
+  border: 1px solid var(--dim);
   border-bottom-width: 2px;
   border-radius: var(--radius);
   background: var(--panel);
   color: var(--text);
   font-family: ui-monospace, monospace;
   font-size: 0.85em;
-  text-transform: none;
-}
-
-.keyhint.active {
-  color: var(--text);
 }
 
 .keyhint.active kbd {
+  background: var(--accent);
+  color: var(--accent-ink);
   border-color: var(--accent);
 }
 

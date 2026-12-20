@@ -180,18 +180,28 @@ export function commandStep(
 /** Dock hint text: plain strings, and keys that the dock shows as keycaps. */
 export type HintPart = string | { key: string }
 
-/** A hint as plain text, keys as typed. */
-export function hintText(parts: readonly HintPart[]): string {
-  return parts.map((part) => (typeof part === 'string' ? part : part.key)).join('')
-}
+/** A command that is pending: every state but null. */
+export type PendingCmd = Exclude<CmdState, null>
+
+/** The handles, as a range of keycaps: the text between them is plain. */
+const HANDLE_RANGES: readonly HintPart[] = [
+  { key: '1' },
+  '–',
+  { key: '9' },
+  ', ',
+  { key: '0' },
+  ', ',
+  { key: 'a' },
+  '–',
+  { key: 'z' },
+]
 
 /** What the dock says while a command waits for its next key. */
 export function commandHint(
-  state: CmdState,
+  state: PendingCmd,
   leader: string,
   keys: Record<CommandId, string>,
 ): HintPart[] {
-  if (state === null) return []
   switch (state.cmd) {
     case 'await': {
       const choices: HintPart[] = COMMANDS.flatMap((c) => [{ key: keys[c.id] }, ` ${c.verb} · `])
@@ -199,19 +209,11 @@ export function commandHint(
     }
     case 'paste':
       return state.handle === undefined
-        ? [
-            'paste: pick a variable (',
-            { key: '1-9' },
-            ', ',
-            { key: '0' },
-            ', ',
-            { key: 'a-z' },
-            ')',
-          ]
+        ? ['paste: pick a variable (', ...HANDLE_RANGES, ')']
         : [
-            'paste "',
+            'paste ',
             { key: state.handle },
-            '": ',
+            ': ',
             { key: 'n' },
             ' name · ',
             { key: 'b' },
@@ -222,7 +224,7 @@ export function commandHint(
             ' default',
           ]
     case 'remove':
-      return ['delete: pick a variable']
+      return ['delete: pick a variable (', ...HANDLE_RANGES, ')']
   }
 }
 
@@ -233,6 +235,15 @@ export function idleHint(leader: string): HintPart[] {
     { key: leader },
     ' — type it, then a command key. Settings → Keyboard lists them.',
   ]
+}
+
+/** The dock's hint: how to start a command when none is pending, else the pending command's keys. */
+export function dockHint(
+  cmd: CmdState,
+  leader: string,
+  keys: Record<CommandId, string>,
+): HintPart[] {
+  return cmd === null ? idleHint(leader) : commandHint(cmd, leader, keys)
 }
 
 /** The key a beforeinput event types: one character, or Enter for a line break. */
