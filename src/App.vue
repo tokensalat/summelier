@@ -105,6 +105,8 @@ function cancelCommand() {
 interface PasteMenu {
   name: string
   x: number
+  /** horizontal centre of the chip, where the callout triangle points */
+  anchor: number
   bottom: number
   /** the chip that opened the menu; focus goes back to it when the menu closes */
   opener: HTMLElement
@@ -122,7 +124,13 @@ function openMenu(name: string, chip: EventTarget | null) {
   if (!(chip instanceof HTMLElement)) return
   cancelCommand()
   const rect = chip.getBoundingClientRect()
-  menu.value = { name, x: rect.left, bottom: window.innerHeight - rect.top + 4, opener: chip }
+  menu.value = {
+    name,
+    x: rect.left,
+    anchor: rect.left + rect.width / 2,
+    bottom: window.innerHeight - rect.top + 10,
+    opener: chip,
+  }
   void nextTick(() => pasteMenu.value?.querySelector('button')?.focus())
 }
 
@@ -645,8 +653,10 @@ Keys:
       role="group"
       aria-label="Paste as"
       :style="{
-        left: `min(${menu.x}px, calc(100vw - 20.5rem))`,
+        left: 'var(--left)',
         bottom: `${menu.bottom}px`,
+        '--left': `min(${menu.x}px, calc(100vw - 20.5rem))`,
+        '--anchor': `${menu.anchor}px`,
       }"
     >
       <button
