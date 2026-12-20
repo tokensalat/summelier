@@ -38,11 +38,12 @@ export const useCalcStore = defineStore('calc', () => {
       if (pos !== undefined) entry.where = locate(input, pos)
     }
     history.value.push(entry)
+    return entry
   }
 
   /** Runs each statement in order; a failing one is reported and the rest still run. */
   function evaluate(input: string) {
-    splitStatements(input).forEach(evaluateOne)
+    return splitStatements(input).map(evaluateOne)
   }
 
   watch(

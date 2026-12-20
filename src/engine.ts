@@ -58,12 +58,12 @@ function cas(script: string): string {
 }
 
 /** The function stored under `name`, if it is one. */
-function funcOf(vars: Vars, name: string): FunctionAssignmentNode | undefined {
+export function funcOf(vars: Vars, name: string): FunctionAssignmentNode | undefined {
   const node = Object.hasOwn(vars, name) ? parse(vars[name]) : undefined
   return node && isFunctionAssignmentNode(node) ? node : undefined
 }
 
-function expand(node: MathNode, vars: Vars): MathNode {
+export function expand(node: MathNode, vars: Vars): MathNode {
   return node.transform((n, path) => {
     if (isFunctionNode(n)) {
       const f = funcOf(vars, n.fn.name)
@@ -105,7 +105,7 @@ const isConstant = (name: string) => {
   }
 }
 
-function unknowns(...nodes: MathNode[]): string[] {
+export function unknowns(...nodes: MathNode[]): string[] {
   const names = new Set<string>()
   for (const node of nodes)
     node.traverse((n, path) => {

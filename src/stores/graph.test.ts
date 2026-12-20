@@ -1,0 +1,47 @@
+import assert from 'node:assert/strict'
+import { beforeEach, test } from 'node:test'
+import { createPinia, setActivePinia } from 'pinia'
+import { useCalcStore } from './calc.ts'
+import { useGraphStore } from './graph.ts'
+
+beforeEach(() => {
+  const saved = new Map<string, string>()
+  Object.assign(globalThis, {
+    localStorage: {
+      getItem: (k: string) => saved.get(k) ?? null,
+      setItem: (k: string, v: string) => saved.set(k, v),
+    },
+  })
+  setActivePinia(createPinia())
+})
+
+test('expressions are plotted and kept out of the calculator history', () => {
+  const g = useGraphStore()
+  g.submit('a*x^2; sin(x)')
+  assert.deepEqual(
+    g.curves.map((c) => c.src),
+    ['a*x^2', 'sin(x)'],
+  )
+  assert.equal(new Set(g.curves.map((c) => c.color)).size, 2)
+  assert.equal(useCalcStore().history.length, 0)
+  assert.deepEqual(g.history, ['a*x^2; sin(x)'])
+})
+
+test('defining a function plots it; other definitions only define', () => {
+  const g = useGraphStore()
+  g.submit('f(x) = x^2; k = 3')
+  assert.deepEqual(
+    g.curves.map((c) => c.src),
+    ['f'],
+  )
+  assert.equal(useCalcStore().vars.k, '3')
+})
+
+test('problems are reported, not plotted', () => {
+  const g = useGraphStore()
+  g.submit('x^2 + (')
+  assert.equal(g.curves.length, 0)
+  assert.ok(g.error)
+  g.submit('y = 1 = 2')
+  assert.ok(g.error)
+})

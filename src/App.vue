@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from 'vue'
 import katex from 'katex'
+import GraphTab from './GraphTab.vue'
 import { parse } from 'mathjs'
 import { useRegisterSW } from 'virtual:pwa-register/vue'
 import { onFirstLine, onLastLine, useRecall } from './recall'
+import { funcOf } from './engine'
 import { useCalcStore } from './stores/calc'
+import { useGraphStore } from './stores/graph'
 import { useSettingsStore } from './stores/settings'
 
 const logo = `${import.meta.env.BASE_URL}favicon.svg`
@@ -12,6 +15,7 @@ const REPO = 'https://github.com/tokensalat/summelier'
 const version = __APP_VERSION__
 const versionUrl = __APP_COMMIT__ ? `${REPO}/commit/${__APP_COMMIT__}` : REPO
 const store = useCalcStore()
+const graph = useGraphStore()
 const settings = useSettingsStore()
 const input = ref('')
 const tabs = [
@@ -29,7 +33,10 @@ const field = useTemplateRef('field')
 const searchField = useTemplateRef('searchField')
 const { needRefresh, updateServiceWorker } = useRegisterSW()
 const { step, reset, search, hits, openSearch, closeSearch, moveSearch, acceptSearch } = useRecall(
-  () => store.history.map((e) => ({ input: e.input, kind: e.error ? 'error' : (e.kind ?? '') })),
+  () =>
+    tab.value === 'Graph'
+      ? graph.history.map((input) => ({ input, kind: 'plot' }))
+      : store.history.map((e) => ({ input: e.input, kind: e.error ? 'error' : (e.kind ?? '') })),
   input,
 )
 
@@ -56,8 +63,22 @@ const varTex = (name: string, expr: string) => {
   return tex(node.type === 'FunctionAssignmentNode' ? node.toTex() : `${name} = ${node.toTex()}`)
 }
 
-function insert(name: string) {
-  input.value += name
+// click appends the name; Shift/Alt inserts the whole definition (`f(x) = ...`, `a = ...`)
+// instead; Ctrl/Cmd replaces the entire input rather than appending
+function insert(name: string, e: MouseEvent) {
+  const expr = store.vars[name]
+  const whole = (e.shiftKey || e.altKey) && expr
+  const text = whole ? (funcOf(store.vars, name) ? expr : `${name} = ${expr}`) : name
+  const cur = e.ctrlKey || e.metaKey ? '' : input.value
+  // keep the result parseable: `a`+`b` would read as one name, a definition needs its own statement
+  const sep = whole
+    ? cur.trim() && !/[;\n]\s*$/.test(cur)
+      ? '; '
+      : ''
+    : /[A-Za-z_]$/.test(cur) && /^[A-Za-z_]/.test(text)
+      ? '*'
+      : ''
+  input.value = cur + sep + text
   field.value?.focus()
 }
 
@@ -101,9 +122,17 @@ function onSearchKey(e: KeyboardEvent) {
   }
 }
 
+const onGraph = computed(() => tab.value === 'Graph')
+
 function clear() {
-  if (confirm('Clear the history? Variables are kept.')) store.clear()
+  if (onGraph.value) graph.clear()
+  else if (confirm('Clear the history? Variables are kept.')) store.clear()
 }
+
+// the Graph tab only offers what can be plotted
+const shown = computed(() =>
+  Object.entries(store.vars).filter(([name]) => !onGraph.value || funcOf(store.vars, name)),
+)
 
 function clearVars() {
   if (confirm('Delete all variables and functions? The history is kept.')) store.clearVars()
@@ -111,7 +140,8 @@ function clearVars() {
 
 function submit() {
   if (!input.value.trim()) return
-  store.evaluate(input.value)
+  if (onGraph.value) graph.submit(input.value)
+  else store.evaluate(input.value)
   input.value = ''
   reset()
 }
@@ -137,7 +167,9 @@ onMounted(toBottom)
     <header>
       <div>
         <h1><img :src="logo" alt="" />Summelier</h1>
-        <p class="tagline" lang="de">Nachgerechnet und originalverkorkst in Massachusetts</p>
+        <p class="tagline" lang="de">
+          Nachgerechnet und originalverkorkst in Massachusetts (frei nach Loriot)
+        </p>
       </div>
       <a
         class="version"
@@ -210,18 +242,21 @@ expression has no free variables.</pre>
           >
         </span>
       </label>
-      <p v-else class="soon">{{ tab }} is coming soon.</p>
+      <p v-else-if="tab !== 'Graph'" class="soon">{{ tab }} is coming soon.</p>
+      <GraphTab v-show="tab === 'Graph'" />
     </section>
 
     <div class="varbar">
       <ul class="vars" aria-label="Variables">
-        <li v-if="!Object.keys(store.vars).length" class="empty">No variables yet, try x = 2+4</li>
-        <li v-for="(expr, name) in store.vars" :key="name">
+        <li v-if="!shown.length" class="empty">
+          {{ onGraph ? 'No functions yet, try f(x) = x^2' : 'No variables yet, try x = 2+4' }}
+        </li>
+        <li v-for="[name, expr] in shown" :key="name">
           <button
             type="button"
             class="chip"
-            :title="`Insert ${name}`"
-            @click="insert(name)"
+            :title="`Insert ${name} (Shift: its definition, Ctrl: replace the input)`"
+            @click="insert(name, $event)"
             v-html="varTex(name, expr)"
           />
           <button
@@ -235,7 +270,7 @@ expression has no free variables.</pre>
         </li>
       </ul>
       <button
-        v-if="Object.keys(store.vars).length"
+        v-if="!onGraph && Object.keys(store.vars).length"
         type="button"
         class="chip del clearvars"
         title="Delete all variables"
@@ -284,6 +319,7 @@ expression has no free variables.</pre>
           ref="field"
           v-model="input"
           rows="1"
+          :placeholder="onGraph ? 'f(x) = x^2   or   a*x^2' : ''"
           autocomplete="off"
           autocapitalize="off"
           spellcheck="false"
@@ -297,9 +333,9 @@ expression has no free variables.</pre>
         <button
           type="button"
           class="clear"
-          aria-label="Clear history"
-          title="Clear history"
-          :disabled="!store.history.length"
+          :aria-label="onGraph ? 'Clear plots' : 'Clear history'"
+          :title="onGraph ? 'Clear plots' : 'Clear history'"
+          :disabled="onGraph ? !graph.curves.length : !store.history.length"
           @click="clear"
         >
           ⌫

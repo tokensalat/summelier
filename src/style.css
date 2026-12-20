@@ -494,3 +494,77 @@ nav button span {
   box-shadow: none;
   font-size: 1rem;
 }
+
+.graph {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.6rem;
+  min-height: 0;
+}
+
+.curves {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 0.8rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.curves li {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.curves .dot {
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 50%;
+}
+
+.graph .bad,
+.curves .bad {
+  color: var(--rose-ink);
+}
+
+.graph canvas {
+  flex: 1;
+  width: 100%;
+  min-height: 12rem;
+  touch-action: none; /* we handle pan and pinch ourselves */
+  cursor: grab;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.zoom {
+  display: flex;
+  gap: 0.4rem;
+}
+
+.slider {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  font-family: ui-monospace, monospace;
+}
+
+.slider span {
+  min-width: 6rem;
+}
+
+.graph .zoom button {
+  font: inherit;
+  padding: 0.3rem 0.8rem;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--mint);
+  color: var(--mint-ink);
+  cursor: pointer;
+}
+
+.graph .slider input {
+  flex: 1;
+}
