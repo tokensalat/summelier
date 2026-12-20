@@ -1,11 +1,16 @@
 import algebrite from 'algebrite'
 import {
+  ConstantNode,
   equal,
   evaluate,
+  FunctionNode,
   isFunctionAssignmentNode,
   isFunctionNode,
+  isOperatorNode,
   isSymbolNode,
+  isUnit,
   parse,
+  Unit,
   type FunctionAssignmentNode,
   type MathNode,
 } from 'mathjs'
@@ -114,7 +119,48 @@ export function unknowns(...nodes: MathNode[]): string[] {
   return [...names]
 }
 
+/** `in`/`to` parse to a `to` operator; a bare unit name is a symbol Unit.isValuelessUnit knows. */
+function involvesUnits(node: MathNode): boolean {
+  let found = false
+  node.traverse((n, path) => {
+    if (isOperatorNode(n) && n.fn === 'to') found = true
+    if (isSymbolNode(n) && path !== 'fn' && Unit.isValuelessUnit(n.name)) found = true
+  })
+  return found
+}
+
+/** `min` is also a math.js function, so a unit name that collides with one is written as `unit("min")`. */
+function unitNamesAsCalls(node: MathNode): MathNode {
+  return node.transform((n, path) =>
+    isSymbolNode(n) && path !== 'fn' && Unit.isValuelessUnit(n.name) && builtin(n.name)
+      ? new FunctionNode('unit', [new ConstantNode(n.name)])
+      : n,
+  )
+}
+
+/** Algebrite treats units as symbols, so quantities are evaluated by math.js alone. */
+function describeUnits(node: MathNode, inputTex: string): Result {
+  let numeric = ''
+  try {
+    const value: unknown = unitNamesAsCalls(node).evaluate()
+    numeric = isUnit(value) ? value.format({ precision: 14 }) : String(value)
+  } catch (e) {
+    const message = (e as Error).message
+    if (message.startsWith('Units do not match'))
+      throw fail(message, 'Both sides must measure the same thing, e.g. length with length.')
+    // a free variable has no value yet; the symbolic result stands in for it
+    if (!message.startsWith('Undefined symbol')) throw e
+  }
+  return {
+    inputTex,
+    numeric,
+    symbolic: numeric,
+    symbolicTex: numeric && parse(numeric).toTex(),
+  }
+}
+
 function describe(node: MathNode, inputTex: string): Result {
+  if (involvesUnits(node)) return describeUnits(node, inputTex)
   let numeric = ''
   try {
     numeric = String(node.evaluate())

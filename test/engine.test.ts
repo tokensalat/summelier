@@ -189,3 +189,65 @@ test('endsStatement is false otherwise', () => {
   assert.equal(endsStatement('a'), false)
   assert.equal(endsStatement('a;b'), false)
 })
+
+test('unit conversions give the value in the target unit', () => {
+  assert.equal(calculate('2 h to min', {}).numeric, '120 min')
+  assert.equal(calculate('100 degC to degF', {}).numeric, '212 degF')
+  assert.ok(calculate('5 kg in lb', {}).numeric.endsWith(' lb'))
+})
+
+test('unit results are symbolic too, without Algebrite splitting the units', () => {
+  const r = calculate('5 km/h in m/s', {})
+  assert.ok(r.numeric.startsWith('1.38888') && r.numeric.endsWith(' m / s'), r.numeric)
+  assert.equal(r.symbolic, r.numeric)
+  assert.ok(!r.symbolic.includes('*'), r.symbolic)
+  assert.ok(r.symbolicTex.includes('\\mathrm{m}'), r.symbolicTex)
+})
+
+test('units multiply, divide and add like physical quantities', () => {
+  assert.equal(calculate('5 km / 2 m', {}).numeric, '2500')
+  assert.equal(calculate('2 m * 3 m', {}).numeric, '6 m^2')
+  assert.equal(calculate('5 km + 3 m', {}).numeric, '5.003 km')
+})
+
+test('mixing units of different dimensions is an error with a hint', () => {
+  assert.throws(
+    () => calculate('5 km + 3 s', {}),
+    (e: Error & { hint?: string }) =>
+      /Units do not match/.test(e.message) && /same thing/.test(e.hint ?? ''),
+  )
+  assert.throws(() => calculate('5 kg in m', {}), /Units do not match/)
+})
+
+test('a variable holding a quantity keeps its unit', () => {
+  assert.deepEqual(calculate('x = 5 km', {}).define, { name: 'x', expr: '5 km' })
+  assert.equal(calculate('x + 300 m', { x: '5 km' }).numeric, '5.3 km')
+})
+
+test('an equation between equal quantities is true', () => {
+  assert.equal(calculate('5 km = 5000 m', {}).symbolic, 'true')
+})
+
+test('a unit whose name is also a function converts as a unit', () => {
+  assert.equal(calculate('5 min to s', {}).numeric, '300 s')
+  assert.equal(calculate('60 km/h in km/min', {}).numeric, '1 km / min')
+})
+
+test('nested and stored conversions chain', () => {
+  assert.equal(calculate('(2 h to min) to s', {}).numeric, '7200 s')
+  assert.equal(calculate('x to s', { x: '2 h to min' }).numeric, '7200 s')
+})
+
+test('a conversion cannot be stored as a definition', () => {
+  assert.throws(() => calculate('a = 5 m to 2', {}))
+  assert.equal(calculate('2 h to min', {}).numeric, '120 min')
+})
+
+test('a function named like a unit still calls the function', () => {
+  assert.equal(calculate('min(2, 3)', {}).numeric, '2')
+})
+
+test('a free variable next to a unit has no numeric value and does not throw', () => {
+  const r = calculate('x * 5 km', {})
+  assert.equal(r.numeric, '')
+})
