@@ -30,9 +30,9 @@ export function plan(src: string, vars: Vars): Curve {
     at(v, params) {
       try {
         const y: unknown = code.evaluate({ ...params, [x]: v })
-        return typeof y === 'number' ? y : NaN // complex results are simply not drawn
+        return typeof y === 'number' ? y : Number.NaN // complex results are simply not drawn
       } catch {
-        return NaN
+        return Number.NaN
       }
     },
   }
@@ -45,7 +45,7 @@ export function plan(src: string, vars: Vars): Curve {
 export function trace(at: (x: number) => number, x0: number, x1: number, n: number, span: number) {
   const lines: Point[][] = []
   let line: Point[] = []
-  let prev = NaN
+  let prev = Number.NaN
   for (let i = 0; i <= n; i++) {
     const x = x0 + ((x1 - x0) * i) / n
     const y = at(x)

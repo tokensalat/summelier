@@ -77,7 +77,7 @@ function insert(name: string, e: MouseEvent) {
 }
 
 function caretToEnd() {
-  nextTick(() => field.value?.setSelectionRange(input.value.length, input.value.length))
+  void nextTick(() => field.value?.setSelectionRange(input.value.length, input.value.length))
 }
 
 // Enter submits, Shift+Enter inserts a newline, Up/Down browse history from the first/last
@@ -94,7 +94,7 @@ function onKey(e: KeyboardEvent) {
   if (action.type === 'submit') submit()
   else if (action.type === 'openSearch') {
     openSearch()
-    nextTick(() => searchField.value?.focus())
+    void nextTick(() => searchField.value?.focus())
   } else if (step(action.dir)) caretToEnd()
 }
 
