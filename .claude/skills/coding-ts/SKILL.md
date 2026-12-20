@@ -8,6 +8,7 @@ description: TypeScript and Vue 3 rules for this repo (strict types, node:test, 
 Apply with `coding-generic`. Project: Vue 3 + Pinia + Vite, ESM, Prettier (no semicolons, single quotes, width 100), ESLint, `vue-tsc`.
 
 ## Types
+
 - `strict` is on. No `any`; use `unknown` and narrow. No `!` or `as` unless commented why.
 - Model with discriminated unions, `readonly`, and `as const` over enums and loose strings.
 - Annotate exported function signatures; let inference handle locals.
@@ -15,6 +16,7 @@ Apply with `coding-generic`. Project: Vue 3 + Pinia + Vite, ESM, Prettier (no se
 - Use `import type` for type-only imports.
 
 ## Style
+
 - `const` by default; no `var`; no mutation of arguments.
 - Small pure functions in `.ts` modules (see `engine.ts`, `graph.ts`); components stay thin.
 - Array methods (`map`/`filter`/`reduce`) over index loops when clearer. Optional chaining and `??` over manual checks.
@@ -22,6 +24,7 @@ Apply with `coding-generic`. Project: Vue 3 + Pinia + Vite, ESM, Prettier (no se
 - No default exports for modules; named exports.
 
 ## Vue
+
 - `<script setup lang="ts">`, typed `defineProps`/`defineEmits`.
 - Logic in composables or Pinia stores (`src/stores/`), not in templates.
 - `computed` for derived state; `watch` only for side effects.
@@ -29,6 +32,7 @@ Apply with `coding-generic`. Project: Vue 3 + Pinia + Vite, ESM, Prettier (no se
 - Accessible markup: labels for inputs, buttons for actions.
 
 ## Tests (TDD)
+
 - Co-locate `foo.test.ts` next to `foo.ts`. Use `node:test` + `node:assert/strict`.
 - Run one file: `node --test src/foo.test.ts`. Run all: `npm test`.
 - Gates: `npm run lint`, `npm run format:check`, `npm run build`.
