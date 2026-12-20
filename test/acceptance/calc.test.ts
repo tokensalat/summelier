@@ -2,6 +2,7 @@ import { nextTick } from 'vue'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { freshApp, outputs } from './harness.ts'
+import { nameAtHandle, pasteText, type PasteForm } from '../../src/recall.ts'
 
 test('a definition feeds later statements on the same line', () => {
   const app = freshApp()
@@ -146,4 +147,19 @@ test('history keeps a failed statement as an error entry with no result', () => 
   assert.equal(failed.kind, undefined)
   assert.equal(app.calc.history.length, 3)
   assert.equal(app.calc.history[2].symbolic, '4')
+})
+
+test('the second defined variable is reached by handle 2', () => {
+  const app = freshApp()
+  app.run(['x = 1', 'y = 2'])
+  assert.equal(nameAtHandle(Object.keys(app.calc.vars), '2'), 'y')
+})
+
+test('a function and a variable paste as their name, body or definition', () => {
+  const app = freshApp()
+  app.run(['f(x) = x^2', 'a = 2+4'])
+  const forms: PasteForm[] = ['name', 'body', 'def']
+  const pasted = (name: string) => forms.map((form) => pasteText(app.calc.vars, name, form))
+  assert.deepEqual(pasted('f'), ['f', 'x ^ 2', 'f(x) = x ^ 2'])
+  assert.deepEqual(pasted('a'), ['a', '2 + 4', 'a = 2 + 4'])
 })

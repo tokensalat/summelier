@@ -34,9 +34,6 @@ test('keys pressed during IME composition are ignored', () => {
   const composing = { isComposing: true }
   assert.deepEqual(editorKeyAction(press('Enter', composing), caret('1')), { type: 'none' })
   assert.deepEqual(editorKeyAction(press('ArrowUp', composing), caret('1')), { type: 'none' })
-  assert.deepEqual(editorKeyAction(press('r', { ...composing, ctrlKey: true }), caret('')), {
-    type: 'none',
-  })
 })
 
 test('Up steps back in history from the first line', () => {
@@ -89,28 +86,6 @@ test('Up and Down with a modifier are left to the browser', () => {
   assert.deepEqual(editorKeyAction(press('ArrowDown', { altKey: true }), caret('1')), {
     type: 'none',
   })
-})
-
-test('Ctrl+lowercase r opens the history search, also with Shift held', () => {
-  assert.deepEqual(editorKeyAction(press('r', { ctrlKey: true }), caret('')), {
-    type: 'openSearch',
-  })
-  assert.deepEqual(editorKeyAction(press('r', { ctrlKey: true, shiftKey: true }), caret('')), {
-    type: 'openSearch',
-  })
-})
-
-test('Ctrl+Shift+R, which browsers send as uppercase R, does not open the history search', () => {
-  assert.deepEqual(editorKeyAction(press('R', { ctrlKey: true, shiftKey: true }), caret('')), {
-    type: 'none',
-  })
-})
-
-test('Ctrl+Alt+R, Ctrl+Meta+R and plain R do not open the search', () => {
-  const none = { type: 'none' }
-  assert.deepEqual(editorKeyAction(press('r', { ctrlKey: true, altKey: true }), caret('')), none)
-  assert.deepEqual(editorKeyAction(press('r', { ctrlKey: true, metaKey: true }), caret('')), none)
-  assert.deepEqual(editorKeyAction(press('r'), caret('')), none)
 })
 
 test('Escape does nothing in the input', () => {

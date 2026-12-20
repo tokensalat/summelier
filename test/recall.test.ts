@@ -1,7 +1,18 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { ref } from 'vue'
-import { matching, onFirstLine, onLastLine, recent, useRecall } from '../src/recall.ts'
+import {
+  handleOf,
+  matching,
+  nameAtHandle,
+  onFirstLine,
+  joinPaste,
+  onLastLine,
+  pasteAt,
+  pasteText,
+  recent,
+  useRecall,
+} from '../src/recall.ts'
 
 const r = (...inputs: string[]) => inputs.map((input) => ({ input, kind: 'expr' }))
 
@@ -97,4 +108,128 @@ test('Up/Down only browse from the first/last line of a multi-line input', () =>
   assert.ok(onLastLine(t, 9) && onLastLine(t, 6))
   assert.ok(!onLastLine(t, 5) && !onLastLine(t, 0))
   assert.ok(onFirstLine('', 0) && onLastLine('', 0)) // single line: both
+})
+
+test('handleOf numbers variables 1 to 9, then 0, then a to z, in order', () => {
+  assert.equal(handleOf(0), '1')
+  assert.equal(handleOf(8), '9')
+  assert.equal(handleOf(9), '0')
+  assert.equal(handleOf(10), 'a')
+  assert.equal(handleOf(35), 'z')
+})
+
+test('handleOf gives no handle past the 36th variable', () => {
+  assert.equal(handleOf(36), undefined)
+  assert.equal(handleOf(-1), undefined)
+})
+
+test('nameAtHandle finds the variable that holds a handle', () => {
+  assert.equal(nameAtHandle(['x', 'y', 'z'], '2'), 'y')
+  assert.equal(nameAtHandle(['x', 'y', 'z'], '1'), 'x')
+})
+
+test('nameAtHandle reaches past the ninth variable with 0 and then letters', () => {
+  const names = Array.from({ length: 12 }, (_, i) => `v${i}`)
+  assert.equal(nameAtHandle(names, '0'), 'v9')
+  assert.equal(nameAtHandle(names, 'a'), 'v10')
+})
+
+test('nameAtHandle is undefined for a handle with no variable', () => {
+  assert.equal(nameAtHandle(['x'], '2'), undefined)
+  assert.equal(nameAtHandle(['x'], 'A'), undefined)
+  assert.equal(nameAtHandle(['x'], '12'), undefined)
+})
+
+test('pasteText gives a plain variable as its name, body or definition', () => {
+  const vars = { a: '2 + 4' }
+  assert.equal(pasteText(vars, 'a', 'name'), 'a')
+  assert.equal(pasteText(vars, 'a', 'body'), '2 + 4')
+  assert.equal(pasteText(vars, 'a', 'def'), 'a = 2 + 4')
+})
+
+test('pasteText gives a function as its name, its body after the = or its full definition', () => {
+  const vars = { f: 'f(x) = x^2' }
+  assert.equal(pasteText(vars, 'f', 'name'), 'f')
+  assert.equal(pasteText(vars, 'f', 'body'), 'x ^ 2')
+  assert.equal(pasteText(vars, 'f', 'def'), 'f(x) = x^2')
+})
+
+test('pasteText of a name that is not defined is just the name', () => {
+  assert.equal(pasteText({}, 'zz', 'body'), 'zz')
+  assert.equal(pasteText({}, 'zz', 'def'), 'zz')
+})
+
+test('joinPaste starts a definition on its own statement after what is typed', () => {
+  assert.equal(joinPaste('', 'def', 'a = 1'), 'a = 1')
+  assert.equal(joinPaste('x = 1', 'def', 'a = 2'), 'x = 1; a = 2')
+})
+
+test('joinPaste multiplies a name onto a name before it', () => {
+  assert.equal(joinPaste('a', 'name', 'x'), 'a*x')
+  assert.equal(joinPaste('2 +', 'name', 'x'), '2 +x')
+})
+
+test('joinPaste brackets a body and multiplies it onto an operand before it', () => {
+  assert.equal(joinPaste('', 'body', '2 + 4'), '2 + 4')
+  assert.equal(joinPaste('3', 'body', '2 + 4'), '3*(2 + 4)')
+})
+
+test('joinPaste brackets a body after an operator without multiplying', () => {
+  assert.equal(joinPaste('3*', 'body', '2 + 4'), '3*(2 + 4)')
+  assert.equal(joinPaste('10 - ', 'body', '2 + 4'), '10 - (2 + 4)')
+  assert.equal(joinPaste('2^', 'body', 'x + 1'), '2^(x + 1)')
+})
+
+test('joinPaste closes an opening bracket around a body, as a call would', () => {
+  assert.equal(joinPaste('f(', 'body', '2 + 4'), 'f(2 + 4)')
+})
+
+test('joinPaste adds no brackets after a comma, equals or line break', () => {
+  assert.equal(joinPaste('a = ', 'body', '2 + 4'), 'a = 2 + 4')
+  assert.equal(joinPaste('f(1,', 'body', '2 + 4'), 'f(1,2 + 4')
+  assert.equal(joinPaste('x\n', 'body', '2 + 4'), 'x\n2 + 4')
+})
+
+test('joinPaste multiplies a body onto a closing bracket before it', () => {
+  assert.equal(joinPaste('(1+2)', 'body', '2 + 4'), '(1+2)*(2 + 4)')
+})
+
+test('pasteAt inserts at the caret and puts the caret after the piece', () => {
+  assert.deepEqual(pasteAt('', 0, 0, 'body', '2 + 4'), { text: '2 + 4', caret: 5 })
+})
+
+test('pasteAt inserts mid-text before the text after the caret', () => {
+  assert.deepEqual(pasteAt('a + b', 1, 1, 'name', 'x'), { text: 'a*x + b', caret: 3 })
+})
+
+test('pasteAt replaces the selected text', () => {
+  assert.deepEqual(pasteAt('a + b', 0, 1, 'name', 'x'), { text: 'x + b', caret: 1 })
+})
+
+test('pasteAt at the end of the text appends like joinPaste', () => {
+  assert.deepEqual(pasteAt('3 + ', 4, 4, 'body', '2 + 4'), { text: '3 + (2 + 4)', caret: 11 })
+  assert.deepEqual(pasteAt('a', 1, 1, 'def', 'b = 2'), { text: 'a; b = 2', caret: 8 })
+})
+
+test('pasteAt puts a * between a body and an operand to its right', () => {
+  assert.deepEqual(pasteAt('3+1', 2, 2, 'body', '2+4'), { text: '3+(2+4)*1', caret: 7 })
+})
+
+test('pasteAt brackets a body that has an operand to its right', () => {
+  assert.deepEqual(pasteAt('1', 0, 0, 'body', '2 + 4'), { text: '(2 + 4)*1', caret: 7 })
+  assert.deepEqual(pasteAt('+1', 0, 0, 'body', '2 + 4'), { text: '(2 + 4)+1', caret: 7 })
+  assert.deepEqual(pasteAt('f(1)', 2, 2, 'body', '2+4'), { text: 'f((2+4)*1)', caret: 7 })
+})
+
+test('pasteAt puts a * between a name and an operand to its right', () => {
+  assert.deepEqual(pasteAt('1', 0, 0, 'name', 'x'), { text: 'x*1', caret: 1 })
+})
+
+test('pasteAt looks past a selection for the operand to the right', () => {
+  assert.deepEqual(pasteAt('3+11', 2, 3, 'name', 'x'), { text: '3+x*1', caret: 3 })
+})
+
+test('pasteAt adds no * before an operator or a space', () => {
+  assert.deepEqual(pasteAt('3+1', 1, 1, 'name', 'x'), { text: '3x+1', caret: 2 })
+  assert.deepEqual(pasteAt('3+ 1', 2, 2, 'name', 'x'), { text: '3+x 1', caret: 3 })
 })
