@@ -1,11 +1,16 @@
 import algebrite from 'algebrite'
 import {
+  ConstantNode,
   equal,
   evaluate,
   isFunctionAssignmentNode,
   isFunctionNode,
+  isOperatorNode,
   isSymbolNode,
+  isUnit,
+  OperatorNode,
   parse,
+  Unit,
   type FunctionAssignmentNode,
   type MathNode,
 } from 'mathjs'
@@ -114,7 +119,51 @@ export function unknowns(...nodes: MathNode[]): string[] {
   return [...names]
 }
 
+/** `in`/`to` parse to a `to` operator; a bare unit name is a symbol Unit.isValuelessUnit knows. */
+function involvesUnits(node: MathNode): boolean {
+  let found = false
+  node.traverse((n, path) => {
+    if (isOperatorNode(n) && n.fn === 'to') found = true
+    if (isSymbolNode(n) && path !== 'fn' && Unit.isValuelessUnit(n.name)) found = true
+  })
+  return found
+}
+
+/** `min` is also a math.js function, so a conversion target is passed on as its unit name. */
+function unitTargetsAsText(node: MathNode): MathNode {
+  return node.transform((n) =>
+    isOperatorNode(n) &&
+    n.fn === 'to' &&
+    isSymbolNode(n.args[1]) &&
+    Unit.isValuelessUnit(n.args[1].name)
+      ? new OperatorNode('to', 'to', [n.args[0], new ConstantNode(n.args[1].name)])
+      : n,
+  )
+}
+
+/** Algebrite treats units as symbols, so quantities are evaluated by math.js alone. */
+function describeUnits(node: MathNode, inputTex: string): Result {
+  let numeric = ''
+  try {
+    const value: unknown = unitTargetsAsText(node).evaluate()
+    numeric = isUnit(value) ? value.format({ precision: 14 }) : String(value)
+  } catch (e) {
+    if ((e as Error).message.startsWith('Units do not match'))
+      throw fail(
+        (e as Error).message,
+        'Both sides must measure the same thing, e.g. length with length.',
+      )
+  }
+  return {
+    inputTex,
+    numeric,
+    symbolic: numeric,
+    symbolicTex: numeric && parse(numeric).toTex(),
+  }
+}
+
 function describe(node: MathNode, inputTex: string): Result {
+  if (involvesUnits(node)) return describeUnits(node, inputTex)
   let numeric = ''
   try {
     numeric = String(node.evaluate())
