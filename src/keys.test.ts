@@ -64,9 +64,22 @@ test('Down moves within a multi-line input when the caret is above the last line
 })
 
 test('Up checks the selection start and Down the selection end', () => {
-  const selected = caret('ab\ncd', 0, 2)
-  assert.deepEqual(editorKeyAction(press('ArrowUp'), selected), { type: 'step', dir: 1 })
-  assert.deepEqual(editorKeyAction(press('ArrowDown'), selected), { type: 'none' })
+  const spanning = caret('ab\ncd', 1, 4)
+  assert.deepEqual(editorKeyAction(press('ArrowUp'), spanning), { type: 'step', dir: 1 })
+  assert.deepEqual(editorKeyAction(press('ArrowDown'), spanning), { type: 'step', dir: -1 })
+})
+
+test('Up looks only at the selection start, Down only at the selection end', () => {
+  const startOnSecondLine = caret('ab\ncd', 3, 4)
+  assert.deepEqual(editorKeyAction(press('ArrowUp'), startOnSecondLine), { type: 'none' })
+  assert.deepEqual(editorKeyAction(press('ArrowDown'), startOnSecondLine), {
+    type: 'step',
+    dir: -1,
+  })
+
+  const endOnFirstLine = caret('ab\ncd', 0, 1)
+  assert.deepEqual(editorKeyAction(press('ArrowUp'), endOnFirstLine), { type: 'step', dir: 1 })
+  assert.deepEqual(editorKeyAction(press('ArrowDown'), endOnFirstLine), { type: 'none' })
 })
 
 test('Up and Down with a modifier are left to the browser', () => {
@@ -78,12 +91,18 @@ test('Up and Down with a modifier are left to the browser', () => {
   })
 })
 
-test('Ctrl+R opens the history search, also with Shift', () => {
+test('Ctrl+lowercase r opens the history search, also with Shift held', () => {
   assert.deepEqual(editorKeyAction(press('r', { ctrlKey: true }), caret('')), {
     type: 'openSearch',
   })
   assert.deepEqual(editorKeyAction(press('r', { ctrlKey: true, shiftKey: true }), caret('')), {
     type: 'openSearch',
+  })
+})
+
+test('Ctrl+Shift+R, which browsers send as uppercase R, does not open the history search', () => {
+  assert.deepEqual(editorKeyAction(press('R', { ctrlKey: true, shiftKey: true }), caret('')), {
+    type: 'none',
   })
 })
 

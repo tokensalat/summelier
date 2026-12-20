@@ -46,7 +46,7 @@ test('an equation that is not a definition is rejected, not plotted', () => {
   assert.deepEqual(calc.vars, {})
 })
 
-test('a bad input after a good one clears the error and keeps the good curve', () => {
+test('a valid input after an invalid one clears the error and plots only the valid curve', () => {
   freshApp()
   const graph = useGraphStore()
   graph.submit('x^2 + (')
@@ -85,12 +85,14 @@ test('a name already defined in the calculator is not a slider', () => {
   assert.deepEqual(plan(curve.src, calc.vars).free, ['k'])
 })
 
-test('each curve gets a different colour until the palette wraps', () => {
+test('each curve gets a different colour until the palette wraps, then the seventh reuses the first', () => {
   freshApp()
   const graph = useGraphStore()
-  graph.submit('x; x^2; x^3')
+  graph.submit('x; 2*x; 3*x; 4*x; 5*x; 6*x; 7*x')
   const colours = graph.curves.map((c) => c.color)
-  assert.equal(new Set(colours).size, 3)
+  assert.equal(colours.length, 7)
+  assert.equal(new Set(colours.slice(0, 6)).size, 6)
+  assert.equal(colours[6], colours[0])
 })
 
 test('plotted curves and their input history survive a reload', async () => {

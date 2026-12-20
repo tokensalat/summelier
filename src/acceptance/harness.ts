@@ -13,7 +13,7 @@ export function freshApp() {
     },
   })
   setActivePinia(createPinia())
-  const calc = useCalcStore()
+  let calc = useCalcStore()
 
   function run(lines: readonly string[]): Entry[] {
     return lines.flatMap((line) => calc.evaluate(line))
@@ -23,10 +23,18 @@ export function freshApp() {
   async function reload() {
     await nextTick()
     setActivePinia(createPinia())
-    return { calc: useCalcStore(), settings: useSettingsStore() }
+    calc = useCalcStore()
+    return { calc, settings: useSettingsStore() }
   }
 
-  return { calc, storage, run, reload }
+  return {
+    get calc() {
+      return calc
+    },
+    storage,
+    run,
+    reload,
+  }
 }
 
 /** The shape scenarios assert on: the result per entry, or 'error' when it failed. */

@@ -1,3 +1,4 @@
+import { nextTick } from 'vue'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { freshApp, outputs } from './harness.ts'
@@ -16,9 +17,19 @@ test('a name defined on one line is used on a later line', () => {
 
 test('a redefinition replaces the value for later statements', () => {
   const app = freshApp()
-  const entries = app.run(['x=1; y=x+1; x=5; y'])
-  assert.deepEqual(outputs(entries), ['1', '2', '5', '2'])
+  const entries = app.run(['x=1; y=x+1; x=5; y; x+10'])
+  assert.deepEqual(outputs(entries), ['1', '2', '5', '2', '15'])
   assert.equal(app.calc.vars.x, '5')
+})
+
+test('after a reload, run and calc both use the restored store', async () => {
+  const app = freshApp()
+  app.run(['x=2'])
+  await nextTick() // the first save lands before another page load overwrites storage
+  app.storage.set('summelier:state', JSON.stringify({ history: [], vars: { x: '4' } }))
+  await app.reload()
+  assert.deepEqual(outputs(app.run(['x*3'])), ['12'])
+  assert.equal(app.calc.vars.x, '4')
 })
 
 test('a definition keeps the value it was made with after its inputs change', () => {
