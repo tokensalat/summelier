@@ -71,7 +71,6 @@ This protocol applies when ending a Beads implementation workflow. It is subordi
 
 - Every change, feature and bugfix goes on a new branch off `master` (the GitHub default branch), never directly on `master`.
 - Every branch is pushed and opened as a pull request on GitHub (`gh pr create`) so CodeRabbit can review it. Work is not done until the PR exists.
-- CodeRabbit does not review automatically on this repo (fewer than 10 stars). Right after opening a PR, run `gh pr comment <n> --body "@coderabbitai review"`.
 - Address CodeRabbit's review comments on the same branch before merging.
 - When merging, write the merge commit message yourself; never accept GitHub's default (the branch's commit list). Use `gh pr merge <n> --squash --subject "<subject>" --body "<body>"`:
   - Subject: imperative, under 72 characters, says what the PR does overall, ends with `(#<n>)`.
