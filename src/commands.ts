@@ -177,25 +177,62 @@ export function commandStep(
   }
 }
 
+/** Dock hint text: plain strings, and keys that the dock shows as keycaps. */
+export type HintPart = string | { key: string }
+
+/** A hint as plain text, keys as typed. */
+export function hintText(parts: readonly HintPart[]): string {
+  return parts.map((part) => (typeof part === 'string' ? part : part.key)).join('')
+}
+
 /** What the dock says while a command waits for its next key. */
 export function commandHint(
   state: CmdState,
   leader: string,
   keys: Record<CommandId, string>,
-): string {
-  if (state === null) return ''
+): HintPart[] {
+  if (state === null) return []
   switch (state.cmd) {
     case 'await': {
-      const choices = COMMANDS.map((c) => `${keys[c.id]} ${c.verb}`).join(' · ')
-      return `${leader} then ${choices} · Esc cancels`
+      const choices: HintPart[] = COMMANDS.flatMap((c) => [{ key: keys[c.id] }, ` ${c.verb} · `])
+      return [{ key: leader }, ' then ', ...choices, { key: 'Esc' }, ' cancels']
     }
     case 'paste':
       return state.handle === undefined
-        ? 'paste: pick a variable (1-9, 0, a-z)'
-        : `paste "${state.handle}": n name · b body · d definition · Enter default`
+        ? [
+            'paste: pick a variable (',
+            { key: '1-9' },
+            ', ',
+            { key: '0' },
+            ', ',
+            { key: 'a-z' },
+            ')',
+          ]
+        : [
+            'paste "',
+            { key: state.handle },
+            '": ',
+            { key: 'n' },
+            ' name · ',
+            { key: 'b' },
+            ' body · ',
+            { key: 'd' },
+            ' definition · ',
+            { key: 'Enter' },
+            ' default',
+          ]
     case 'remove':
-      return 'delete: pick a variable'
+      return ['delete: pick a variable']
   }
+}
+
+/** What the dock always says when no command is pending: how to start one. */
+export function idleHint(leader: string): HintPart[] {
+  return [
+    'Leader key ',
+    { key: leader },
+    ' — type it, then a command key. Settings → Keyboard lists them.',
+  ]
 }
 
 /** The key a beforeinput event types: one character, or Enter for a line break. */

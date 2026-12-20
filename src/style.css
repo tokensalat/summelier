@@ -483,6 +483,36 @@ nav button span {
   opacity: 0.8;
 }
 
+.keyhint {
+  margin: 0 0 0.3rem;
+  overflow: hidden;
+  color: var(--dim);
+  font-size: 0.8rem;
+  line-height: 1.6;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.keyhint kbd {
+  padding: 0.05rem 0.4rem;
+  border: 1px solid var(--line);
+  border-bottom-width: 2px;
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--text);
+  font-family: ui-monospace, monospace;
+  font-size: 0.85em;
+  text-transform: none;
+}
+
+.keyhint.active {
+  color: var(--text);
+}
+
+.keyhint.active kbd {
+  border-color: var(--accent);
+}
+
 .error .src {
   color: var(--rose-ink);
   max-width: 100%;
@@ -562,11 +592,6 @@ nav button span {
 
 .dock {
   position: relative;
-}
-
-.pending {
-  display: block;
-  color: var(--dim);
 }
 
 .finder {

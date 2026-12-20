@@ -40,6 +40,7 @@ export const useSettingsStore = defineStore('settings', () => {
   let saved: {
     storeSolutions?: boolean
     pasteForm?: unknown
+    showHints?: unknown
     leader?: unknown
     commandKeys?: unknown
   } = {}
@@ -50,6 +51,8 @@ export const useSettingsStore = defineStore('settings', () => {
   }
   const storeSolutions = ref<boolean>(saved.storeSolutions ?? false)
   const pasteForm = ref<PasteForm>(isPasteForm(saved.pasteForm) ? saved.pasteForm : 'name')
+  // only an explicit false hides the hints; any other saved value is the default
+  const showHints = ref<boolean>(saved.showHints !== false)
   // the live edits from Settings; an invalid one is ignored (see activeLeader, activeKeys)
   const leader = ref<string>(leaderFrom(saved.leader))
   const commandKeys = ref<Record<CommandId, string>>(keysFrom(saved.commandKeys))
@@ -66,13 +69,14 @@ export const useSettingsStore = defineStore('settings', () => {
   }
 
   watch(
-    [storeSolutions, pasteForm, leader, commandKeys],
+    [storeSolutions, pasteForm, showHints, leader, commandKeys],
     () =>
       localStorage.setItem(
         KEY,
         JSON.stringify({
           storeSolutions: storeSolutions.value,
           pasteForm: pasteForm.value,
+          showHints: showHints.value,
           leader: leader.value,
           commandKeys: commandKeys.value,
         }),
@@ -83,6 +87,7 @@ export const useSettingsStore = defineStore('settings', () => {
   return {
     storeSolutions,
     pasteForm,
+    showHints,
     leader,
     commandKeys,
     leaderOk,

@@ -30,6 +30,7 @@ test('the storeSolutions setting survives a reload', async () => {
   assert.deepEqual(JSON.parse(storage.get(KEY) ?? '{}'), {
     storeSolutions: true,
     pasteForm: 'name',
+    showHints: true,
     leader: DEFAULT_LEADER,
     commandKeys: defaultKeys(),
   })
@@ -48,6 +49,7 @@ test('turning the setting off persists as off', async () => {
   assert.deepEqual(JSON.parse(storage.get(KEY) ?? '{}'), {
     storeSolutions: false,
     pasteForm: 'name',
+    showHints: true,
     leader: DEFAULT_LEADER,
     commandKeys: defaultKeys(),
   })
@@ -101,6 +103,7 @@ test('the paste form survives a reload', async () => {
   assert.deepEqual(JSON.parse(storage.get(KEY) ?? '{}'), {
     storeSolutions: false,
     pasteForm: 'body',
+    showHints: true,
     leader: DEFAULT_LEADER,
     commandKeys: defaultKeys(),
   })

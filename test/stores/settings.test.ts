@@ -22,12 +22,31 @@ test('storeSolutions is off by default', () => {
   assert.equal(useSettingsStore().storeSolutions, false)
 })
 
+test('hints are shown by default', () => {
+  assert.equal(useSettingsStore().showHints, true)
+})
+
+test('a hidden-hints setting is saved and restored', async () => {
+  useSettingsStore().showHints = false
+  await nextTick()
+  assert.equal(JSON.parse(saved.get(KEY) ?? '{}').showHints, false)
+
+  setActivePinia(createPinia()) // a fresh "page load"
+  assert.equal(useSettingsStore().showHints, false)
+})
+
+test('a saved showHints that is not a boolean falls back to shown', () => {
+  saved.set(KEY, JSON.stringify({ showHints: 'no' }))
+  assert.equal(useSettingsStore().showHints, true)
+})
+
 test('changes are saved and restored', async () => {
   useSettingsStore().storeSolutions = true
   await nextTick()
   assert.deepEqual(JSON.parse(saved.get(KEY) ?? '{}'), {
     storeSolutions: true,
     pasteForm: 'name',
+    showHints: true,
     leader: ',,',
     commandKeys: { paste: 'p', search: '/', clear: 'c', remove: 'd' },
   })
@@ -56,6 +75,7 @@ test('the paste form is saved and restored', async () => {
   assert.deepEqual(JSON.parse(saved.get(KEY) ?? '{}'), {
     storeSolutions: false,
     pasteForm: 'def',
+    showHints: true,
     leader: ',,',
     commandKeys: { paste: 'p', search: '/', clear: 'c', remove: 'd' },
   })
