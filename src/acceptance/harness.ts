@@ -1,10 +1,20 @@
 import { nextTick } from 'vue'
-import { createPinia, setActivePinia } from 'pinia'
+import { createPinia, disposePinia, setActivePinia, type Pinia } from 'pinia'
 import { useCalcStore, type Entry } from '../stores/calc.ts'
 import { useSettingsStore } from '../stores/settings.ts'
 
+let activePinia: Pinia | undefined
+
+/** Disposing stops the old stores' persistence watchers, so they cannot save into a later page. */
+function replacePinia(): void {
+  if (activePinia) disposePinia(activePinia)
+  activePinia = createPinia()
+  setActivePinia(activePinia)
+}
+
 /** Starts a page load with empty storage; scenarios drive the stores through `run`. */
 export function freshApp() {
+  replacePinia()
   const storage = new Map<string, string>()
   Object.assign(globalThis, {
     localStorage: {
@@ -12,7 +22,6 @@ export function freshApp() {
       setItem: (k: string, v: string) => storage.set(k, v),
     },
   })
-  setActivePinia(createPinia())
   let calc = useCalcStore()
 
   function run(lines: readonly string[]): Entry[] {
@@ -21,8 +30,8 @@ export function freshApp() {
 
   /** Simulates a page reload: the next store read starts from what was saved. */
   async function reload() {
-    await nextTick()
-    setActivePinia(createPinia())
+    await nextTick() // flush pending saves into the storage they belong to, before disposing
+    replacePinia()
     calc = useCalcStore()
     return { calc, settings: useSettingsStore() }
   }

@@ -32,6 +32,23 @@ test('after a reload, run and calc both use the restored store', async () => {
   assert.equal(app.calc.vars.x, '4')
 })
 
+test('a page load does not write the previous page load pending save into its storage', async () => {
+  const first = freshApp()
+  first.run(['x=1'])
+  const second = freshApp()
+  await nextTick()
+  assert.equal(second.storage.size, 0)
+})
+
+test('a reload after a previous page load restores nothing from that load', async () => {
+  const first = freshApp()
+  first.run(['x=1'])
+  const second = freshApp()
+  await nextTick()
+  const { calc } = await second.reload()
+  assert.deepEqual(calc.vars, {})
+})
+
 test('a definition keeps the value it was made with after its inputs change', () => {
   // y is stored already expanded ("1 + 1"), so changing x later does not reach it
   const app = freshApp()
