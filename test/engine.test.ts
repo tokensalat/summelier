@@ -227,3 +227,27 @@ test('a variable holding a quantity keeps its unit', () => {
 test('an equation between equal quantities is true', () => {
   assert.equal(calculate('5 km = 5000 m', {}).symbolic, 'true')
 })
+
+test('a unit whose name is also a function converts as a unit', () => {
+  assert.equal(calculate('5 min to s', {}).numeric, '300 s')
+  assert.equal(calculate('60 km/h in km/min', {}).numeric, '1 km / min')
+})
+
+test('nested and stored conversions chain', () => {
+  assert.equal(calculate('(2 h to min) to s', {}).numeric, '7200 s')
+  assert.equal(calculate('x to s', { x: '2 h to min' }).numeric, '7200 s')
+})
+
+test('a conversion cannot be stored as a definition', () => {
+  assert.throws(() => calculate('a = 5 m to 2', {}))
+  assert.equal(calculate('2 h to min', {}).numeric, '120 min')
+})
+
+test('a function named like a unit still calls the function', () => {
+  assert.equal(calculate('min(2, 3)', {}).numeric, '2')
+})
+
+test('a free variable next to a unit has no numeric value and does not throw', () => {
+  const r = calculate('x * 5 km', {})
+  assert.equal(r.numeric, '')
+})

@@ -3,12 +3,12 @@ import {
   ConstantNode,
   equal,
   evaluate,
+  FunctionNode,
   isFunctionAssignmentNode,
   isFunctionNode,
   isOperatorNode,
   isSymbolNode,
   isUnit,
-  OperatorNode,
   parse,
   Unit,
   type FunctionAssignmentNode,
@@ -129,14 +129,11 @@ function involvesUnits(node: MathNode): boolean {
   return found
 }
 
-/** `min` is also a math.js function, so a conversion target is passed on as its unit name. */
-function unitTargetsAsText(node: MathNode): MathNode {
-  return node.transform((n) =>
-    isOperatorNode(n) &&
-    n.fn === 'to' &&
-    isSymbolNode(n.args[1]) &&
-    Unit.isValuelessUnit(n.args[1].name)
-      ? new OperatorNode('to', 'to', [n.args[0], new ConstantNode(n.args[1].name)])
+/** `min` is also a math.js function, so a unit name that collides with one is written as `unit("min")`. */
+function unitNamesAsCalls(node: MathNode): MathNode {
+  return node.transform((n, path) =>
+    isSymbolNode(n) && path !== 'fn' && Unit.isValuelessUnit(n.name) && builtin(n.name)
+      ? new FunctionNode('unit', [new ConstantNode(n.name)])
       : n,
   )
 }
@@ -145,14 +142,14 @@ function unitTargetsAsText(node: MathNode): MathNode {
 function describeUnits(node: MathNode, inputTex: string): Result {
   let numeric = ''
   try {
-    const value: unknown = unitTargetsAsText(node).evaluate()
+    const value: unknown = unitNamesAsCalls(node).evaluate()
     numeric = isUnit(value) ? value.format({ precision: 14 }) : String(value)
   } catch (e) {
-    if ((e as Error).message.startsWith('Units do not match'))
-      throw fail(
-        (e as Error).message,
-        'Both sides must measure the same thing, e.g. length with length.',
-      )
+    const message = (e as Error).message
+    if (message.startsWith('Units do not match'))
+      throw fail(message, 'Both sides must measure the same thing, e.g. length with length.')
+    // a free variable has no value yet; the symbolic result stands in for it
+    if (!message.startsWith('Undefined symbol')) throw e
   }
   return {
     inputTex,
