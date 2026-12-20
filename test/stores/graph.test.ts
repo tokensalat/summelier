@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
 import { createPinia, setActivePinia } from 'pinia'
-import { useCalcStore } from './calc.ts'
-import { useGraphStore } from './graph.ts'
+import { useCalcStore } from '../../src/stores/calc.ts'
+import { useGraphStore } from '../../src/stores/graph.ts'
 
 beforeEach(() => {
   const saved = new Map<string, string>()

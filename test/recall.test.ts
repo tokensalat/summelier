@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { ref } from 'vue'
-import { matching, onFirstLine, onLastLine, recent, useRecall } from './recall.ts'
+import { matching, onFirstLine, onLastLine, recent, useRecall } from '../src/recall.ts'
 
 const r = (...inputs: string[]) => inputs.map((input) => ({ input, kind: 'expr' }))
 

@@ -33,7 +33,7 @@ Apply with `coding-generic`. Project: Vue 3 + Pinia + Vite, ESM, Prettier (no se
 
 ## Tests (TDD)
 
-- Co-locate `foo.test.ts` next to `foo.ts`. Use `node:test` + `node:assert/strict`.
-- Run one file: `node --test src/foo.test.ts`. Run all: `npm test`.
+- Tests live in `test/` mirroring `src/` (`test/foo.test.ts` for `src/foo.ts`). Use `node:test` + `node:assert/strict`.
+- Run one file: `node --test test/foo.test.ts`. Run all: `npm test`.
 - Gates: `npm run lint`, `npm run format:check`, `npm run build`.
 - Library APIs (Vue, Pinia, mathjs, Vite): check current docs via Context7 before using unfamiliar API.

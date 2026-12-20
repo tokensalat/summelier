@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { nextTick } from 'vue'
-import { useSettingsStore } from '../stores/settings.ts'
+import { useSettingsStore } from '../../src/stores/settings.ts'
 import { freshApp, outputs } from './harness.ts'
 
 const KEY = 'summelier:settings'

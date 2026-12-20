@@ -2,8 +2,8 @@ import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
 import { nextTick } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
-import { useCalcStore } from './calc.ts'
-import { useSettingsStore } from './settings.ts'
+import { useCalcStore } from '../../src/stores/calc.ts'
+import { useSettingsStore } from '../../src/stores/settings.ts'
 
 const KEY = 'summelier:state'
 let saved: Map<string, string>

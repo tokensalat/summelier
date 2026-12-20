@@ -1,7 +1,7 @@
 import { nextTick } from 'vue'
 import { createPinia, disposePinia, setActivePinia, type Pinia } from 'pinia'
-import { useCalcStore, type Entry } from '../stores/calc.ts'
-import { useSettingsStore } from '../stores/settings.ts'
+import { useCalcStore, type Entry } from '../../src/stores/calc.ts'
+import { useSettingsStore } from '../../src/stores/settings.ts'
 
 let activePinia: Pinia | undefined
 

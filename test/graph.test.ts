@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { niceStep, plan, trace } from './graph.ts'
+import { niceStep, plan, trace } from '../src/graph.ts'
 
 test('free names other than x become sliders', () => {
   const c = plan('a*x^2 + w', {})

@@ -6,7 +6,7 @@ import {
   finderRows,
   type EditorState,
   type KeyPress,
-} from './keys.ts'
+} from '../src/keys.ts'
 
 const press = (key: string, mods: Partial<Omit<KeyPress, 'key'>> = {}): KeyPress => ({
   key,

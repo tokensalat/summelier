@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
 import { createPinia, setActivePinia } from 'pinia'
 import { nextTick } from 'vue'
-import { useSettingsStore } from './settings.ts'
+import { useSettingsStore } from '../../src/stores/settings.ts'
 
 const KEY = 'summelier:settings'
 let saved: Map<string, string>

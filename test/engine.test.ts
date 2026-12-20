@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { calculate, locate, restore, splitStatements } from './engine.ts'
+import { calculate, locate, restore, splitStatements } from '../src/engine.ts'
 
 test('definitions are stored and used by later input', () => {
   const { define } = calculate('x = 2+4', {})
