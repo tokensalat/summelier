@@ -53,6 +53,8 @@ test('a valid equation that is not a definition goes to the calculator, not the 
   assert.deepEqual(graph.curves, [])
   assert.equal(graph.error, '')
   assert.equal(calc.history.length, 1)
+  assert.equal(calc.history[0].error, undefined)
+  assert.equal(calc.history[0].symbolic, 'x = 2')
   assert.deepEqual(calc.vars, {})
 })
 

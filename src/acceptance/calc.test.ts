@@ -57,6 +57,15 @@ test('a definition keeps the value it was made with after its inputs change', ()
   assert.equal(app.calc.vars.y, '1 + 1')
 })
 
+test('reload on a page that a newer page has replaced rejects and leaves the newer page alone', async () => {
+  const first = freshApp()
+  const pending = first.reload()
+  const second = freshApp()
+  second.run(['x=7'])
+  await assert.rejects(pending, /no longer the active page/)
+  assert.equal(second.calc.vars.x, '7')
+})
+
 test('a failing statement is reported and the statements after it still run', () => {
   const app = freshApp()
   const entries = app.run(['x=1; y=1+; z=3; x+z'])

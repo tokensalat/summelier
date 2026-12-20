@@ -30,7 +30,10 @@ export function freshApp() {
 
   /** Simulates a page reload: the next store read starts from what was saved. */
   async function reload() {
+    const ownPinia = activePinia
     await nextTick() // flush pending saves into the storage they belong to, before disposing
+    if (activePinia !== ownPinia)
+      throw new Error('reload() on a fixture that is no longer the active page')
     replacePinia()
     calc = useCalcStore()
     return { calc, settings: useSettingsStore() }
