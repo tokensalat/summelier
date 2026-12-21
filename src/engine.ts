@@ -140,7 +140,7 @@ function unitNamesAsCalls(node: MathNode): MathNode {
 
 /** Algebrite treats units as symbols, so quantities are evaluated by math.js alone. */
 function describeUnits(node: MathNode, inputTex: string): Result {
-  let numeric = ''
+  let numeric: string
   try {
     const value: unknown = unitNamesAsCalls(node).evaluate()
     numeric = isUnit(value) ? value.format({ precision: 14 }) : String(value)
@@ -148,8 +148,15 @@ function describeUnits(node: MathNode, inputTex: string): Result {
     const message = (e as Error).message
     if (message.startsWith('Units do not match'))
       throw fail(message, 'Both sides must measure the same thing, e.g. length with length.')
-    // a free variable has no value yet; the symbolic result stands in for it
     if (!message.startsWith('Undefined symbol')) throw e
+    // a free variable has no value yet; the symbolic form stands in for it
+    const opts = { parenthesis: 'auto' } as const
+    return {
+      inputTex,
+      numeric: '',
+      symbolic: node.toString(opts),
+      symbolicTex: node.toTex(opts).trim(),
+    }
   }
   return {
     inputTex,
