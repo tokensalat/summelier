@@ -150,7 +150,13 @@ function describeUnits(node: MathNode, inputTex: string): Result {
       throw fail(message, 'Both sides must measure the same thing, e.g. length with length.')
     if (!message.startsWith('Undefined symbol')) throw e
     // a free variable has no value yet; the symbolic form stands in for it
-    return { inputTex, numeric: '', symbolic: node.toString(), symbolicTex: node.toTex() }
+    const opts = { parenthesis: 'auto' } as const
+    return {
+      inputTex,
+      numeric: '',
+      symbolic: node.toString(opts),
+      symbolicTex: node.toTex(opts).trim(),
+    }
   }
   return {
     inputTex,

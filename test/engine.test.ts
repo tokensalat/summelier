@@ -251,5 +251,12 @@ test('a free variable next to a unit has no numeric value and does not throw', (
   const r = calculate('x * 5 km', {})
   assert.equal(r.numeric, '')
   assert.equal(r.symbolic, 'x * 5 km')
-  assert.equal(r.symbolicTex, ' x\\cdot5~\\mathrm{km}')
+  assert.equal(r.symbolicTex, 'x\\cdot5~\\mathrm{km}')
+})
+
+test('a substituted variable next to a unit renders without parentheses', () => {
+  const r = calculate('x * y km', { y: '3' })
+  assert.equal(r.numeric, '')
+  assert.equal(r.symbolic, 'x * 3 km')
+  assert.equal(r.symbolicTex, 'x\\cdot3~\\mathrm{km}')
 })
