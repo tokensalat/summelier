@@ -16,12 +16,13 @@ import {
 import { editorKeyAction, finderKeyAction, finderRows } from './keys'
 import {
   COMMANDS,
-  commandHint,
   commandStep,
+  dockHint,
   inputStep,
   type CmdAction,
   type CmdState,
 } from './commands'
+import KeyHint from './KeyHint.vue'
 import { funcOf } from './engine'
 import { useCalcStore } from './stores/calc'
 import { useGraphStore } from './stores/graph'
@@ -243,7 +244,7 @@ function pasteHandle(handle: string, form: PasteForm) {
   setCaret(pasted.caret)
 }
 
-const cmdHint = computed(() => commandHint(cmd.value, settings.activeLeader, settings.activeKeys))
+const hintParts = computed(() => dockHint(cmd.value, settings.activeLeader, settings.activeKeys))
 
 function chipTitle(name: string) {
   const handle = handleFor(name)
@@ -484,6 +485,16 @@ Keys:
           </span>
         </label>
         <label class="setting">
+          <input v-model="settings.showHints" type="checkbox" />
+          <span>
+            <strong>Show hints</strong>
+            <small
+              >One line above the input that shows the leader key and, while a command is pending,
+              its keys.</small
+            >
+          </span>
+        </label>
+        <label class="setting">
           <span>
             <strong>Paste a variable as</strong>
             <small>What a click or tap on a variable inserts.</small>
@@ -582,7 +593,12 @@ Keys:
     </div>
 
     <div class="dock">
-      <small v-if="cmd" class="pending" role="status">{{ cmdHint }}</small>
+      <!-- the idle hint is static; only a pending command is announced -->
+      <p v-if="settings.showHints" class="keyhint" :class="{ active: cmd }">
+        <KeyHint v-if="!cmd" :parts="hintParts" />
+        <span v-else role="status"><KeyHint :parts="hintParts" /></span>
+      </p>
+      <span v-else-if="cmd" class="sronly" role="status"><KeyHint :parts="hintParts" /></span>
       <div v-if="search" class="finder" role="search">
         <ul v-if="rows.length" class="matches" role="listbox" aria-label="Matches">
           <li
