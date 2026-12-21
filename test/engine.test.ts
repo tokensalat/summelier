@@ -250,4 +250,6 @@ test('a function named like a unit still calls the function', () => {
 test('a free variable next to a unit has no numeric value and does not throw', () => {
   const r = calculate('x * 5 km', {})
   assert.equal(r.numeric, '')
+  assert.equal(r.symbolic, 'x * 5 km')
+  assert.equal(r.symbolicTex, ' x\\cdot5~\\mathrm{km}')
 })
