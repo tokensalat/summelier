@@ -1,12 +1,28 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue'
 import katex from 'katex'
 import GraphTab from './GraphTab.vue'
 import { parse } from 'mathjs'
 import { useRegisterSW } from 'virtual:pwa-register/vue'
-import { useRecall } from './recall'
+import {
+  handleOf,
+  joinPaste,
+  nameAtHandle,
+  pasteAt,
+  pasteText,
+  useRecall,
+  type PasteForm,
+} from './recall'
 import { editorKeyAction, finderKeyAction, finderRows } from './keys'
-import { endsStatement, funcOf } from './engine'
+import {
+  COMMANDS,
+  commandHint,
+  commandStep,
+  inputStep,
+  type CmdAction,
+  type CmdState,
+} from './commands'
+import { funcOf } from './engine'
 import { useCalcStore } from './stores/calc'
 import { useGraphStore } from './stores/graph'
 import { useSettingsStore } from './stores/settings'
@@ -19,15 +35,25 @@ const store = useCalcStore()
 const graph = useGraphStore()
 const settings = useSettingsStore()
 const input = ref('')
+// set by the leader, until its command is done or cancelled
+const cmd = ref<CmdState>(null)
+interface Tab {
+  readonly name: string
+  readonly color: string
+  readonly icon: string
+  /** only the icon is shown; the name stays as the accessible label */
+  readonly iconOnly: boolean
+}
+// every entry says iconOnly: with `as const`, a missing key would leave the union without it
 const tabs = [
-  { name: 'Calc', color: '#a8c7fa', icon: '＝' },
-  { name: 'Graph', color: '#b5ead7', icon: '∿' },
-  { name: 'CAS', color: '#ffd6a5', icon: '∫' },
-  { name: 'Matrix', color: '#fdb7d0', icon: '▦' },
-  { name: 'Vars', color: '#d4c1f5', icon: 'x' },
-  { name: 'Docs', color: '#fff3b0', icon: 'ⓘ' },
-  { name: 'Settings', color: '#dfe2ea', icon: '⚙' },
-] as const
+  { name: 'Calc', color: '#a8c7fa', icon: '＝', iconOnly: false },
+  { name: 'Graph', color: '#b5ead7', icon: '∿', iconOnly: false },
+  { name: 'CAS', color: '#ffd6a5', icon: '∫', iconOnly: false },
+  { name: 'Matrix', color: '#fdb7d0', icon: '▦', iconOnly: false },
+  { name: 'Vars', color: '#d4c1f5', icon: 'x', iconOnly: false },
+  { name: 'Docs', color: '#fff3b0', icon: 'ⓘ', iconOnly: false },
+  { name: 'Settings', color: '#dfe2ea', icon: '⚙', iconOnly: true },
+] as const satisfies readonly Tab[]
 const tab = ref<(typeof tabs)[number]['name']>('Calc')
 const screen = useTemplateRef('screen')
 const field = useTemplateRef('field')
@@ -57,32 +83,234 @@ const varTex = (name: string, expr: string) => {
   return tex(node.type === 'FunctionAssignmentNode' ? node.toTex() : `${name} = ${node.toTex()}`)
 }
 
-// click appends the name; Shift/Alt inserts the whole definition (`f(x) = ...`, `a = ...`)
-// instead; Ctrl/Cmd replaces the entire input rather than appending
-function insert(name: string, e: MouseEvent) {
-  const expr = store.vars[name]
-  const whole = (e.shiftKey || e.altKey) && expr
-  const text = whole ? (funcOf(store.vars, name) ? expr : `${name} = ${expr}`) : name
-  const cur = e.ctrlKey || e.metaKey ? '' : input.value
-  // keep the result parseable: `a`+`b` would read as one name, a definition needs its own statement
-  const sep = whole
-    ? cur.trim() && !endsStatement(cur)
-      ? '; '
-      : ''
-    : /[A-Za-z_]$/.test(cur) && /^[A-Za-z_]/.test(text)
-      ? '*'
-      : ''
-  input.value = cur + sep + text
+const PASTE_FORM_OPTIONS: readonly { form: PasteForm; label: string }[] = [
+  { form: 'name', label: 'Name' },
+  { form: 'body', label: 'Body' },
+  { form: 'def', label: 'Definition' },
+]
+
+// Ctrl/Cmd replaces the entire input rather than appending
+function insert(name: string, form: PasteForm, replace = false) {
+  cancelCommand()
+  const cur = replace ? '' : input.value
+  input.value = joinPaste(cur, form, pasteText(store.vars, name, form))
   field.value?.focus()
 }
 
-function caretToEnd() {
-  void nextTick(() => field.value?.setSelectionRange(input.value.length, input.value.length))
+function cancelCommand() {
+  cmd.value = null
 }
 
-// Enter submits, Shift+Enter inserts a newline, Up/Down browse history from the first/last
-// line, Ctrl+R searches it
+// the paste menu opens above its chip and pastes the variable `name` in the form picked
+interface PasteMenu {
+  name: string
+  x: number
+  /** horizontal centre of the chip, where the callout triangle points */
+  anchor: number
+  bottom: number
+  /** the chip that opened the menu; focus goes back to it when the menu closes */
+  opener: HTMLElement
+}
+const menu = ref<PasteMenu | null>(null)
+const pasteMenu = useTemplateRef('pasteMenu')
+const LONG_PRESS_MS = 450
+const MOVE_SLOP_PX = 6
+let longPress: ReturnType<typeof setTimeout> | undefined
+let pressStart = { x: 0, y: 0 }
+// a long press opens the menu, and the click that ends it must not also insert
+let swallowClick = false
+
+function openMenu(name: string, chip: EventTarget | null) {
+  if (!(chip instanceof HTMLElement)) return
+  cancelCommand()
+  const rect = chip.getBoundingClientRect()
+  menu.value = {
+    name,
+    x: rect.left,
+    anchor: rect.left + rect.width / 2,
+    bottom: window.innerHeight - rect.top + 10,
+    opener: chip,
+  }
+  void nextTick(() => pasteMenu.value?.querySelector('button')?.focus())
+}
+
+/** Closes the menu and leaves focus where it is, e.g. after a click elsewhere. */
+function dismissMenu() {
+  menu.value = null
+}
+
+/** Closes the menu and hands focus back to the chip that opened it, or to the input if it is gone. */
+function leaveMenu() {
+  const opener = menu.value?.opener
+  dismissMenu()
+  if (opener?.isConnected) opener.focus()
+  else field.value?.focus()
+}
+
+function pickForm(form: PasteForm) {
+  if (menu.value) insert(menu.value.name, form)
+  leaveMenu()
+}
+
+function cancelLongPress() {
+  clearTimeout(longPress)
+  longPress = undefined
+}
+
+function onChipPointerDown(name: string, e: PointerEvent) {
+  swallowClick = false
+  if (e.pointerType !== 'touch') return
+  cancelLongPress()
+  pressStart = { x: e.clientX, y: e.clientY }
+  const chip = e.currentTarget
+  longPress = setTimeout(() => {
+    longPress = undefined
+    swallowClick = true
+    openMenu(name, chip)
+  }, LONG_PRESS_MS)
+}
+
+function onChipPointerMove(e: PointerEvent) {
+  if (Math.hypot(e.clientX - pressStart.x, e.clientY - pressStart.y) > MOVE_SLOP_PX) {
+    cancelLongPress()
+  }
+}
+
+// a keyboard activation is never a long press, so a flag left over from one must not eat it
+function onChipKeyDown() {
+  swallowClick = false
+}
+
+// a press that ended before the long-press timer fired is a tap, and its click must insert
+function onChipPointerUp() {
+  if (longPress !== undefined) swallowClick = false
+  cancelLongPress()
+}
+
+// a click inserts the form chosen in Settings; Shift or Alt opens the menu instead
+function onChipClick(name: string, e: MouseEvent) {
+  if (swallowClick) {
+    swallowClick = false
+    return
+  }
+  if (e.shiftKey || e.altKey) openMenu(name, e.currentTarget)
+  else insert(name, settings.pasteForm, e.ctrlKey || e.metaKey)
+}
+
+function onWindowPointerDown(e: PointerEvent) {
+  const inMenu = e.target instanceof Element && e.target.closest('.pastemenu') !== null
+  if (menu.value && !inMenu) dismissMenu()
+}
+
+function onWindowKeyDown(e: KeyboardEvent) {
+  if (menu.value && e.key === 'Escape') leaveMenu()
+}
+
+watch(tab, () => {
+  dismissMenu()
+  cancelCommand()
+})
+onMounted(() => {
+  window.addEventListener('pointerdown', onWindowPointerDown)
+  window.addEventListener('keydown', onWindowKeyDown)
+})
+onUnmounted(() => {
+  window.removeEventListener('pointerdown', onWindowPointerDown)
+  window.removeEventListener('keydown', onWindowKeyDown)
+  cancelLongPress()
+})
+
+function setCaret(position: number) {
+  void nextTick(() => field.value?.setSelectionRange(position, position))
+}
+
+function caretToEnd() {
+  setCaret(input.value.length)
+}
+
+// the handles follow definition order over all variables, so they hold on the Graph tab too
+const names = computed(() => Object.keys(store.vars))
+const handleFor = (name: string) => handleOf(names.value.indexOf(name))
+
+// the variable at `handle` pastes in `form` at the caret, replacing a selection; no variable pastes nothing
+function pasteHandle(handle: string, form: PasteForm) {
+  const name = nameAtHandle(names.value, handle)
+  if (name === undefined) return
+  const start = field.value?.selectionStart ?? input.value.length
+  const end = field.value?.selectionEnd ?? input.value.length
+  const pasted = pasteAt(input.value, start, end, form, pasteText(store.vars, name, form))
+  input.value = pasted.text
+  setCaret(pasted.caret)
+}
+
+const cmdHint = computed(() => commandHint(cmd.value, settings.activeLeader, settings.activeKeys))
+
+function chipTitle(name: string) {
+  const handle = handleFor(name)
+  const via = handle ? `${settings.activeLeader}${settings.activeKeys.paste}${handle}; ` : ''
+  return `Insert ${name} (${via}Shift, Alt or right-click: choose a form; Ctrl: replace the input)`
+}
+
+// the handle is in the label as well, since its visible span is hidden from screen readers
+function chipLabel(name: string) {
+  const handle = handleFor(name)
+  return handle ? `Insert ${name}, handle ${handle}` : `Insert ${name}`
+}
+
+function runCommand(action: CmdAction) {
+  switch (action.type) {
+    case 'paste':
+      return pasteHandle(action.handle, action.form ?? settings.pasteForm)
+    case 'remove': {
+      const name = nameAtHandle(names.value, action.handle)
+      if (name !== undefined && confirm(`Delete ${name}?`)) store.remove(name)
+      return
+    }
+    case 'search':
+      cancelCommand()
+      openSearch()
+      void nextTick(() => searchField.value?.focus())
+      return
+    case 'clear':
+      return clear()
+  }
+}
+
+function advanceCommand(key: string) {
+  const step = commandStep(cmd.value, key, settings.activeKeys)
+  cmd.value = step.state
+  if (step.action) runCommand(step.action)
+}
+
+// The leader's keys are read from beforeinput, not keydown: Android keyboards report keydown as
+// 229, so the typed character is only known here. The leader's first keys are removed again.
+function onBeforeInput(e: InputEvent) {
+  const el = e.currentTarget as HTMLTextAreaElement
+  const step = inputStep(
+    {
+      cmd: cmd.value,
+      text: el.value,
+      caret: el.selectionStart,
+      selectionCollapsed: el.selectionEnd === el.selectionStart,
+      inputType: e.inputType,
+      data: e.data,
+      isComposing: e.isComposing,
+    },
+    settings.activeKeys,
+    settings.activeLeader,
+  )
+  cmd.value = step.cmd
+  if (step.prevent) e.preventDefault()
+  if (step.edit) {
+    input.value = step.edit.text
+    setCaret(step.edit.caret)
+  }
+  if (step.action) runCommand(step.action)
+}
+
+// Enter submits, Shift+Enter inserts a newline, Up/Down browse history from the first/last line
 function onKey(e: KeyboardEvent) {
+  if (cmd.value) return onCommandKey(e)
   const el = e.currentTarget as HTMLTextAreaElement
   const action = editorKeyAction(e, {
     text: el.value,
@@ -91,11 +319,15 @@ function onKey(e: KeyboardEvent) {
   })
   if (action.type === 'none') return
   e.preventDefault()
-  if (action.type === 'submit') submit()
-  else if (action.type === 'openSearch') {
-    openSearch()
-    void nextTick(() => searchField.value?.focus())
-  } else if (step(action.dir)) caretToEnd()
+  if (action.type === 'submit') return submit()
+  if (step(action.dir)) caretToEnd()
+}
+
+// while a command waits, Enter and Escape are its keys; typed characters come by beforeinput
+function onCommandKey(e: KeyboardEvent) {
+  if (e.isComposing || (e.key !== 'Enter' && e.key !== 'Escape')) return
+  e.preventDefault()
+  advanceCommand(e.key)
 }
 
 function onSearchKey(e: KeyboardEvent) {
@@ -176,9 +408,12 @@ onMounted(() => field.value?.focus())
         role="tab"
         :style="{ '--c': t.color }"
         :aria-selected="tab === t.name"
+        :aria-label="t.name"
+        :title="t.name"
         @click="tab = t.name"
       >
-        <span aria-hidden="true">{{ t.icon }}</span> {{ t.name }}
+        <span aria-hidden="true">{{ t.icon }}</span>
+        <template v-if="!t.iconOnly"> {{ t.name }}</template>
       </button>
     </nav>
 
@@ -216,20 +451,88 @@ Try:
 
 Results are simplified symbolically;
 a numeric value is shown when the
-expression has no free variables.</pre>
+expression has no free variables.
+Each variable shows a handle. A body is
+the right-hand side, e.g. 2 + 4 or x^2.
+
+Variables:
+  click, tap        insert it, as set in
+                    Settings (name, body or
+                    definition)
+  Shift, Alt,       choose name, body or
+  right-click,      definition from a menu
+  long-press
+  Ctrl+click        replace the input with it
+
+Keys:
+  Enter             run (Shift+Enter: new line)
+  Up / Down         browse earlier inputs
+  Keyboard: type {{ settings.activeLeader }}, then a
+            command key (see Settings → Keyboard).</pre>
       <template v-else-if="tab === 'Vars'">
         <p v-if="!Object.keys(store.vars).length" class="soon">No variables yet. Try x = 2+4</p>
         <div v-for="(expr, name) in store.vars" :key="name" v-html="varTex(name, expr)" />
       </template>
-      <label v-else-if="tab === 'Settings'" class="setting">
-        <input v-model="settings.storeSolutions" type="checkbox" />
-        <span>
-          <strong>Store solutions</strong>
-          <small
-            >A single solution also defines the unknown: <code>x+2 = 4</code> sets x to 2.</small
-          >
-        </span>
-      </label>
+      <template v-else-if="tab === 'Settings'">
+        <label class="setting">
+          <input v-model="settings.storeSolutions" type="checkbox" />
+          <span>
+            <strong>Store solutions</strong>
+            <small
+              >A single solution also defines the unknown: <code>x+2 = 4</code> sets x to 2.</small
+            >
+          </span>
+        </label>
+        <label class="setting">
+          <span>
+            <strong>Paste a variable as</strong>
+            <small>What a click or tap on a variable inserts.</small>
+          </span>
+          <select v-model="settings.pasteForm">
+            <option v-for="option in PASTE_FORM_OPTIONS" :key="option.form" :value="option.form">
+              {{ option.label }}
+            </option>
+          </select>
+        </label>
+        <section class="keymap">
+          <h3>Keyboard</h3>
+          <label class="keyline">
+            <span>Leader</span>
+            <input
+              v-model="settings.leader"
+              maxlength="3"
+              :aria-invalid="!settings.leaderOk"
+              aria-describedby="leader-help"
+            />
+            <small id="leader-help"
+              >Typed in the input, then a command key; the leader itself is removed again. Two or
+              three symbols, no letters, digits or spaces.</small
+            >
+          </label>
+          <ul class="keymap-list">
+            <li v-for="command in COMMANDS" :key="command.id">
+              <span class="cmdlabel">{{ command.label }}</span>
+              <code class="cmdseq"
+                >{{ settings.leader }} <b>{{ settings.commandKeys[command.id] }}</b></code
+              >
+              <input
+                v-model="settings.commandKeys[command.id]"
+                class="cmdkey"
+                maxlength="1"
+                :aria-label="`Key for ${command.label}`"
+                :aria-invalid="settings.keyInvalid(command.id)"
+              />
+              <small class="cmdargs">{{ command.usage }}</small>
+            </li>
+          </ul>
+          <button type="button" class="reset" @click="settings.resetKeyboard()">
+            Reset keyboard
+          </button>
+          <small v-if="!settings.leaderOk || !settings.keysOk" class="keyerr" role="alert">
+            An invalid setting is ignored until it is fixed.
+          </small>
+        </section>
+      </template>
       <p v-else-if="tab !== 'Graph'" class="soon">{{ tab }} is coming soon.</p>
       <GraphTab v-show="tab === 'Graph'" />
     </section>
@@ -240,11 +543,21 @@ expression has no free variables.</pre>
           {{ onGraph ? 'No functions yet, try f(x) = x^2' : 'No variables yet, try x = 2+4' }}
         </li>
         <li v-for="[name, expr] in shown" :key="name">
+          <span v-if="handleFor(name)" class="handle" aria-hidden="true">{{
+            handleFor(name)
+          }}</span>
           <button
             type="button"
             class="chip"
-            :title="`Insert ${name} (Shift: its definition, Ctrl: replace the input)`"
-            @click="insert(name, $event)"
+            :aria-label="chipLabel(name)"
+            :title="chipTitle(name)"
+            @click="onChipClick(name, $event)"
+            @keydown="onChipKeyDown"
+            @contextmenu.prevent="openMenu(name, $event.currentTarget)"
+            @pointerdown="onChipPointerDown(name, $event)"
+            @pointermove="onChipPointerMove"
+            @pointerup="onChipPointerUp"
+            @pointercancel="cancelLongPress"
             v-html="varTex(name, expr)"
           />
           <button
@@ -269,6 +582,7 @@ expression has no free variables.</pre>
     </div>
 
     <div class="dock">
+      <small v-if="cmd" class="pending" role="status">{{ cmdHint }}</small>
       <div v-if="search" class="finder" role="search">
         <ul v-if="rows.length" class="matches" role="listbox" aria-label="Matches">
           <li
@@ -312,7 +626,9 @@ expression has no free variables.</pre>
           autocapitalize="off"
           spellcheck="false"
           @input="reset"
+          @beforeinput="onBeforeInput"
           @keydown="onKey"
+          @blur="cancelCommand"
         />
         <button type="submit" aria-label="Enter" title="Enter (Shift+Enter for a new line)">
           ↵
@@ -328,6 +644,30 @@ expression has no free variables.</pre>
           ⌫
         </button>
       </form>
+    </div>
+
+    <div
+      v-if="menu"
+      ref="pasteMenu"
+      class="pastemenu"
+      role="group"
+      aria-label="Paste as"
+      :style="{
+        left: 'var(--left)',
+        bottom: `${menu.bottom}px`,
+        '--left': `min(${menu.x}px, calc(100vw - 20.5rem))`,
+        '--anchor': `${menu.anchor}px`,
+      }"
+    >
+      <button
+        v-for="option in PASTE_FORM_OPTIONS"
+        :key="option.form"
+        type="button"
+        @click="pickForm(option.form)"
+      >
+        {{ option.label }}
+        <code>{{ pasteText(store.vars, menu.name, option.form) }}</code>
+      </button>
     </div>
 
     <div v-if="needRefresh" class="toast" role="status">

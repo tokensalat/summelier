@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import { nextTick } from 'vue'
 import { useSettingsStore } from '../../src/stores/settings.ts'
 import { freshApp, outputs } from './harness.ts'
+import { defaultKeys, DEFAULT_LEADER } from '../../src/commands.ts'
 
 const KEY = 'summelier:settings'
 const LEGACY_KEY = 'sumeral:settings'
@@ -26,7 +27,12 @@ test('the storeSolutions setting survives a reload', async () => {
   const { storage, reload } = freshApp()
   useSettingsStore().storeSolutions = true
   await nextTick()
-  assert.deepEqual(JSON.parse(storage.get(KEY) ?? '{}'), { storeSolutions: true })
+  assert.deepEqual(JSON.parse(storage.get(KEY) ?? '{}'), {
+    storeSolutions: true,
+    pasteForm: 'name',
+    leader: DEFAULT_LEADER,
+    commandKeys: defaultKeys(),
+  })
 
   const { settings } = await reload()
   assert.equal(settings.storeSolutions, true)
@@ -39,7 +45,12 @@ test('turning the setting off persists as off', async () => {
   await nextTick()
   settingsBefore.storeSolutions = false
   await nextTick()
-  assert.deepEqual(JSON.parse(storage.get(KEY) ?? '{}'), { storeSolutions: false })
+  assert.deepEqual(JSON.parse(storage.get(KEY) ?? '{}'), {
+    storeSolutions: false,
+    pasteForm: 'name',
+    leader: DEFAULT_LEADER,
+    commandKeys: defaultKeys(),
+  })
 
   const { settings } = await reload()
   assert.equal(settings.storeSolutions, false)
@@ -81,4 +92,19 @@ test('calc variables, history and settings persist together through a reload', a
     calc.history.map((entry) => entry.input),
     ['x = 2+4', 'y+2 = 4', 'x*2'],
   )
+})
+
+test('the paste form survives a reload', async () => {
+  const { storage, reload } = freshApp()
+  useSettingsStore().pasteForm = 'body'
+  await nextTick()
+  assert.deepEqual(JSON.parse(storage.get(KEY) ?? '{}'), {
+    storeSolutions: false,
+    pasteForm: 'body',
+    leader: DEFAULT_LEADER,
+    commandKeys: defaultKeys(),
+  })
+
+  const { settings } = await reload()
+  assert.equal(settings.pasteForm, 'body')
 })

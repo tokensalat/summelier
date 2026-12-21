@@ -17,23 +17,21 @@ export interface EditorState {
   end: number
 }
 
-export type EditorAction =
-  { type: 'none' } | { type: 'submit' } | { type: 'openSearch' } | { type: 'step'; dir: 1 | -1 }
+export type EditorAction = { type: 'none' } | { type: 'submit' } | { type: 'step'; dir: 1 | -1 }
 
 export type FinderAction =
   { type: 'none' } | { type: 'moveSearch'; dir: 1 | -1 } | { type: 'accept' } | { type: 'close' }
 
 const NONE = { type: 'none' } as const
 
+const plainPress = (press: KeyPress) =>
+  !(press.shiftKey || press.ctrlKey || press.altKey || press.metaKey)
+
 /** Enter submits, Shift+Enter is a newline, Up/Down browse history at the edges of the input. */
 export function editorKeyAction(press: KeyPress, editor: EditorState): EditorAction {
   if (press.isComposing) return NONE
-  const plain = !(press.shiftKey || press.ctrlKey || press.altKey || press.metaKey)
-  if (press.key === 'Enter') return plain ? { type: 'submit' } : NONE
-  if (press.key === 'r') {
-    return press.ctrlKey && !press.altKey && !press.metaKey ? { type: 'openSearch' } : NONE
-  }
-  if (!plain) return NONE
+  if (press.key === 'Enter') return plainPress(press) ? { type: 'submit' } : NONE
+  if (!plainPress(press)) return NONE
   if (press.key === 'ArrowUp' && onFirstLine(editor.text, editor.start)) {
     return { type: 'step', dir: 1 }
   }

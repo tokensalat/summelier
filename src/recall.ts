@@ -1,4 +1,5 @@
 import { computed, ref, type Ref } from 'vue'
+import { endsStatement, funcOf, type Vars } from './engine.ts'
 
 /** Up/Down browse history only when the caret has no further line to move to. */
 export const onFirstLine = (text: string, caret: number) => !text.slice(0, caret).includes('\n')
@@ -78,4 +79,81 @@ export function useRecall(entries: () => Recalled[], text: Ref<string>) {
   }
 
   return { step, reset, search, hits, hit, openSearch, closeSearch, moveSearch, acceptSearch }
+}
+
+/** The keys that name a variable's handle, in definition order. */
+export const HANDLES = '1234567890abcdefghijklmnopqrstuvwxyz'
+
+/** The handle of the variable at `index` in definition order; none past the last handle. */
+export function handleOf(index: number): string | undefined {
+  return index >= 0 && index < HANDLES.length ? HANDLES[index] : undefined
+}
+
+/** The variable name that holds `handle`, given the names in definition order. */
+export function nameAtHandle(names: readonly string[], handle: string): string | undefined {
+  const index = [...HANDLES].indexOf(handle)
+  return index === -1 ? undefined : names[index]
+}
+
+/** What a variable pastes as: its name, its right-hand side, or its full definition. */
+export type PasteForm = 'name' | 'body' | 'def'
+
+/** The text that pastes `name` in `form`; a function's body is what follows its `=`. */
+export function pasteText(vars: Vars, name: string, form: PasteForm): string {
+  if (form === 'name' || !Object.hasOwn(vars, name)) return name
+  const fn = funcOf(vars, name)
+  if (form === 'def') return fn ? vars[name] : `${name} = ${vars[name]}`
+  return fn ? fn.expr.toString() : vars[name]
+}
+
+/** Joins pasted text onto what is typed: definitions start a statement, names and bodies multiply on. */
+export function joinPaste(typed: string, form: PasteForm, text: string): string {
+  if (form === 'def')
+    return typed.trim() && !endsStatement(typed) ? `${typed}; ${text}` : typed + text
+  if (form === 'name') {
+    return /[A-Za-z_]$/.test(typed) && /^[A-Za-z_]/.test(text) ? `${typed}*${text}` : typed + text
+  }
+  return joinBody(typed, text)
+}
+
+/**
+ * A body stays one operand in brackets; it multiplies on when what is typed ends in an operand.
+ * An opening bracket is closed, as in a call; a comma or equals takes the body as it is.
+ */
+function joinBody(typed: string, text: string): string {
+  const body = typed.trimEnd()
+  if (!body || endsStatement(typed) || /[,=]$/.test(body)) return typed + text
+  if (body.endsWith('(')) return `${typed}${text})`
+  const times = /[\w)]$/.test(body) ? '*' : ''
+  return `${typed}${times}(${text})`
+}
+
+/** Text with an edit applied, and the caret where the edit leaves it. */
+export interface TextEdit {
+  text: string
+  caret: number
+}
+
+/** Pastes `piece` in `form` over text[start:end], as a caret or selection takes it. */
+export function pasteAt(
+  text: string,
+  start: number,
+  end: number,
+  form: PasteForm,
+  piece: string,
+): TextEdit {
+  const before = text.slice(0, start)
+  const after = text.slice(end)
+  const inserted = insertedText(before, after, form, piece)
+  // an operand right after the piece multiplies on, as one typed next to it would
+  const times = /[\w)]$/.test(inserted) && /^[\w(]/.test(after) ? '*' : ''
+  const joined = before + inserted
+  return { text: joined + times + after, caret: joined.length }
+}
+
+/** What a paste inserts at the caret: a body with text to its right is bracketed unless the left side already did. */
+function insertedText(before: string, after: string, form: PasteForm, piece: string): string {
+  const inserted = joinPaste(before, form, piece).slice(before.length)
+  if (form !== 'body' || after.trim() === '' || inserted.endsWith(`(${piece})`)) return inserted
+  return `(${piece})`
 }
