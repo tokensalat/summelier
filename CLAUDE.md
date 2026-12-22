@@ -94,4 +94,6 @@ _Add a brief overview of your project architecture_
 
 ## Conventions & Patterns
 
+- Add a CHANGELOG.md entry (## title (#pr), user-facing bullets, newest first) for every user-visible PR.
+
 _Add your project-specific conventions here_

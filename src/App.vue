@@ -24,6 +24,8 @@ import {
 } from './commands'
 import KeyHint from './KeyHint.vue'
 import { funcOf } from './engine'
+import { parseChangelog } from './changelog'
+import changelogRaw from '../CHANGELOG.md?raw'
 import { useCalcStore } from './stores/calc'
 import { useGraphStore } from './stores/graph'
 import { useSettingsStore } from './stores/settings'
@@ -35,6 +37,7 @@ const versionUrl = __APP_COMMIT__ ? `${REPO}/commit/${__APP_COMMIT__}` : REPO
 const store = useCalcStore()
 const graph = useGraphStore()
 const settings = useSettingsStore()
+const changelog = parseChangelog(changelogRaw)
 const input = ref('')
 // set by the leader, until its command is done or cancelled
 const cmd = ref<CmdState>(null)
@@ -376,8 +379,9 @@ watch(input, () =>
   }),
 )
 
-// newest entry sits at the bottom, like the TI home screen
-const toBottom = () => nextTick(() => screen.value?.scrollTo(0, screen.value.scrollHeight))
+// newest entry sits at the bottom, like the TI home screen; Docs opens at the top so its help reads first
+const toBottom = () =>
+  nextTick(() => screen.value?.scrollTo(0, tab.value === 'Docs' ? 0 : screen.value.scrollHeight))
 watch(() => [store.history.length, tab.value], toBottom)
 onMounted(toBottom)
 onMounted(() => field.value?.focus())
@@ -443,7 +447,8 @@ onMounted(() => field.value?.focus())
           </template>
         </div>
       </template>
-      <pre v-else-if="tab === 'Docs'">
+      <template v-else-if="tab === 'Docs'">
+        <pre>
 Try:
   x^2 + 2x + x^2
   sqrt(2)*3
@@ -470,6 +475,16 @@ Keys:
   Up / Down         browse earlier inputs
   Keyboard: type {{ settings.activeLeader }}, then a
             command key (see Settings → Keyboard).</pre>
+        <section class="changelog">
+          <h3>Changelog</h3>
+          <div v-for="entry in changelog" :key="entry.title">
+            <h4>{{ entry.title }}</h4>
+            <ul>
+              <li v-for="item in entry.items" :key="item">{{ item }}</li>
+            </ul>
+          </div>
+        </section>
+      </template>
       <template v-else-if="tab === 'Vars'">
         <p v-if="!Object.keys(store.vars).length" class="soon">No variables yet. Try x = 2+4</p>
         <div v-for="(expr, name) in store.vars" :key="name" v-html="varTex(name, expr)" />
