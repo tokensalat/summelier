@@ -80,7 +80,7 @@ test('a failing statement is reported and the statements after it still run', ()
 test('a failing statement does not define its name', () => {
   const app = freshApp()
   const entries = app.run(['y=1+; y*2'])
-  assert.deepEqual(outputs(entries), ['error', '2*y'])
+  assert.deepEqual(outputs(entries), ['error', '2y'])
   assert.equal(app.calc.vars.y, undefined)
 })
 
@@ -89,7 +89,7 @@ test('remove forgets one name and leaves the others usable', () => {
   app.run(['x=1; y=2'])
   app.calc.remove('x')
   assert.deepEqual(app.calc.vars, { y: '2' })
-  assert.deepEqual(outputs(app.run(['x+1', 'y+1'])), ['x+1', '3'])
+  assert.deepEqual(outputs(app.run(['x+1', 'y+1'])), ['x + 1', '3'])
 })
 
 test('clearVars forgets every variable and function but keeps the history', () => {

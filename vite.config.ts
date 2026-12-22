@@ -37,9 +37,9 @@ export default defineConfig({
         background_color: '#ffffff',
       },
       workbox: {
-        // mathjs + KaTeX fonts push the bundle past the 2 MiB default
+        // mathjs, Compute Engine + KaTeX fonts push the bundle past the 2 MiB default
         globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'],
-        maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
+        maximumFileSizeToCacheInBytes: 10 * 1024 * 1024,
       },
     }),
   ],

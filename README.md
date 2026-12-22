@@ -13,7 +13,7 @@ Mathematics in your pocket: an installable (PWA) calculator that gives both a nu
 
 Type an expression such as `x^2 + 2x + x^2` or `sqrt(2)*3`. Each entry in the history shows the parsed input, the numeric value (when the expression has no free variables) and the simplified symbolic form.
 
-`=` follows one rule: a plain name on the left defines it (`x = 2+4`, listed in the Vars tab and usable afterwards); anything else is an equation, checked if it has no unknowns (`2+4 = 6` → true) or solved if it has one (`2+4 = x` → `x = 6`, `x^2 = 4` → `x ∈ {-2, 2}`). math.js is the only parser and owns the variables; Algebrite only receives cleaned expressions. With **Store solutions** switched on (Settings tab, off by default), an equation with a single solution also defines its unknown.
+`=` follows one rule: a plain name on the left defines it (`x = 2+4`, listed in the Vars tab and usable afterwards); anything else is an equation, checked if it has no unknowns (`2+4 = 6` → true) or solved if it has one (`2+4 = x` → `x = 6`, `x^2 = 4` → `x ∈ {2, -2}`). math.js is the only parser and owns the variables; Compute Engine only receives converted expressions. With **Store solutions** switched on (Settings tab, off by default), an equation with a single solution also defines its unknown.
 
 History (last 200 entries) and variables are saved in `localStorage` and restored on the next visit; **Clear** empties the history and keeps the variables.
 
@@ -23,7 +23,7 @@ History (last 200 entries) and variables are saved in `localStorage` and restore
 
 - [Vue 3](https://vuejs.org/) + [Pinia](https://pinia.vuejs.org/), TypeScript, [Vite](https://vite.dev/)
 - [math.js](https://mathjs.org/) for parsing and numeric evaluation
-- [Algebrite](http://algebrite.org/) for symbolic simplification
+- [Compute Engine](https://cortexjs.io/compute-engine/) for symbolic simplification and solving
 - [KaTeX](https://katex.org/) for rendering
 - [vite-plugin-pwa](https://vite-pwa-org.netlify.app/) for offline use and installation
 
