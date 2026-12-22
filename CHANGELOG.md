@@ -1,3 +1,11 @@
+## Replace Algebrite with Compute Engine for symbolic results (#9)
+
+- Symbolic results now come from Compute Engine, so more equations solve: sin(x) = 0, sqrt(x) = 2 and others.
+- Results are simplified but no longer expanded: (y + 1)^2 stays as written; 2x + x shows 3x.
+- Several roots are listed as x in {2, -2}.
+- Solutions are only stored as a variable when the root is exact and the equation is not periodic (tan(x) = 1 stores nothing).
+- Names the engine reserves as constants, like Pi, give a hint to pick another name.
+
 ## Show free-variable unit expressions symbolically (#8)
 
 - Expressions with units and unknown variables, like x * 5 km, now show a symbolic result instead of an error.
