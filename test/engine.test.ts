@@ -260,3 +260,32 @@ test('a substituted variable next to a unit renders without parentheses', () => 
   assert.equal(r.symbolic, 'x * 3 km')
   assert.equal(r.symbolicTex, 'x\\cdot3~\\mathrm{km}')
 })
+
+test('a stored root must evaluate in math.js, since later input is computed there', () => {
+  const r = calculate('x+2 = log(3)', {}, true)
+  assert.equal(r.define, undefined)
+  assert.ok(r.symbolic.startsWith('x = '))
+})
+
+test('periodic equations never store one root as the whole solution set', () => {
+  assert.equal(calculate('tan(x) = 1', {}, true).define, undefined)
+  assert.equal(calculate('1 = tan(x)', {}, true).define, undefined)
+  assert.equal(calculate('tan(x) = 1', {}, true).symbolic, 'x = 1/4 * pi')
+})
+
+test('a name the symbolic engine reserves is rejected with a hint', () => {
+  assert.throws(
+    () => calculate('Pi + Pi', {}),
+    (e: Error & { hint?: string }) => /reserved/.test(e.message) && /pi_1/.test(e.hint ?? ''),
+  )
+})
+
+test('ordinary names and the math.js constant pi are unaffected by reserved names', () => {
+  assert.equal(calculate('x + x', {}).symbolic, '2x')
+  assert.ok(calculate('pi + pi', {}).numeric.startsWith('6.28'))
+})
+
+test('CE operator names stay free variables', () => {
+  assert.doesNotThrow(() => calculate('Sum + 1', {}))
+  assert.equal(calculate('D + D', {}).symbolic, '2D')
+})

@@ -1,4 +1,4 @@
-import type { MathJsonExpression } from '@cortex-js/compute-engine'
+import { ComputeEngine, type MathJsonExpression } from '@cortex-js/compute-engine'
 import {
   Unit,
   isArrayNode,
@@ -15,6 +15,11 @@ import {
 } from 'mathjs'
 
 type AnyOperatorNode = OperatorNode<OperatorNodeOp, OperatorNodeFn>
+
+/** A free name the symbolic engine already defines would silently mean that definition. */
+export class ReservedNameError extends Error {}
+
+const engine = new ComputeEngine()
 
 const CONSTANT_NAMES: ReadonlyMap<string, string> = new Map([
   ['pi', 'Pi'],
@@ -59,12 +64,21 @@ export function toMathJson(node: MathNode): MathJsonExpression {
 
 function convert(node: MathNode): MathJsonExpression {
   if (isConstantNode(node)) return convertConstant(node.value)
-  if (isSymbolNode(node)) return CONSTANT_NAMES.get(node.name) ?? node.name
+  if (isSymbolNode(node)) return symbolName(node.name)
   if (isParenthesisNode(node)) return convert(node.content)
   if (isOperatorNode(node)) return convertOperator(node)
   if (isFunctionNode(node)) return convertFunction(node)
   if (isArrayNode(node)) return ['List', ...node.items.map(convert)]
   throw new Error(`Unsupported math.js node: ${node.type}`)
+}
+
+function symbolName(name: string): string {
+  const constant = CONSTANT_NAMES.get(name)
+  if (constant) return constant
+  const definition = engine.lookupDefinition(name)
+  if (definition && 'value' in definition)
+    throw new ReservedNameError(`"${name}" is reserved by the symbolic engine`)
+  return name
 }
 
 function convertConstant(value: unknown): number {

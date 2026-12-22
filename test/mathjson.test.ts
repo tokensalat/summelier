@@ -205,3 +205,17 @@ test('3 m/s converted to km/h evaluates through CE to about 10.8', () => {
   const [, amount] = boxed('3 m/s to km/h').evaluate().json as [string, number]
   assert.ok(Math.abs(amount - 10.8) < 1e-9, `got ${amount}`)
 })
+
+test('names the symbolic engine defines are reserved, not passed through', () => {
+  assert.throws(() => toJson('Pi'), /reserved/)
+  assert.throws(() => toJson('Half'), /reserved/)
+})
+
+test('math.js names that the symbolic engine also knows keep their meaning', () => {
+  assert.equal(toJson('Infinity'), Infinity)
+})
+
+test('operator names of the symbolic engine are plain symbols', () => {
+  assert.equal(toJson('N'), 'N')
+  assert.equal(toJson('t'), 't')
+})

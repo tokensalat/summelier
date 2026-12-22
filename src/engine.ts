@@ -14,7 +14,7 @@ import {
   type FunctionAssignmentNode,
   type MathNode,
 } from 'mathjs'
-import { toMathJson } from './mathjson.ts'
+import { ReservedNameError, toMathJson } from './mathjson.ts'
 
 /** Defined names → expression string (already fully expanded); functions are stored as `f(x) = body`. */
 export type Vars = Record<string, string>
@@ -233,10 +233,39 @@ function rootsOf(l: MathNode, r: MathNode, v: string): readonly Expression[] | u
       .canonical.solve(v)
     if (isRootList(found) && found.length && found.every((root) => root.unknowns.length === 0))
       return found
-  } catch {
+  } catch (e) {
+    if (e instanceof ReservedNameError) throw e
     // Compute Engine throws on equations it cannot handle; the caller reports that
   }
   return undefined
+}
+
+const PERIODIC = new Set(['sin', 'cos', 'tan', 'cot', 'sec', 'csc'])
+
+function callsPeriodic(...nodes: MathNode[]): boolean {
+  let found = false
+  for (const node of nodes)
+    node.traverse((n) => {
+      if (isFunctionNode(n) && PERIODIC.has(n.fn.name)) found = true
+    })
+  return found
+}
+
+function evaluatesInMathJs(text: string): boolean {
+  try {
+    parse(text).evaluate()
+    return true
+  } catch {
+    return false
+  }
+}
+
+/**
+ * math.js recomputes stored values later, so a root it cannot evaluate must not be stored.
+ * A periodic equation has infinitely many roots, so its one principal root is not the answer.
+ */
+function storable(l: MathNode, r: MathNode, root: string): boolean {
+  return !callsPeriodic(l, r) && evaluatesInMathJs(root)
 }
 
 function solve(lhs: string, rhs: string, offset: number, vars: Vars, store: boolean): Result {
@@ -268,7 +297,8 @@ function solve(lhs: string, rhs: string, offset: number, vars: Vars, store: bool
       kind: 'eq',
       numeric: '',
       // a single root can also be stored as the unknown's value
-      define: store ? { name: v, expr: str(parse(texts[0])) } : undefined,
+      define:
+        store && storable(l, r, texts[0]) ? { name: v, expr: str(parse(texts[0])) } : undefined,
       symbolic: `${v} = ${texts[0]}`,
       symbolicTex: `${v} = ${tex[0]}`,
     }
@@ -320,6 +350,8 @@ export function calculate(input: string, vars: Vars, storeSolutions = false): Re
   try {
     return dispatch(input, vars, storeSolutions)
   } catch (e) {
+    if (e instanceof ReservedNameError)
+      throw fail(e.message, 'Pick another name for it, e.g. pi_1.')
     const char = (e as { char?: number }).char
     if (typeof char !== 'number') throw e
     throw Object.assign(new Error((e as Error).message.replace(/ \(char \d+\)$/, '')), {
