@@ -1,3 +1,7 @@
+## Link changelog entries to their pull requests (#14)
+
+- Each entry in the Docs changelog now links its PR number to the pull request on GitHub.
+
 ## Replace Algebrite with Compute Engine for symbolic results (#9)
 
 - Symbolic results now come from Compute Engine, so more equations solve: sin(x) = 0, sqrt(x) = 2 and others.
