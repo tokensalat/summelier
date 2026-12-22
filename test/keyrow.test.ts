@@ -54,3 +54,31 @@ test('the function keys insert names the engine knows', () => {
   assert.equal(calculate(key('π').insert, {}).numeric, String(Math.PI))
   assert.equal(calculate(key('e').insert, {}).numeric, String(Math.E))
 })
+
+test('a letter key after a letter gets a star, so the two do not fuse', () => {
+  assert.deepEqual(insertKey('x', 1, 1, key('π')), { text: 'x*pi', caret: 4 })
+  assert.deepEqual(insertKey('e', 1, 1, key('x')), { text: 'e*x', caret: 3 })
+  assert.deepEqual(insertKey('X', 1, 1, key('e')), { text: 'X*e', caret: 3 })
+})
+
+test('a letter key before a letter gets a star after it', () => {
+  assert.deepEqual(insertKey('x', 0, 0, key('π')), { text: 'pi*x', caret: 2 })
+  assert.deepEqual(insertKey('ab', 1, 1, key('x')), { text: 'a*x*b', caret: 3 })
+})
+
+test('a function key next to a letter keeps its caret inside the brackets', () => {
+  assert.deepEqual(insertKey('x', 1, 1, key('√')), { text: 'x*sqrt()', caret: 7 })
+})
+
+test('no star next to digits, brackets, operators or the ends of the text', () => {
+  assert.deepEqual(insertKey('2', 1, 1, key('x')), { text: '2x', caret: 2 })
+  assert.deepEqual(insertKey('(1)', 3, 3, key('x')), { text: '(1)x', caret: 4 })
+  assert.deepEqual(insertKey('x', 0, 0, key('(')), { text: '(x', caret: 1 })
+  assert.deepEqual(insertKey('x*', 2, 2, key('π')), { text: 'x*pi', caret: 4 })
+  assert.deepEqual(insertKey('x)', 2, 2, key('π')), { text: 'x)pi', caret: 4 })
+  assert.deepEqual(insertKey('', 0, 0, key('π')), { text: 'pi', caret: 2 })
+})
+
+test('a letter key replaces a selection and takes the stars from its edges', () => {
+  assert.deepEqual(insertKey('x+y', 1, 2, key('π')), { text: 'x*pi*y', caret: 4 })
+})

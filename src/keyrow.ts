@@ -25,8 +25,15 @@ export const KEYROW: readonly MathKey[] = [
   { label: '÷', title: 'Divide', insert: '/' },
 ]
 
+const LETTER = /[a-z]/i
+
 /** Replaces text[start:end] with the key, and puts the caret where the key says. */
 export function insertKey(text: string, start: number, end: number, key: MathKey): TextEdit {
-  const caret = start + (key.caret ?? key.insert.length)
-  return { text: text.slice(0, start) + key.insert + text.slice(end), caret }
+  const before = text.slice(0, start)
+  const after = text.slice(end)
+  // letters next to each other would read as one name, so a star goes between them
+  const lead = LETTER.test(before.slice(-1)) && LETTER.test(key.insert.charAt(0)) ? '*' : ''
+  const trail = LETTER.test(key.insert.slice(-1)) && LETTER.test(after.charAt(0)) ? '*' : ''
+  const caret = start + lead.length + (key.caret ?? key.insert.length)
+  return { text: before + lead + key.insert + trail + after, caret }
 }
