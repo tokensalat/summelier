@@ -13,7 +13,7 @@ test('definitions are stored and used by later input', () => {
 test('equations are checked or solved, either way round', () => {
   assert.equal(calculate('2+4 = x', {}).symbolic, 'x = 6')
   assert.equal(calculate('x = 2+4', { x: '1' }).define?.expr, '2 + 4')
-  assert.equal(calculate('x^2 = 4', {}).symbolic, 'x = [-2,2]')
+  assert.equal(calculate('x^2 = 4', {}).symbolic, 'x in {2, -2}')
   assert.equal(calculate('2+4 = 6', {}).symbolic, 'true')
   assert.equal(calculate('2+4 = 7', {}).symbolic, 'false')
 })
@@ -32,7 +32,7 @@ test('results say what kind of input they were', () => {
 })
 
 test('plain expressions still simplify', () => {
-  assert.equal(calculate('2x + x', {}).symbolic, '3*x')
+  assert.equal(calculate('2x + x', {}).symbolic, '3x')
 })
 
 test('errors carry a hint at what was meant', () => {
@@ -42,11 +42,11 @@ test('errors carry a hint at what was meant', () => {
   )
 })
 
-test('unsolvable equations explain what can be solved', () => {
+test('unsolvable equations explain that they cannot be solved', () => {
   assert.throws(
-    () => calculate('sin(x) = 0', {}),
+    () => calculate('cos(x) = x', {}),
     (e: Error & { hint?: string }) =>
-      /not a polynomial/.test(e.message) && /polynomial/.test(e.hint ?? ''),
+      /Can't solve for x/.test(e.message) && /can't be solved/.test(e.hint ?? ''),
   )
 })
 
@@ -111,12 +111,12 @@ test('an empty side of "=" is an error, not a definition or equation', () => {
   }
 })
 
-test('Algebrite failures are errors even when it echoes the input first', () => {
-  assert.throws(() => calculate('$', {}), /syntax error/)
+test('a dangling operator is a syntax error', () => {
+  assert.throws(() => calculate('2 +', {}), /Unexpected end/)
 })
 
 test('unsolvable equations carry a hint', () => {
-  for (const input of ['sqrt(x) = 2', 'x + 1 = x + 1']) {
+  for (const input of ['cos(x) = x', 'x + 1 = x + 1']) {
     assert.throws(
       () => calculate(input, {}),
       (e: Error & { hint?: string }) => !!e.hint,
@@ -138,7 +138,7 @@ test('functions are defined, stored and called', () => {
   const r = calculate('f(3)', vars)
   assert.equal(r.numeric, '9')
   assert.equal(r.symbolic, '9')
-  assert.equal(calculate('f(y+1)', vars).symbolic, 'y^2+2*y+1')
+  assert.equal(calculate('f(y+1)', vars).symbolic, '(y + 1)^2')
 })
 
 test('functions can use variables, other functions and several parameters', () => {
@@ -165,8 +165,8 @@ test('restore keeps stored functions', () => {
 
 test('several roots are listed as a set, one per root', () => {
   const two = calculate('x^2 = 4', {})
-  assert.equal(two.symbolic, 'x = [-2,2]')
-  assert.equal(two.symbolicTex, 'x \\in \\{ -2,\\ 2 \\}')
+  assert.equal(two.symbolic, 'x in {2, -2}')
+  assert.equal(two.symbolicTex, 'x \\in \\{ 2,\\ -2 \\}')
   assert.equal(calculate('x^3 = x', {}).symbolicTex, 'x \\in \\{ -1,\\ 0,\\ 1 \\}')
 })
 
@@ -196,7 +196,7 @@ test('unit conversions give the value in the target unit', () => {
   assert.ok(calculate('5 kg in lb', {}).numeric.endsWith(' lb'))
 })
 
-test('unit results are symbolic too, without Algebrite splitting the units', () => {
+test('unit results are symbolic too and keep their units whole', () => {
   const r = calculate('5 km/h in m/s', {})
   assert.ok(r.numeric.startsWith('1.38888') && r.numeric.endsWith(' m / s'), r.numeric)
   assert.equal(r.symbolic, r.numeric)
@@ -259,4 +259,33 @@ test('a substituted variable next to a unit renders without parentheses', () => 
   assert.equal(r.numeric, '')
   assert.equal(r.symbolic, 'x * 3 km')
   assert.equal(r.symbolicTex, 'x\\cdot3~\\mathrm{km}')
+})
+
+test('a stored root must evaluate in math.js, since later input is computed there', () => {
+  const r = calculate('x+2 = log(3)', {}, true)
+  assert.equal(r.define, undefined)
+  assert.ok(r.symbolic.startsWith('x = '))
+})
+
+test('periodic equations never store one root as the whole solution set', () => {
+  assert.equal(calculate('tan(x) = 1', {}, true).define, undefined)
+  assert.equal(calculate('1 = tan(x)', {}, true).define, undefined)
+  assert.equal(calculate('tan(x) = 1', {}, true).symbolic, 'x = 1/4 * pi')
+})
+
+test('a name the symbolic engine reserves is rejected with a hint', () => {
+  assert.throws(
+    () => calculate('Pi + Pi', {}),
+    (e: Error & { hint?: string }) => /reserved/.test(e.message) && /pi_1/.test(e.hint ?? ''),
+  )
+})
+
+test('ordinary names and the math.js constant pi are unaffected by reserved names', () => {
+  assert.equal(calculate('x + x', {}).symbolic, '2x')
+  assert.ok(calculate('pi + pi', {}).numeric.startsWith('6.28'))
+})
+
+test('CE operator names stay free variables', () => {
+  assert.doesNotThrow(() => calculate('Sum + 1', {}))
+  assert.equal(calculate('D + D', {}).symbolic, '2D')
 })

@@ -1,4 +1,4 @@
-import algebrite from 'algebrite'
+import { ComputeEngine, type Expression } from '@cortex-js/compute-engine'
 import {
   ConstantNode,
   equal,
@@ -14,6 +14,7 @@ import {
   type FunctionAssignmentNode,
   type MathNode,
 } from 'mathjs'
+import { ReservedNameError, toMathJson } from './mathjson.ts'
 
 /** Defined names → expression string (already fully expanded); functions are stored as `f(x) = body`. */
 export type Vars = Record<string, string>
@@ -51,16 +52,10 @@ export type Result = Omit<Entry, 'input' | 'error' | 'hint' | 'where'> & {
 const fail = (message: string, hint: string) => Object.assign(new Error(message), { hint })
 const EQ = /(?<![=<>!])=(?!=)/
 
-// math.js is the only parser and owns variables; Algebrite just gets cleaned strings.
+// math.js is the only parser and owns variables; Compute Engine only simplifies and solves.
+const ce = new ComputeEngine()
 const str = (n: MathNode) => n.toString({ parenthesis: 'all' })
-
-function cas(script: string): string {
-  algebrite.run('clearall') // Algebrite keeps global state; never let it accumulate
-  const out = algebrite.run(script)
-  const stop = out.indexOf('Stop:') // may follow echoed input, e.g. "simplify($ ? )\nStop: ..."
-  if (stop >= 0) throw new Error(out.slice(stop + 5).trim())
-  return out
-}
+const box = (node: MathNode) => ce.expr(toMathJson(node), { form: 'raw' })
 
 /** The function stored under `name`, if it is one. */
 export function funcOf(vars: Vars, name: string): FunctionAssignmentNode | undefined {
@@ -138,7 +133,7 @@ function unitNamesAsCalls(node: MathNode): MathNode {
   )
 }
 
-/** Algebrite treats units as symbols, so quantities are evaluated by math.js alone. */
+/** Quantities are evaluated by math.js alone, so their units survive. */
 function describeUnits(node: MathNode, inputTex: string): Result {
   let numeric: string
   try {
@@ -174,13 +169,8 @@ function describe(node: MathNode, inputTex: string): Result {
   } catch {
     // free variables: no numeric value, symbolic result still useful
   }
-  const src = str(node)
-  return {
-    inputTex,
-    numeric,
-    symbolic: cas(`simplify(${src})`),
-    symbolicTex: cas(`printlatex(simplify(${src}))`),
-  }
+  const simplified = box(node).simplify()
+  return { inputTex, numeric, symbolic: simplified.toString(), symbolicTex: simplified.latex }
 }
 
 /** Parse `src`, which starts at `offset` within the full input, so error positions stay absolute. */
@@ -232,16 +222,50 @@ function defineFunction(name: string, params: string[], rhs: string, offset: num
   }
 }
 
-// several roots print as a one-row bmatrix: split them back out
-function rootsOf(tex: string): string[] {
-  const open = '\\begin{bmatrix}'
-  const close = '\\end{bmatrix}'
-  if (!tex.startsWith(open) || !tex.endsWith(close)) return [tex]
-  return tex
-    .slice(open.length, tex.length - close.length)
-    .trim()
-    .split('&')
-    .map((root) => root.trim())
+/** For a single symbol, `solve` returns its roots as a list. */
+const isRootList = (found: unknown): found is readonly Expression[] => Array.isArray(found)
+
+/** Roots of `l = r` for `v`; undefined when there are none, or when they still hold a free symbol. */
+function rootsOf(l: MathNode, r: MathNode, v: string): readonly Expression[] | undefined {
+  try {
+    const found = ce
+      .expr(['Equal', toMathJson(l), toMathJson(r)], { form: 'raw' })
+      .canonical.solve(v)
+    if (isRootList(found) && found.length && found.every((root) => root.unknowns.length === 0))
+      return found
+  } catch (e) {
+    if (e instanceof ReservedNameError) throw e
+    // Compute Engine throws on equations it cannot handle; the caller reports that
+  }
+  return undefined
+}
+
+const PERIODIC = new Set(['sin', 'cos', 'tan', 'cot', 'sec', 'csc'])
+
+function callsPeriodic(...nodes: MathNode[]): boolean {
+  let found = false
+  for (const node of nodes)
+    node.traverse((n) => {
+      if (isFunctionNode(n) && PERIODIC.has(n.fn.name)) found = true
+    })
+  return found
+}
+
+function evaluatesInMathJs(text: string): boolean {
+  try {
+    parse(text).evaluate()
+    return true
+  } catch {
+    return false
+  }
+}
+
+/**
+ * math.js recomputes stored values later, so a root it cannot evaluate must not be stored.
+ * A periodic equation has infinitely many roots, so its one principal root is not the answer.
+ */
+function storable(l: MathNode, r: MathNode, root: string): boolean {
+  return !callsPeriodic(l, r) && evaluatesInMathJs(root)
 }
 
 function solve(lhs: string, rhs: string, offset: number, vars: Vars, store: boolean): Result {
@@ -259,27 +283,31 @@ function solve(lhs: string, rhs: string, offset: number, vars: Vars, store: bool
       'Define all but one first, e.g. y = 2, then solve again.',
     )
   const [v] = free
-  const roots = `roots((${str(l)}) - (${str(r)}), ${v})`
-  let sol: string
-  let tex: string
-  try {
-    sol = cas(roots)
-    tex = cas(`printlatex(${roots})`)
-  } catch (e) {
+  const roots = rootsOf(l, r, v)
+  if (!roots)
     throw fail(
-      (e as Error).message,
-      'Only polynomial equations can be solved, e.g. x^2 = 4 or 2x+1 = 7.',
+      `Can't solve for ${v}`,
+      `This equation can't be solved for ${v}. Try a simpler form, e.g. x^2 = 4 or 2x+1 = 7.`,
     )
-  }
-  const row = rootsOf(tex)
+  const texts = roots.map((root) => root.toString())
+  const tex = roots.map((root) => root.latex)
+  if (texts.length === 1)
+    return {
+      inputTex,
+      kind: 'eq',
+      numeric: '',
+      // a single root can also be stored as the unknown's value
+      define:
+        store && storable(l, r, texts[0]) ? { name: v, expr: str(parse(texts[0])) } : undefined,
+      symbolic: `${v} = ${texts[0]}`,
+      symbolicTex: `${v} = ${tex[0]}`,
+    }
   return {
     inputTex,
     kind: 'eq',
     numeric: '',
-    // a single root can also be stored as the unknown's value
-    define: store && row.length === 1 ? { name: v, expr: str(parse(sol)) } : undefined,
-    symbolic: `${v} = ${sol}`,
-    symbolicTex: row.length > 1 ? `${v} \\in \\{ ${row.join(',\\ ')} \\}` : `${v} = ${row[0]}`,
+    symbolic: `${v} in {${texts.join(', ')}}`,
+    symbolicTex: `${v} \\in \\{ ${tex.join(',\\ ')} \\}`,
   }
 }
 
@@ -322,6 +350,8 @@ export function calculate(input: string, vars: Vars, storeSolutions = false): Re
   try {
     return dispatch(input, vars, storeSolutions)
   } catch (e) {
+    if (e instanceof ReservedNameError)
+      throw fail(e.message, 'Pick another name for it, e.g. pi_1.')
     const char = (e as { char?: number }).char
     if (typeof char !== 'number') throw e
     throw Object.assign(new Error((e as Error).message.replace(/ \(char \d+\)$/, '')), {
