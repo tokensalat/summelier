@@ -17,6 +17,6 @@ export default defineConfig({
     // Serves the production build, the same bundle users get
     command: `npm run build && npm run preview -- --port ${PORT} --strictPort`,
     url: baseURL,
-    reuseExistingServer: !isCI,
+    reuseExistingServer: false,
   },
 })
