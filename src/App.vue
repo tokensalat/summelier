@@ -379,8 +379,9 @@ watch(input, () =>
   }),
 )
 
-// newest entry sits at the bottom, like the TI home screen
-const toBottom = () => nextTick(() => screen.value?.scrollTo(0, screen.value.scrollHeight))
+// newest entry sits at the bottom, like the TI home screen; Docs opens at the top so its help reads first
+const toBottom = () =>
+  nextTick(() => screen.value?.scrollTo(0, tab.value === 'Docs' ? 0 : screen.value.scrollHeight))
 watch(() => [store.history.length, tab.value], toBottom)
 onMounted(toBottom)
 onMounted(() => field.value?.focus())
