@@ -1,3 +1,8 @@
+## Add a touch key row for phones (#13)
+
+- On touch screens a row above the input inserts ( ) ^ √ π x = , |x| e · ÷ at the caret, so the soft keyboard stays open.
+- A search button in the row opens the history finder without the leader key.
+
 ## Replace Algebrite with Compute Engine for symbolic results (#9)
 
 - Symbolic results now come from Compute Engine, so more equations solve: sin(x) = 0, sqrt(x) = 2 and others.

@@ -14,6 +14,7 @@ import {
   type PasteForm,
 } from './recall'
 import { editorKeyAction, finderKeyAction, finderRows } from './keys'
+import { KEYROW, insertKey, type MathKey } from './keyrow'
 import {
   COMMANDS,
   commandStep,
@@ -245,6 +246,17 @@ function pasteHandle(handle: string, form: PasteForm) {
   const pasted = pasteAt(input.value, start, end, form, pasteText(store.vars, name, form))
   input.value = pasted.text
   setCaret(pasted.caret)
+}
+
+// a key goes in at the caret or over a selection, and the input keeps focus so the soft keyboard stays open
+function press(key: MathKey) {
+  const start = field.value?.selectionStart ?? input.value.length
+  const end = field.value?.selectionEnd ?? input.value.length
+  const edit = insertKey(input.value, start, end, key)
+  input.value = edit.text
+  setCaret(edit.caret)
+  reset()
+  field.value?.focus()
 }
 
 const hintParts = computed(() => dockHint(cmd.value, settings.activeLeader, settings.activeKeys))
@@ -643,6 +655,30 @@ Keys:
           />
           <small>{{ hits.length ? search.skip + 1 : 0 }}/{{ hits.length }}</small>
         </label>
+      </div>
+
+      <div class="keyrow" role="toolbar" aria-label="Math keys">
+        <!-- pointerdown.prevent keeps focus in the textarea, so a tap does not close the soft keyboard -->
+        <button
+          v-for="k in KEYROW"
+          :key="k.label"
+          type="button"
+          :title="k.title"
+          :aria-label="k.title"
+          @pointerdown.prevent
+          @click="press(k)"
+        >
+          {{ k.label }}
+        </button>
+        <button
+          type="button"
+          title="Search history"
+          aria-label="Search history"
+          @pointerdown.prevent
+          @click="runCommand({ type: 'search' })"
+        >
+          ⌕
+        </button>
       </div>
 
       <form @submit.prevent="submit">
