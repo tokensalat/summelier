@@ -504,8 +504,15 @@ Keys:
             command key (see Settings → Keyboard).</pre>
         <section class="changelog">
           <h3>Changelog</h3>
-          <div v-for="entry in changelog" :key="entry.title">
-            <h4>{{ entry.title }}</h4>
+          <div v-for="entry in changelog" :key="entry.pr ?? entry.title">
+            <h4>
+              {{ entry.title }}
+              <template v-if="entry.pr">
+                <a :href="`${REPO}/pull/${entry.pr}`" target="_blank" rel="noopener"
+                  >#{{ entry.pr }}</a
+                >
+              </template>
+            </h4>
             <ul>
               <li v-for="item in entry.items" :key="item">{{ item }}</li>
             </ul>
