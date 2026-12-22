@@ -40,10 +40,11 @@ jobs:
         with:
           # .git, dist and coverage are not source. SCM is disabled because the scanner cannot read this SHA-256 repository.
           # test/ is excluded from coverage only; Sonar still reports issues in test code.
+          # e2e/ and the Playwright config are excluded from coverage too: they run in the browser job, not under node --test.
           args: >
             -Dsonar.organization=tokensalat
             -Dsonar.projectKey=tokensalat_summelier
             -Dsonar.javascript.lcov.reportPaths=coverage/lcov.info
             -Dsonar.exclusions=.git/**,dist/**,coverage/**
-            -Dsonar.coverage.exclusions=test/**
+            -Dsonar.coverage.exclusions=test/**,e2e/**,playwright.config.ts
             -Dsonar.scm.disabled=true
