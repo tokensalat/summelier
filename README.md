@@ -53,6 +53,10 @@ npm run lint      # ESLint (TS, Vue) + Stylelint (CSS); lint:fix to autofix
 npm run format    # Prettier; format:check to verify
 ```
 
+### WebKit on RHEL/AlmaLinux
+
+The WebKit browser needs glibc 2.38, but AlmaLinux 9 ships 2.34, so the `ios` Playwright project cannot run natively there. `npm run e2e:ios` runs it inside Playwright's Ubuntu image instead. This requires `podman` on the host.
+
 ## License
 
 [MIT](LICENSE). Dependencies keep their own licenses (MIT and Apache-2.0).
