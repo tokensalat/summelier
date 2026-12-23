@@ -7,11 +7,11 @@ export interface MathKey {
   readonly insert: string
   /** where the caret lands, counted from the start of `insert`; default: after it */
   readonly caret?: number
-  /** shown in italic serif, as maths writes variables; constants such as e stay upright */
+  /** shown in italic serif, as maths writes variables; constants such as pi stay upright */
   readonly italic?: boolean
 }
 
-// the engine names: sqrt, abs, pi and e are functions or constants it evaluates as they are
+// the engine names: sqrt, abs and pi are functions or constants it evaluates as they are
 export const KEYROW: readonly MathKey[] = [
   { label: '(', title: 'Open parenthesis', insert: '(' },
   { label: ')', title: 'Close parenthesis', insert: ')' },
@@ -19,27 +19,24 @@ export const KEYROW: readonly MathKey[] = [
   { label: '√', title: 'Square root', insert: 'sqrt()', caret: 5 },
   { label: '|x|', title: 'Absolute value', insert: 'abs()', caret: 4, italic: true },
   { label: 'π', title: 'Pi', insert: 'pi' },
-  { label: 'e', title: "Euler's number", insert: 'e' },
   { label: 'x', title: 'Variable x', insert: 'x', italic: true },
-  { label: '=', title: 'Equals', insert: '=' },
-  { label: ',', title: 'Comma', insert: ',' },
+  { label: '+', title: 'Plus', insert: '+' },
+  // a true minus sign on the key, but the engine reads only the ASCII hyphen
+  { label: '−', title: 'Minus', insert: '-' },
   { label: '×', title: 'Multiply', insert: '*' },
   { label: '÷', title: 'Divide', insert: '/' },
+  { label: '=', title: 'Equals', insert: '=' },
 ]
 
 const LETTER = /[a-z]/i
-const DIGIT = /\d/
 const NAME_CHARACTER = /[a-z\d_]/i
 // a name may end in digits or an underscore, so the last letter is not always the last character
 const NAME_END = /[a-z_]\w*$/i
 
-/** A star before the key: names would fuse into one, and 2e would read as an exponent. */
+/** A star before the key: names would fuse into one. */
 function leadStar(before: string, insert: string): string {
-  const left = before.slice(-1)
-  const first = insert.charAt(0)
-  const fusesNames = NAME_END.test(before) && LETTER.test(first)
-  const readsExponent = DIGIT.test(left) && first === 'e'
-  return fusesNames || readsExponent ? '*' : ''
+  const fusesNames = NAME_END.test(before) && LETTER.test(insert.charAt(0))
+  return fusesNames ? '*' : ''
 }
 
 /** A star after the key: a name ending in a letter absorbs a following letter, digit or _. */

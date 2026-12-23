@@ -110,7 +110,7 @@ for (const width of [320, 360]) {
       const search = keys[keys.length - 1]
       expect(search.label).toBe('Search history')
       expect(search.width).toBeGreaterThan(1.5 * secondRow[0].width)
-      expect(secondRow[0].label).toBe('Variable x')
+      expect(secondRow[0].label).toBe('Plus')
     })
 
     test(`the keys are tap-sized at ${width} px`, async ({ page }) => {
