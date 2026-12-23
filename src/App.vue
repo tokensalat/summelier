@@ -76,6 +76,15 @@ const { step, reset, search, hits, openSearch, closeSearch, moveSearch, acceptSe
 const VISIBLE = 8
 const rows = computed(() => finderRows(hits.value, search.value?.skip ?? 0, VISIBLE))
 
+// the list is capped on short screens, so the selected match is scrolled into its box as it opens or moves
+const matchList = useTemplateRef('matchList')
+watch(
+  () => [rows.value, search.value?.skip],
+  () =>
+    matchList.value?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' }),
+  { flush: 'post' },
+)
+
 function pick(i: number) {
   acceptSearch(i)
   field.value?.focus()
@@ -644,7 +653,7 @@ Keys:
       </p>
       <span v-else-if="cmd" class="sronly" role="status"><KeyHint :parts="hintParts" /></span>
       <div v-if="search" class="finder" role="search">
-        <ul v-if="rows.length" class="matches" role="listbox" aria-label="Matches">
+        <ul v-if="rows.length" ref="matchList" class="matches" role="listbox" aria-label="Matches">
           <li
             v-for="r in rows"
             :key="r.i"
