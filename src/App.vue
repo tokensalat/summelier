@@ -30,6 +30,7 @@ import changelogRaw from '../CHANGELOG.md?raw'
 import { useCalcStore } from './stores/calc'
 import { useGraphStore } from './stores/graph'
 import { useSettingsStore } from './stores/settings'
+import { watchSelectedInView } from './selected'
 
 const logo = `${import.meta.env.BASE_URL}favicon.svg`
 const REPO = 'https://github.com/tokensalat/summelier'
@@ -75,6 +76,8 @@ const { step, reset, search, hits, openSearch, closeSearch, moveSearch, acceptSe
 // the finder lists up to VISIBLE matches, newest at the bottom (next to the prompt)
 const VISIBLE = 8
 const rows = computed(() => finderRows(hits.value, search.value?.skip ?? 0, VISIBLE))
+
+watchSelectedInView(useTemplateRef('matchList'), () => [rows.value, search.value?.skip])
 
 function pick(i: number) {
   acceptSearch(i)
@@ -644,7 +647,7 @@ Keys:
       </p>
       <span v-else-if="cmd" class="sronly" role="status"><KeyHint :parts="hintParts" /></span>
       <div v-if="search" class="finder" role="search">
-        <ul v-if="rows.length" class="matches" role="listbox" aria-label="Matches">
+        <ul v-if="rows.length" ref="matchList" class="matches" role="listbox" aria-label="Matches">
           <li
             v-for="r in rows"
             :key="r.i"

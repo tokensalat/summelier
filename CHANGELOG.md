@@ -1,3 +1,8 @@
+## Make touch targets at least 44 px on phones (#16)
+
+- On touch screens the tabs, variable chips and their delete buttons, graph zoom and slider, the paste and history menus, and the Settings fields and Reset keyboard button are now at least 44 px, so they are easier to hit.
+- The history finder scrolls when the screen is short, so every match stays reachable with the keyboard open.
+
 ## Reclaim space for the history when the keyboard is open (#15)
 
 - With the on-screen keyboard open, or on a short screen, the header is hidden and spacing is tighter, so more of the history stays visible.
