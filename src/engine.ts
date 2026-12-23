@@ -1,18 +1,27 @@
 import { ComputeEngine, type Expression } from '@cortex-js/compute-engine'
 import {
+  abs,
   ConstantNode,
   equal,
   evaluate,
   FunctionNode,
+  isArrayNode,
+  isCollection,
+  isComplex,
   isFunctionAssignmentNode,
   isFunctionNode,
+  isFinite as isFiniteValue,
+  isMatrix,
   isOperatorNode,
   isSymbolNode,
   isUnit,
   parse,
+  smaller,
+  subtract,
   Unit,
   type FunctionAssignmentNode,
   type MathNode,
+  type MathType,
 } from 'mathjs'
 import { ReservedNameError, toMathJson } from './mathjson.ts'
 
@@ -114,15 +123,38 @@ export function unknowns(...nodes: MathNode[]): string[] {
   return [...names]
 }
 
-/** `in`/`to` parse to a `to` operator; a bare unit name is a symbol Unit.isValuelessUnit knows. */
-function involvesUnits(node: MathNode): boolean {
+function someNode(node: MathNode, test: (n: MathNode, path: string) => boolean): boolean {
   let found = false
   node.traverse((n, path) => {
-    if (isOperatorNode(n) && n.fn === 'to') found = true
-    if (isSymbolNode(n) && path !== 'fn' && Unit.isValuelessUnit(n.name)) found = true
+    if (test(n, path)) found = true
   })
   return found
 }
+
+/** `in`/`to` parse to a `to` operator; a bare unit name is a symbol Unit.isValuelessUnit knows. */
+function involvesUnits(node: MathNode): boolean {
+  return someNode(
+    node,
+    (n, path) =>
+      (isOperatorNode(n) && n.fn === 'to') ||
+      (isSymbolNode(n) && path !== 'fn' && Unit.isValuelessUnit(n.name)),
+  )
+}
+
+/** Several complex values share one non-integer power of a negative or complex base. */
+function isComplexPower(n: MathNode): boolean {
+  if (!isOperatorNode(n) || n.fn !== 'pow') return false
+  const [base, exponent] = n.args
+  if (unknowns(base, exponent).length) return false
+  const value = base.evaluate()
+  const power = exponent.evaluate()
+  const integer = typeof power === 'number' && Number.isInteger(power)
+  return !integer && (isComplex(value) || (typeof value === 'number' && value < 0))
+}
+
+/** math.js alone evaluates quantities, lists and complex powers; Compute Engine does not. */
+const needsMathJs = (node: MathNode) =>
+  involvesUnits(node) || someNode(node, (n) => isArrayNode(n) || isComplexPower(n))
 
 /** `min` is also a math.js function, so a unit name that collides with one is written as `unit("min")`. */
 function unitNamesAsCalls(node: MathNode): MathNode {
@@ -133,8 +165,8 @@ function unitNamesAsCalls(node: MathNode): MathNode {
   )
 }
 
-/** Quantities are evaluated by math.js alone, so their units survive. */
-function describeUnits(node: MathNode, inputTex: string): Result {
+/** Evaluated by math.js alone, so units, list shapes and complex values survive. */
+function describeWithMathJs(node: MathNode, inputTex: string): Result {
   let numeric: string
   try {
     const value: unknown = unitNamesAsCalls(node).evaluate()
@@ -162,7 +194,7 @@ function describeUnits(node: MathNode, inputTex: string): Result {
 }
 
 function describe(node: MathNode, inputTex: string): Result {
-  if (involvesUnits(node)) return describeUnits(node, inputTex)
+  if (needsMathJs(node)) return describeWithMathJs(node, inputTex)
   let numeric = ''
   try {
     numeric = String(node.evaluate())
@@ -225,14 +257,62 @@ function defineFunction(name: string, params: string[], rhs: string, offset: num
 /** For a single symbol, `solve` returns its roots as a list. */
 const isRootList = (found: unknown): found is readonly Expression[] => Array.isArray(found)
 
-/** Roots of `l = r` for `v`; undefined when there are none, or when they still hold a free symbol. */
+const TOLERANCE = 1e-9
+
+/** math.js answers element by element for a list, so every element has to answer true. */
+function everyElement(answer: unknown): boolean {
+  if (isMatrix(answer)) return everyElement(answer.valueOf())
+  if (Array.isArray(answer)) return answer.every((element) => everyElement(element))
+  return answer === true
+}
+
+/** math.js types finiteness separately for scalars and collections. */
+const isFiniteEverywhere = (value: MathType): boolean =>
+  isCollection(value) ? everyElement(isFiniteValue(value)) : isFiniteValue(value)
+
+/** Equal to a relative tolerance, or within an absolute one so a side near zero still matches. */
+function agrees(left: MathType, right: MathType): boolean {
+  try {
+    const finite = isFiniteEverywhere(left) && isFiniteEverywhere(right)
+    return (
+      finite &&
+      (everyElement(equal(left, right)) ||
+        everyElement(smaller(abs(subtract(left, right)), TOLERANCE)))
+    )
+  } catch {
+    return false // math.js will not compare them, e.g. quantities of different kinds
+  }
+}
+
+/** `v` replaced by `value` wherever it is a variable rather than a function name. */
+const substitute = (node: MathNode, v: string, value: MathNode) =>
+  node.transform((n, path) => (isSymbolNode(n) && path !== 'fn' && n.name === v ? value : n))
+
+/**
+ * Compute Engine can return a root that leaves a side undefined (`(x-2)/(x-2) = x-1` at 2),
+ * so math.js checks it. A root math.js cannot evaluate is kept for display; storable() keeps it out.
+ */
+function holdsAt(l: MathNode, r: MathNode, v: string, root: string): boolean {
+  let sides: [MathType, MathType]
+  try {
+    const value = parse(`(${root})`)
+    sides = [substitute(l, v, value).evaluate(), substitute(r, v, value).evaluate()]
+  } catch {
+    return true
+  }
+  return agrees(sides[0], sides[1])
+}
+
+/** Roots of `l = r` for `v`; undefined when none survive, or when they still hold a free symbol. */
 function rootsOf(l: MathNode, r: MathNode, v: string): readonly Expression[] | undefined {
   try {
     const found = ce
       .expr(['Equal', toMathJson(l), toMathJson(r)], { form: 'raw' })
       .canonical.solve(v)
-    if (isRootList(found) && found.length && found.every((root) => root.unknowns.length === 0))
-      return found
+    if (isRootList(found) && found.every((root) => root.unknowns.length === 0)) {
+      const roots = found.filter((root) => holdsAt(l, r, v, root.toString()))
+      if (roots.length) return roots
+    }
   } catch (e) {
     if (e instanceof ReservedNameError) throw e
     // Compute Engine throws on equations it cannot handle; the caller reports that

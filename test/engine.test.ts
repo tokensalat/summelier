@@ -289,3 +289,61 @@ test('CE operator names stay free variables', () => {
   assert.doesNotThrow(() => calculate('Sum + 1', {}))
   assert.equal(calculate('D + D', {}).symbolic, '2D')
 })
+
+test('a root that leaves either side undefined is not a solution', () => {
+  assert.throws(() => calculate('(x-2)/(x-2) = x-1', {}), /Can't solve for x/)
+  assert.throws(() => calculate('(x-2)/(x-2) = x-1', {}, true), /Can't solve for x/)
+})
+
+test('an irrational root is still a solution and can be stored', () => {
+  assert.equal(calculate('x^2 = 2', {}).symbolic, 'x in {sqrt(2), -sqrt(2)}')
+  assert.deepEqual(calculate('x + sqrt(2) = 3', {}, true).define, {
+    name: 'x',
+    expr: '3 - (sqrt(2))',
+  })
+})
+
+test('a complex root is still a solution', () => {
+  assert.equal(calculate('x^2 = -4', {}).symbolic, 'x in {2i, -2i}')
+})
+
+test('approximate roots of a polynomial that equals zero are still solutions', () => {
+  assert.match(calculate('x^5 - x - 1 = 0', {}).symbolic, /^x in \{/)
+})
+
+test('a root that math.js evaluates to another value is not stored', () => {
+  assert.throws(() => calculate('x+0 = (-8)^(1/3)', {}, true), /Can't solve for x/)
+})
+
+test('lists are evaluated by math.js, not elementwise', () => {
+  assert.equal(calculate('[1,2]*[3,4]', {}).numeric, '11')
+  assert.equal(calculate('[1,2]*[3,4]', {}).symbolic, '11')
+  assert.equal(calculate('1/[1,2;3,4]', {}).numeric, '[[-2, 1], [1.5, -0.5]]')
+})
+
+test('a list held in a variable is evaluated by math.js too', () => {
+  assert.equal(calculate('x*y', { x: '[1,2]', y: '[3,4]' }).symbolic, '11')
+})
+
+test('free variables inside a list have no numeric value and do not throw', () => {
+  const r = calculate('[1,x]*2', {})
+  assert.equal(r.numeric, '')
+  assert.equal(r.symbolic, '[1, x] * 2')
+})
+
+test('a non-integer power of a negative number takes the math.js principal value', () => {
+  assert.equal(calculate('(-8)^(1/3)', {}).numeric, '1 + 1.732050807568877i')
+  assert.equal(calculate('(-8)^(1/3)', {}).symbolic, '1 + 1.732050807568877i')
+})
+
+test('a complex-valued power anywhere in the expression takes the math.js path', () => {
+  assert.equal(calculate('2 + (-8)^(1/3)', {}).symbolic, '3 + 1.732050807568877i')
+  assert.equal(calculate('y + 2', { y: '(-8)^(1/3)' }).symbolic, '3 + 1.732050807568877i')
+})
+
+test('ordinary powers and roots keep their symbolic form', () => {
+  assert.equal(calculate('8^(1/3)', {}).symbolic, '2')
+  assert.equal(calculate('sqrt(-4)', {}).symbolic, '2i')
+  assert.equal(calculate('x^(1/2)', {}).symbolic, 'sqrt(x)')
+  assert.equal(calculate('(-8)^2', {}).symbolic, '64')
+})
