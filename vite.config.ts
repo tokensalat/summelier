@@ -33,8 +33,9 @@ export default defineConfig({
         name: 'Summelier',
         short_name: 'Summelier',
         description: 'Mathematics in your pocket',
-        theme_color: '#1e3a8a',
-        background_color: '#ffffff',
+        display: 'standalone',
+        theme_color: '#f7f5fb',
+        background_color: '#f7f5fb',
       },
       workbox: {
         // mathjs, Compute Engine + KaTeX fonts push the bundle past the 2 MiB default

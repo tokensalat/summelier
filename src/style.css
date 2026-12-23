@@ -29,6 +29,13 @@ body,
   color: var(--text);
 }
 
+/* the one place the notch and home indicator are padded: every screen inherits it */
+#app {
+  box-sizing: border-box;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
+}
+
 .calc {
   display: flex;
   flex-direction: column;
