@@ -8,6 +8,8 @@ import {
   candidatesFor,
   completionsFor,
   identifierAt,
+  labelOf,
+  poolFor,
   type Completion,
   type Identifier,
 } from '../src/completion.ts'
@@ -227,4 +229,20 @@ test('a number on the line above does not put the name after a number', () => {
 test('a user name hides the unit of the same name', () => {
   const cms = candidatesFor({ cm: '3' }, false).filter((c) => c.name === 'cm')
   assert.deepEqual(cms, [variable('cm')])
+})
+
+test('the Graph tab offers no units, the calculator does', () => {
+  assert.equal(
+    poolFor({}, false, 'graph').some((c) => c.kind === 'unit'),
+    false,
+  )
+  assert.equal(
+    poolFor({}, false, 'calc').some((c) => c.kind === 'unit'),
+    true,
+  )
+})
+
+test('a function label shows its brackets, a value label does not', () => {
+  assert.equal(labelOf(fn('sin')), 'sin()')
+  assert.equal(labelOf(variable('cm')), 'cm')
 })

@@ -18,15 +18,9 @@ import {
   type PasteForm,
   type TextEdit,
 } from './recall'
-import { completionKeyAction, editorKeyAction, finderKeyAction, finderRows } from './keys'
-import {
-  acceptCompletion,
-  candidatesFor,
-  completionsFor,
-  identifierAt,
-  type Completion,
-  type Identifier,
-} from './completion'
+import { editorKeyAction, finderKeyAction, finderRows } from './keys'
+import { labelOf, poolFor } from './completion'
+import { useCompletion } from './useCompletion'
 import { KEYROW, insertAtSelection, type MathKey } from './keyrow'
 import {
   COMMANDS,
@@ -95,7 +89,7 @@ watchSelectedInView(useTemplateRef('matchList'), () => [rows.value, search.value
 
 function pick(i: number) {
   acceptSearch(i)
-  quiet.value = true
+  markRecalled()
   field.value?.focus()
   caretToEnd()
 }
@@ -302,7 +296,7 @@ function tap(e: MouseEvent, insert: Insert) {
   if (selectedIn(e.currentTarget) || draggedFrom(e)) return
   cancelCommand()
   editAtCaret(insert)
-  quiet.value = true
+  markRecalled()
   reset()
   field.value?.focus()
 }
@@ -423,7 +417,12 @@ function typedLead(e: InputEvent, el: HTMLTextAreaElement): TextEdit | undefined
 // Enter submits, Shift+Enter inserts a newline, Up/Down browse history from the first/last line
 function onKey(e: KeyboardEvent) {
   if (cmd.value) return onCommandKey(e)
-  if (suggestions.value.length && onSuggestionKey(e)) return
+  const result = handleKey(e)
+  if (result.handled) {
+    e.preventDefault()
+    if (result.edit) writeEdit(result.edit)
+    return
+  }
   const el = e.currentTarget as HTMLTextAreaElement
   const action = editorKeyAction(e, {
     text: el.value,
@@ -435,7 +434,7 @@ function onKey(e: KeyboardEvent) {
   if (action.type === 'submit') return submit()
   if (step(action.dir)) {
     caretToEnd()
-    quiet.value = true
+    markRecalled()
   }
 }
 
@@ -453,7 +452,7 @@ function onSearchKey(e: KeyboardEvent) {
   if (action.type === 'moveSearch') return moveSearch(action.dir)
   if (action.type === 'accept') {
     acceptSearch()
-    quiet.value = true
+    markRecalled()
   } else closeSearch()
   field.value?.focus()
   caretToEnd()
@@ -461,54 +460,21 @@ function onSearchKey(e: KeyboardEvent) {
 
 const onGraph = computed(() => tab.value === 'Graph')
 
-// name suggestions: the name that ends at the caret, while the input has focus and no other mode holds the keys
-const caret = ref({ start: 0, end: 0 })
-const focused = ref(false)
-// set by Esc and by a history recall; any change of the text clears it, so the list returns on the next edit
-const quiet = ref(false)
-const chosen = ref<number | null>(null)
-const chipRow = useTemplateRef('chipRow')
-
-// flush: sync, so a recall that sets the text and then sets `quiet` is not undone by this watcher
-watch(
+// name suggestions: the composable decides what shows; the field and the keys are wired here
+const {
+  shown: chips,
+  chosen,
+  trackSelection,
+  setFocused,
+  markRecalled,
+  accept,
+  handleKey,
+} = useCompletion(
   input,
-  () => {
-    quiet.value = false
-  },
-  { flush: 'sync' },
+  () => poolFor(store.vars, Boolean(store.ans), onGraph.value ? 'graph' : 'calc'),
+  () => cmd.value !== null || search.value !== null,
 )
-
-function trackCaret() {
-  const el = field.value
-  if (el) caret.value = { start: el.selectionStart, end: el.selectionEnd }
-}
-
-const spanKey = (span: Identifier) => `${span.start}:${span.word}`
-
-const typedName = computed(() => {
-  const { start, end } = caret.value
-  if (!focused.value || quiet.value || start !== end || cmd.value || search.value) return undefined
-  return identifierAt(input.value, start)
-})
-
-// units follow a number on the calculator; on the Graph tab they would not plot
-const candidates = computed(() => {
-  const all = candidatesFor(store.vars, Boolean(store.ans))
-  return onGraph.value ? all.filter((c) => c.kind !== 'unit') : all
-})
-
-const suggestions = computed(() => {
-  const span = typedName.value
-  return span ? completionsFor(span, candidates.value) : []
-})
-
-// a new name starts with no choice, so Enter submits again until Up or Down picks one
-watch(
-  () => typedName.value && spanKey(typedName.value),
-  () => {
-    chosen.value = null
-  },
-)
+const chipRow = useTemplateRef('chipRow')
 
 // the chosen chip is scrolled into the row, which scrolls sideways rather than wrapping
 watch(chosen, (index) => {
@@ -518,45 +484,21 @@ watch(chosen, (index) => {
   )
 })
 
-function onSuggestionKey(e: KeyboardEvent): boolean {
-  const action = completionKeyAction(e, chosen.value !== null)
-  if (action.type === 'none') return false
-  e.preventDefault()
-  if (action.type === 'move') moveChoice(action.dir)
-  else if (action.type === 'accept') acceptSuggestion(chosen.value ?? 0)
-  else dismissSuggestions()
-  return true
+function trackCaret() {
+  const el = field.value
+  if (el) trackSelection(el.selectionStart, el.selectionEnd)
 }
 
-// from no choice, Down picks the first chip and Up the last; the ends stop, they do not wrap
-function moveChoice(dir: 1 | -1) {
-  const last = suggestions.value.length - 1
-  const from = chosen.value ?? (dir === 1 ? -1 : last + 1)
-  chosen.value = Math.min(Math.max(from + dir, 0), last)
-}
-
-function acceptSuggestion(index: number) {
-  const span = typedName.value
-  const picked = suggestions.value[index]
-  if (!span || !picked) return
-  const edit = acceptCompletion(input.value, span, picked)
-  input.value = edit.text
-  // the field is written too: a composing IME word has not reached the model yet
+// an accepted edit goes into the element too: a composing IME word has not reached the model yet
+function writeEdit(edit: TextEdit) {
   if (field.value) field.value.value = edit.text
   setCaret(edit.caret)
   reset()
-  chosen.value = null
-  // the list closes after an accept, so the next Tab is not an accept of the same name
-  quiet.value = true
 }
 
-function dismissSuggestions() {
-  quiet.value = true
-  chosen.value = null
-}
-
-function suggestionLabel(suggestion: Completion) {
-  return suggestion.kind === 'function' ? `${suggestion.name}()` : suggestion.name
+function acceptSuggestion(index: number) {
+  const edit = accept(index)
+  if (edit) writeEdit(edit)
 }
 
 // read the text from the element: during an IME composition the model is not updated yet
@@ -567,12 +509,12 @@ function onInput() {
 }
 
 function onFocus() {
-  focused.value = true
+  setFocused(true)
   trackCaret()
 }
 
 function onBlur() {
-  focused.value = false
+  setFocused(false)
   cancelCommand()
 }
 
@@ -939,7 +881,7 @@ Keys:
           <small>{{ hits.length ? search.skip + 1 : 0 }}/{{ hits.length }}</small>
         </label>
       </div>
-      <div v-else-if="suggestions.length" class="finder">
+      <div v-else-if="chips.length" class="finder">
         <ul
           id="suggestions"
           ref="chipRow"
@@ -948,7 +890,7 @@ Keys:
           class="chips"
         >
           <li
-            v-for="(s, i) in suggestions"
+            v-for="(s, i) in chips"
             :id="`suggestion-${i}`"
             :key="`${s.kind}:${s.name}`"
             role="option"
@@ -957,7 +899,7 @@ Keys:
             @pointerdown.prevent
             @click="acceptSuggestion(i)"
           >
-            <span class="name">{{ suggestionLabel(s) }}</span>
+            <span class="name">{{ labelOf(s) }}</span>
           </li>
         </ul>
       </div>
@@ -1013,7 +955,7 @@ Keys:
           spellcheck="false"
           enterkeyhint="go"
           aria-autocomplete="list"
-          :aria-controls="suggestions.length ? 'suggestions' : undefined"
+          :aria-controls="chips.length ? 'suggestions' : undefined"
           :aria-activedescendant="chosen === null ? undefined : `suggestion-${chosen}`"
           @input="onInput"
           @beforeinput="onBeforeInput"

@@ -170,3 +170,14 @@ export function acceptCompletion(
   const head = before + completion.name + bracket
   return { text: head + after, caret: before.length + completion.name.length + (isCall ? 1 : 0) }
 }
+
+/** The candidates a tab completes from: units are left out on the Graph tab, where they would not plot. */
+export function poolFor(vars: Vars, hasAns: boolean, tab: 'calc' | 'graph'): Completion[] {
+  const all = candidatesFor(vars, hasAns)
+  return tab === 'graph' ? all.filter((c) => c.kind !== 'unit') : all
+}
+
+/** The chip text: a function shows its brackets, so the chip says it takes arguments. */
+export function labelOf(completion: Completion): string {
+  return completion.kind === 'function' ? `${completion.name}()` : completion.name
+}
