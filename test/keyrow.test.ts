@@ -36,8 +36,23 @@ test('every key has a unique label and a title', () => {
 test('the keys come in the order the two rows show them', () => {
   assert.deepEqual(
     KEYROW.map((k) => k.label),
-    ['(', ')', '^', '√', '|x|', 'π', 'e', 'x', '=', ',', '×', '÷'],
+    ['(', ')', '^', '√', '|x|', 'π', 'x', '+', '−', '×', '÷', '='],
   )
+})
+
+test('the plus key shows a plus and inserts a plus', () => {
+  assert.equal(key('+').title, 'Plus')
+  assert.equal(key('+').insert, '+')
+})
+
+test('the minus key shows a true minus sign but inserts an ASCII hyphen', () => {
+  assert.equal(key('−').title, 'Minus')
+  assert.equal(key('−').insert, '-')
+})
+
+test('the plus and minus keys inside an expression evaluate', () => {
+  assert.equal(calculate(`2${key('+').insert}3`, {}).numeric, '5')
+  assert.equal(calculate(`2${key('−').insert}3`, {}).numeric, '-1')
 })
 
 test('the multiply key shows a cross and inserts a star', () => {
@@ -45,10 +60,9 @@ test('the multiply key shows a cross and inserts a star', () => {
   assert.equal(key('×').insert, '*')
 })
 
-test('the variable keys are set in italic, while constants such as e stay upright', () => {
+test('the variable keys are set in italic, while constants such as pi stay upright', () => {
   const italicLabels = KEYROW.filter((k) => k.italic).map((k) => k.label)
   assert.deepEqual(italicLabels, ['|x|', 'x'])
-  assert.notEqual(key('e').italic, true)
   assert.notEqual(key('π').italic, true)
 })
 
@@ -64,13 +78,12 @@ test('the function keys insert names the engine knows', () => {
   assert.equal(calculate('sqrt(4)', {}).symbolic, '2')
   assert.equal(calculate('abs(-3)', {}).symbolic, '3')
   assert.equal(calculate(key('π').insert, {}).numeric, String(Math.PI))
-  assert.equal(calculate(key('e').insert, {}).numeric, String(Math.E))
 })
 
 test('a letter key after a letter gets a star, so the two do not fuse', () => {
   assert.deepEqual(insertKey('x', 1, 1, key('π')), { text: 'x*pi', caret: 4 })
   assert.deepEqual(insertKey('e', 1, 1, key('x')), { text: 'e*x', caret: 3 })
-  assert.deepEqual(insertKey('X', 1, 1, key('e')), { text: 'X*e', caret: 3 })
+  assert.deepEqual(insertKey('X', 1, 1, key('π')), { text: 'X*pi', caret: 4 })
 })
 
 test('a letter key before a letter gets a star after it', () => {
@@ -104,18 +117,6 @@ test('no star next to digits, brackets, operators or the ends of the text', () =
   assert.deepEqual(insertKey('', 0, 0, key('π')), { text: 'pi', caret: 2 })
 })
 
-test('an e key after a digit gets a star, so 2e is not read as an exponent', () => {
-  assert.deepEqual(insertKey('2', 1, 1, key('e')), { text: '2*e', caret: 3 })
-})
-
-test('an e key between digits gets a star on both sides', () => {
-  assert.deepEqual(insertKey('22', 1, 1, key('e')), { text: '2*e*2', caret: 3 })
-})
-
-test('an e key before a digit gets a star after it, so e2 is not one name', () => {
-  assert.deepEqual(insertKey('2', 0, 0, key('e')), { text: 'e*2', caret: 1 })
-})
-
 test('a letter key before a digit gets a star after it', () => {
   assert.deepEqual(insertKey('2', 0, 0, key('x')), { text: 'x*2', caret: 1 })
   assert.deepEqual(insertKey('3', 0, 0, key('π')), { text: 'pi*3', caret: 2 })
@@ -130,17 +131,6 @@ test('a digit before x, pi or a function key stays implicit, with no star', () =
 test('a number ending in more digits still takes a letter key with no star', () => {
   assert.deepEqual(insertKey('22', 2, 2, key('x')), { text: '22x', caret: 3 })
   assert.deepEqual(insertKey('22', 2, 2, key('π')), { text: '22pi', caret: 4 })
-})
-
-test('a closing bracket before e gets no star, since (1)e already multiplies', () => {
-  assert.deepEqual(insertKey('(1)', 3, 3, key('e')), { text: '(1)e', caret: 4 })
-})
-
-test('a starred e between digits evaluates as a product, not as an exponent', () => {
-  const starred = insertKey('22', 1, 1, key('e')).text
-  assert.equal(starred, '2*e*2')
-  assert.ok(Math.abs(Number(calculate(starred, {}).numeric) - 4 * Math.E) < 1e-9)
-  assert.equal(calculate('2e2', {}).numeric, '200')
 })
 
 test('a letter key replaces a selection and takes the stars from its edges', () => {
