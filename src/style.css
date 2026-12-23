@@ -218,6 +218,10 @@ header {
   align-items: baseline;
 }
 
+:root[data-short] header {
+  display: none;
+}
+
 .tagline {
   margin: 0.15rem 0 0;
   color: var(--dim);
@@ -857,4 +861,15 @@ nav button span {
 
 .pastemenu button[type='button']:is(:hover, :focus-visible) code {
   color: inherit;
+}
+
+/* short viewport (soft keyboard, small landscape): give the history the room */
+:root[data-short] .calc {
+  padding: 0.5rem;
+  gap: 0.5rem;
+}
+
+:root[data-short] nav button {
+  padding-block: 0.35rem;
+  min-height: 2.75rem;
 }

@@ -1,3 +1,7 @@
+## Reclaim space for the history when the keyboard is open (#15)
+
+- With the on-screen keyboard open, or on a short screen, the header is hidden and spacing is tighter, so more of the history stays visible.
+
 ## Add a touch key row for phones (#13)
 
 - On touch screens a row above the input inserts ( ) ^ √ π x = , |x| e · ÷ at the caret, so the soft keyboard stays open.
