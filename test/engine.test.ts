@@ -347,3 +347,54 @@ test('ordinary powers and roots keep their symbolic form', () => {
   assert.equal(calculate('x^(1/2)', {}).symbolic, 'sqrt(x)')
   assert.equal(calculate('(-8)^2', {}).symbolic, '64')
 })
+
+const countRoots = (symbolic: string) => (symbolic.match(/,/g) ?? []).length + 1
+
+test('complex roots that math.js would read as conjugates still solve', () => {
+  assert.match(calculate('x*2 = sqrt(3)*i', {}).symbolic, /^x = /)
+  assert.match(calculate('x^2 = i', {}).symbolic, /^x in \{/)
+  assert.match(calculate('x/i = sqrt(2)/2', {}).symbolic, /^x = /)
+})
+
+test('a complex root is not stored when its text reads back as another value', () => {
+  assert.equal(calculate('x*2 = sqrt(3)*i', {}, true).define, undefined)
+})
+
+test('every root of an equation with large or cancelling terms is kept', () => {
+  assert.equal(countRoots(calculate('x^2-1e4*x+1 = 0', {}).symbolic), 2)
+  assert.equal(countRoots(calculate('x^2-1e8*x+1 = 0', {}).symbolic), 2)
+  assert.equal(countRoots(calculate('4.9*x^2+20000*x-1e7 = 0', {}).symbolic), 2)
+  assert.equal(countRoots(calculate('x^3+x = 1e8', {}).symbolic), 3)
+  assert.equal(countRoots(calculate('x^5 - x - 1 = 0', {}).symbolic), 5)
+})
+
+test('a root that math.js evaluates to a different value is rejected at any scale', () => {
+  assert.throws(() => calculate('x*1e-10 = (-8)^(1/3)*1e-10', {}), /Can't solve for x/)
+  assert.throws(() => calculate('x^(1/3) = -1e-10', {}, true), /Can't solve for x/)
+})
+
+test('a root too large for a double is shown but not stored', () => {
+  const r = calculate('log(x) = 1000', {}, true)
+  assert.ok(r.symbolic.startsWith('x = '), r.symbolic)
+  assert.equal(r.define, undefined)
+})
+
+test('a square root of a negative number inside a larger expression keeps Compute Engine form', () => {
+  assert.equal(calculate('(-4)^(1/2)*x', {}).symbolic, '2i * x')
+})
+
+test('functions math.js does not know keep the symbolic form', () => {
+  assert.equal(calculate('ln(2)^2', {}).symbolic, 'ln(2)^2')
+  assert.equal(calculate('y = ln(3)^2', {}).define?.name, 'y')
+  assert.equal(calculate('foo(2)^2+x', {}).symbolic, 'x + foo(2)^2')
+})
+
+test('an unknown function inside a list keeps the symbolic form and does not throw', () => {
+  assert.equal(calculate('ln([1,2])', {}).symbolic, 'ln([1, 2])')
+  assert.equal(calculate('[1,ln(2)]', {}).symbolic, '[1, ln(2)]')
+})
+
+test('a result math.js cannot write as an expression shows the input instead', () => {
+  assert.equal(calculate('size([1,2;3,4])', {}).symbolic, 'size([[1, 2], [3, 4]])')
+  assert.equal(calculate('lup([1,2;3,4])', {}).symbolic, 'lup([[1, 2], [3, 4]])')
+})
