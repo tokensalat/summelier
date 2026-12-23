@@ -168,3 +168,23 @@ test('x*1 m/m has no slider', () => {
   assert.deepEqual(c.free, [])
   assert.equal(c.at(2, {}), 2)
 })
+
+test('a bare stored function plots against its first parameter', () => {
+  const c = plan('f', { f: 'f(t) = g*t^2/2' })
+  assert.equal(c.x, 't')
+  assert.deepEqual(c.free, ['g'])
+  assert.equal(c.at(2, { g: 2 }), 4)
+})
+
+test('a bare stored function with a unit letter in it plots against its parameter', () => {
+  const c = plan('f', { f: 'f(t) = a*t^2' })
+  assert.equal(c.x, 't')
+  assert.deepEqual(c.free, ['a'])
+  assert.equal(c.at(3, { a: 1 }), 9)
+})
+
+test('a curve that draws only near zero keeps its unit and has no slider', () => {
+  const c = plan('sqrt(1-(x m/cm)^2)', {})
+  assert.deepEqual(c.free, [])
+  assert.ok(Math.abs(c.at(0.001, {}) - Math.sqrt(0.99)) < 1e-12)
+})

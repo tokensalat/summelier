@@ -12,7 +12,7 @@ export interface Curve {
 }
 
 /** x values at which a curve is tried, with every slider at 1, to see whether it draws anything. */
-const SAMPLES = [-7.3, -2.1, -0.4, 0.7, 1.9, 4.6, 9.2]
+const SAMPLES = [-100, -7.3, -2.1, -0.4, -0.01, -0.001, 0.001, 0.01, 0.7, 1.9, 4.6, 9.2, 100]
 
 /** A one-letter unit such as b (bit) or m (metre); e and i are not units. */
 const isUnitLetter = (name: string) => name.length === 1 && Unit.isValuelessUnit(name)
@@ -53,9 +53,9 @@ function namesInOrder(node: MathNode, wanted: ReadonlySet<string>): string[] {
 
 const sliders = (names: string[]) => Object.fromEntries(names.map((name) => [name, 1]))
 
-/** A curve over `names`: x is the variable, the rest are sliders that `at` reads only for this curve. */
-function curveOf(node: MathNode, names: string[]): Curve {
-  const x = names.includes('x') ? 'x' : (names[0] ?? 'x')
+/** A curve over `names`: `variable` is the x, or the first name if it is absent; the rest are sliders. */
+function curveOf(node: MathNode, names: string[], variable: string): Curve {
+  const x = names.includes(variable) ? variable : (names[0] ?? variable)
   const free = names.filter((n) => n !== x)
   const code = node.compile()
   return {
@@ -77,19 +77,23 @@ function curveOf(node: MathNode, names: string[]): Curve {
 export function plan(src: string, vars: Vars): Curve {
   if (src.includes('=')) throw new Error('Plot an expression like x^2, not an equation')
   let node = parse(src)
+  let variable = 'x'
   if (isSymbolNode(node)) {
     const f = funcOf(vars, node.name)
-    if (f) node = parse(`${f.name}(${f.params.join(', ')})`)
+    if (f) {
+      node = parse(`${f.name}(${f.params.join(', ')})`)
+      variable = f.params[0] ?? 'x'
+    }
   }
   // a stored x (x = 2+4) must not turn the plot into a constant
   const expanded = expand(node, Object.fromEntries(Object.entries(vars).filter(([k]) => k !== 'x')))
   const names = unknowns(expanded)
-  const curve = curveOf(expanded, names)
+  const curve = curveOf(expanded, names, variable)
   const drawsSomething = SAMPLES.some((v) => Number.isFinite(curve.at(v, sliders(curve.free))))
   if (drawsSomething) return curve
   // nothing drawn: a unit letter the user typed was read as a unit, so it is a slider instead
   const wanted = new Set([...names, ...typedUnitLetters(node, vars)])
-  return curveOf(expanded, namesInOrder(expanded, wanted))
+  return curveOf(expanded, namesInOrder(expanded, wanted), variable)
 }
 
 /**
