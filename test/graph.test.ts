@@ -35,3 +35,37 @@ test('niceStep', () => {
   assert.equal(niceStep(1.1), 2)
   assert.equal(niceStep(30), 50)
 })
+
+test('a single-letter unit name is a parameter in a plot', () => {
+  const c = plan('x+b', {})
+  assert.deepEqual(c.free, ['b'])
+  assert.equal(c.at(2, { b: 3 }), 5)
+})
+
+test('single-letter unit parameters sit beside x', () => {
+  const c = plan('m*x+b', {})
+  assert.deepEqual(c.free, ['m', 'b'])
+  assert.equal(c.at(2, { m: 2, b: 1 }), 5)
+})
+
+test('a single-letter unit with no x is the independent variable', () => {
+  const c = plan('t^2', {})
+  assert.equal(c.x, 't')
+  assert.deepEqual(c.free, [])
+  assert.equal(c.at(3, {}), 9)
+})
+
+test('a stored value for a unit-named variable is used, not a slider', () => {
+  const c = plan('x+b', { b: '3' })
+  assert.deepEqual(c.free, [])
+  assert.equal(c.at(2, {}), 5)
+})
+
+test('e, i and pi stay constants, and multi-letter units still plot', () => {
+  assert.deepEqual(plan('e*x', {}).free, [])
+  assert.deepEqual(plan('pi*x', {}).free, [])
+  assert.deepEqual(plan('i*x', {}).free, [])
+  const degrees = plan('sin(x deg)', {})
+  assert.deepEqual(degrees.free, [])
+  assert.ok(Math.abs(degrees.at(90, {}) - 1) < 1e-12)
+})
