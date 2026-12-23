@@ -606,80 +606,6 @@ nav button span {
   display: none;
 }
 
-@media (pointer: coarse) {
-  /* 44px tap targets: only minimum sizes, so the fine-pointer look stays as it is */
-  nav button {
-    min-height: 2.75rem;
-  }
-
-  .keyrow {
-    display: flex;
-    gap: 0.25rem;
-    margin-bottom: 0.5rem;
-    overflow-x: auto;
-    scrollbar-width: none;
-    touch-action: pan-x;
-  }
-
-  .keyrow button {
-    flex: none;
-    min-width: 44px;
-    min-height: 44px;
-    padding: 0 0.6rem;
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-    background: var(--panel);
-    color: var(--text);
-    font: inherit;
-    font-size: 1.1rem;
-    cursor: pointer;
-    -webkit-tap-highlight-color: transparent;
-    -webkit-touch-callout: none;
-    user-select: none;
-    touch-action: manipulation;
-  }
-
-  .keyrow button:active {
-    background: var(--accent);
-    color: var(--accent-ink);
-  }
-
-  .chip {
-    min-height: 2.75rem;
-  }
-
-  .chip.del {
-    min-width: 2.75rem;
-  }
-
-  .handle {
-    min-height: 2.75rem;
-  }
-
-  .setting select,
-  .reset {
-    min-height: 2.75rem;
-  }
-
-  .keymap input {
-    min-width: 2.75rem;
-    min-height: 2.75rem;
-  }
-
-  .cmdkey {
-    width: 2.75rem;
-  }
-
-  .keymap-list li {
-    grid-template-columns: minmax(0, 1fr) auto 2.75rem;
-  }
-
-  .graph .zoom button {
-    min-width: 2.75rem;
-    min-height: 2.75rem;
-  }
-}
-
 .dock {
   position: relative;
 }
@@ -903,6 +829,93 @@ nav button span {
   color: inherit;
 }
 
+/* 44px tap targets: only minimum sizes, so the fine-pointer look stays as it is.
+   Kept last so these refine the base rules above (.matches li aligns centered). */
+@media (pointer: coarse) {
+  nav button {
+    min-height: 2.75rem;
+  }
+
+  .keyrow {
+    display: flex;
+    gap: 0.25rem;
+    margin-bottom: 0.5rem;
+    overflow-x: auto;
+    scrollbar-width: none;
+    touch-action: pan-x;
+  }
+
+  .keyrow button {
+    flex: none;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 0.6rem;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--panel);
+    color: var(--text);
+    font: inherit;
+    font-size: 1.1rem;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-touch-callout: none;
+    user-select: none;
+    touch-action: manipulation;
+  }
+
+  .keyrow button:active {
+    background: var(--accent);
+    color: var(--accent-ink);
+  }
+
+  .chip {
+    min-height: 2.75rem;
+  }
+
+  .chip.del {
+    min-width: 2.75rem;
+  }
+
+  .setting select,
+  .reset {
+    min-height: 2.75rem;
+  }
+
+  .keymap input {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+  }
+
+  .keymap-list li {
+    grid-template-columns: minmax(0, 1fr) auto 2.75rem;
+  }
+
+  .graph .zoom button {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+  }
+
+  .pastemenu button[type='button'],
+  .prompt input {
+    min-height: 2.75rem;
+  }
+
+  .graph .slider input {
+    min-height: 2.75rem;
+  }
+
+  .matches li {
+    min-height: 2.75rem;
+    align-items: center;
+  }
+
+  /* a 44px tap area without growing the header: the padding is inside the box, the negative margin cancels it outside */
+  .version {
+    padding-block: 1rem;
+    margin-block: -1rem;
+  }
+}
+
 /* short viewport (soft keyboard, small landscape): give the history the room */
 :root[data-short] .calc {
   padding: 0.5rem;
@@ -911,5 +924,4 @@ nav button span {
 
 :root[data-short] nav button {
   padding-block: 0.35rem;
-  min-height: 2.75rem;
 }
