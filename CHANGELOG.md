@@ -1,3 +1,8 @@
+## Put + and − on the key row (#20)
+
+- The touch key row now has + and −, so you no longer switch keyboard layouts for them.
+- The e and comma keys are gone; both are on the phone keyboard.
+
 ## Fit notched phones and set the installed-app look (#19)
 
 - The page now extends to the screen edges and keeps its content clear of notches and the home indicator.
