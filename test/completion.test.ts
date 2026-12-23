@@ -9,14 +9,22 @@ import {
   completionsFor,
   identifierAt,
   type Completion,
+  type Identifier,
 } from '../src/completion.ts'
 
 const fn = (name: string): Completion => ({ name, kind: 'function' })
 const variable = (name: string): Completion => ({ name, kind: 'variable' })
+const unit = (name: string): Completion => ({ name, kind: 'unit' })
 const named = (...names: string[]) => names.map(fn)
+const typed = (word: string, afterNumber = false): Identifier => ({
+  start: 0,
+  end: word.length,
+  word,
+  afterNumber,
+})
 
 test('the name ending at the caret is the identifier to complete', () => {
-  assert.deepEqual(identifierAt('1 + sq', 6), { start: 4, end: 6, word: 'sq' })
+  assert.deepEqual(identifierAt('1 + sq', 6), { start: 4, end: 6, word: 'sq', afterNumber: false })
 })
 
 test('a caret inside a name has no identifier to complete', () => {
@@ -31,8 +39,12 @@ test('a name right after a digit is part of a number, so it is not completed', (
   assert.equal(identifierAt('2cm', 3), undefined)
 })
 
-test('a unit after a space is completed', () => {
-  assert.deepEqual(identifierAt('5 cm', 4), { start: 2, end: 4, word: 'cm' })
+test('a unit after a number and a space is completed and marked as after a number', () => {
+  assert.deepEqual(identifierAt('5 cm', 4), { start: 2, end: 4, word: 'cm', afterNumber: true })
+})
+
+test('a name after an operator is not marked as after a number', () => {
+  assert.equal(identifierAt('2*sq', 4)?.afterNumber, false)
 })
 
 test('a name after a dot is part of a number, so it is not completed', () => {
@@ -40,7 +52,12 @@ test('a name after a dot is part of a number, so it is not completed', () => {
 })
 
 test('digits and underscores continue a name', () => {
-  assert.deepEqual(identifierAt('my_x2', 5), { start: 0, end: 5, word: 'my_x2' })
+  assert.deepEqual(identifierAt('my_x2', 5), {
+    start: 0,
+    end: 5,
+    word: 'my_x2',
+    afterNumber: false,
+  })
 })
 
 test('an empty input has no identifier to complete', () => {
@@ -48,38 +65,69 @@ test('an empty input has no identifier to complete', () => {
 })
 
 test('nothing is suggested for fewer than two letters', () => {
-  assert.deepEqual(completionsFor('s', named('sin', 'sqrt')), [])
+  assert.deepEqual(completionsFor(typed('s'), named('sin', 'sqrt')), [])
 })
 
 test('suggestions are the prefix matches, in candidate order', () => {
   assert.deepEqual(
-    completionsFor('si', named('sinh', 'asin', 'sin')).map((c) => c.name),
+    completionsFor(typed('si'), named('sinh', 'asin', 'sin')).map((c) => c.name),
     ['sinh', 'sin'],
   )
 })
 
+test('an exact match of what is typed comes first', () => {
+  assert.deepEqual(
+    completionsFor(typed('sin'), named('sinh', 'sin')).map((c) => c.name),
+    ['sin', 'sinh'],
+  )
+})
+
 test('matching is by prefix only, with no fuzzy matches', () => {
-  assert.deepEqual(completionsFor('sn', named('sin')), [])
+  assert.deepEqual(completionsFor(typed('sn'), named('sin')), [])
 })
 
 test('matching is case-sensitive, as math.js names are', () => {
-  assert.deepEqual(completionsFor('SI', named('sin')), [])
+  assert.deepEqual(completionsFor(typed('SI'), named('sin')), [])
 })
 
 test('at most five suggestions are shown', () => {
   const six = named('ab1', 'ab2', 'ab3', 'ab4', 'ab5', 'ab6')
-  assert.equal(completionsFor('ab', six).length, 5)
+  assert.equal(completionsFor(typed('ab'), six).length, 5)
 })
 
 test('a single match equal to what is typed is not shown', () => {
-  assert.deepEqual(completionsFor('pi', named('pi')), [])
+  assert.deepEqual(completionsFor(typed('pi'), named('pi')), [])
 })
 
 test('an exact match is shown when a longer name matches too', () => {
   assert.deepEqual(
-    completionsFor('sin', named('sin', 'sinh')).map((c) => c.name),
+    completionsFor(typed('sin'), named('sin', 'sinh')).map((c) => c.name),
     ['sin', 'sinh'],
   )
+})
+
+test('after a number and a space, units rank before functions', () => {
+  assert.deepEqual(
+    completionsFor(typed('min', true), [fn('min'), unit('min')]).map((c) => c.kind),
+    ['unit', 'function'],
+  )
+})
+
+test('without a number before, functions rank before units', () => {
+  assert.deepEqual(
+    completionsFor(typed('min'), candidatesFor({}, false)).map((c) => c.kind),
+    ['function', 'unit'],
+  )
+})
+
+test('5 mi completes to the unit mi, not to the function min', () => {
+  const [first] = completionsFor(typed('mi', true), candidatesFor({}, false))
+  assert.deepEqual(first, unit('mi'))
+})
+
+test('5 deg completes to the unit deg, not to degC or degF', () => {
+  const [first] = completionsFor(typed('deg', true), candidatesFor({}, false))
+  assert.deepEqual(first, unit('deg'))
 })
 
 test('user names come first, then ans, functions, pi and units', () => {
@@ -89,6 +137,13 @@ test('user names come first, then ans, functions, pi and units', () => {
   const pi = all.findIndex((c) => c.name === 'pi')
   const firstUnit = all.findIndex((c) => c.kind === 'unit')
   assert.ok(lastFunction < pi && pi < firstUnit, 'functions, then pi, then units')
+})
+
+test('the unit min is offered alongside the function min', () => {
+  const kinds = candidatesFor({}, false)
+    .filter((c) => c.name === 'min')
+    .map((c) => c.kind)
+  assert.deepEqual(kinds, ['function', 'unit'])
 })
 
 test('ans is not suggested when no result is usable', () => {
@@ -159,7 +214,7 @@ test('a constant or ans inserts only its name', () => {
 })
 
 test('a unit inserts its name after a number', () => {
-  assert.deepEqual(acceptCompletion('5 c', { start: 2, end: 3 }, { name: 'cm', kind: 'unit' }), {
+  assert.deepEqual(acceptCompletion('5 c', { start: 2, end: 3 }, unit('cm')), {
     text: '5 cm',
     caret: 4,
   })

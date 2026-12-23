@@ -13,6 +13,8 @@ export interface Identifier {
   readonly start: number
   readonly end: number
   readonly word: string
+  /** a number and a space come before it, as in `5 cm` */
+  readonly afterNumber: boolean
 }
 
 /** Two letters: one letter is too often a variable or the start of a number with a unit. */
@@ -89,27 +91,50 @@ export const UNITS: readonly string[] = [
 
 // a name that starts right after a digit or a dot is part of a number, not a name
 const NAME_BEFORE_CARET = /(?<![\w.])[A-Za-z_]\w*$/
+const NUMBER_BEFORE_SPACE = /\d\s+$/
 
 /** The name that ends at `caret`, or undefined when the caret is inside or after no name. */
 export function identifierAt(text: string, caret: number): Identifier | undefined {
   if (/\w/.test(text.charAt(caret))) return undefined
   const match = NAME_BEFORE_CARET.exec(text.slice(0, caret))
   if (!match) return undefined
-  return { start: caret - match[0].length, end: caret, word: match[0] }
+  const start = caret - match[0].length
+  return {
+    start,
+    end: caret,
+    word: match[0],
+    afterNumber: NUMBER_BEFORE_SPACE.test(text.slice(0, start)),
+  }
 }
 
-/** The candidates that start with `word`, in order; none below MIN_PREFIX or when only the word itself matches. */
-export function completionsFor(word: string, candidates: readonly Completion[]): Completion[] {
-  if (word.length < MIN_PREFIX) return []
-  const matches = candidates.filter((c) => c.name.startsWith(word))
-  if (matches.length === 1 && matches[0].name === word) return []
-  return matches.slice(0, MAX_SHOWN)
+// after a number and a space a unit is the likelier word, so units rank before functions
+function unitsFirst(candidates: readonly Completion[]): Completion[] {
+  return [
+    ...candidates.filter((c) => c.kind === 'unit'),
+    ...candidates.filter((c) => c.kind !== 'unit'),
+  ]
+}
+
+/**
+ * The candidates that start with the typed word: an exact match first, then the rest in order. None
+ * below MIN_PREFIX, and none when the only match is the word itself.
+ */
+export function completionsFor(typed: Identifier, candidates: readonly Completion[]): Completion[] {
+  if (typed.word.length < MIN_PREFIX) return []
+  const ordered = typed.afterNumber ? unitsFirst(candidates) : candidates
+  const matches = ordered.filter((c) => c.name.startsWith(typed.word))
+  const exact = matches.filter((c) => c.name === typed.word)
+  if (matches.length === 1 && exact.length === 1) return []
+  return [...exact, ...matches.filter((c) => c.name !== typed.word)].slice(0, MAX_SHOWN)
 }
 
 const named = (names: readonly string[], kind: Completion['kind']): Completion[] =>
   names.map((name) => ({ name, kind }))
 
-/** Every name the input can complete, in the order they are offered; a name listed twice keeps its first kind. */
+/**
+ * Every name the input can complete, in the order they are offered. A user name hides a built-in of
+ * the same name; a unit may share its name with a function (`min`), and both are offered.
+ */
 export function candidatesFor(vars: Vars, hasAns: boolean): Completion[] {
   const userNames = Object.keys(vars).map((name): Completion => ({
     name,
@@ -122,10 +147,13 @@ export function candidatesFor(vars: Vars, hasAns: boolean): Completion[] {
     ...named(['pi'], 'constant'),
     ...named(UNITS, 'unit'),
   ]
-  const byName = new Map<string, Completion>()
-  for (const candidate of all)
-    if (!byName.has(candidate.name)) byName.set(candidate.name, candidate)
-  return [...byName.values()]
+  const seen = new Set<string>()
+  return all.filter((c) => {
+    const key = c.kind === 'unit' ? `unit ${c.name}` : c.name
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
 }
 
 /** The text with `span` replaced by `completion`; a function takes an opening bracket unless one already follows. */

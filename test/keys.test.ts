@@ -150,11 +150,14 @@ test('finderRows of no matches is empty', () => {
   assert.deepEqual(finderRows([], 0, 8), [])
 })
 
-test('arrows move the name suggestions, Right and Down forwards, Left and Up back', () => {
+test('Down and Up choose a name suggestion, Down forwards and Up back', () => {
   assert.deepEqual(completionKeyAction(press('ArrowDown'), false), { type: 'move', dir: 1 })
-  assert.deepEqual(completionKeyAction(press('ArrowRight'), true), { type: 'move', dir: 1 })
-  assert.deepEqual(completionKeyAction(press('ArrowUp'), false), { type: 'move', dir: -1 })
-  assert.deepEqual(completionKeyAction(press('ArrowLeft'), true), { type: 'move', dir: -1 })
+  assert.deepEqual(completionKeyAction(press('ArrowUp'), true), { type: 'move', dir: -1 })
+})
+
+test('Left and Right stay with the caret while suggestions show', () => {
+  assert.deepEqual(completionKeyAction(press('ArrowRight'), false), { type: 'none' })
+  assert.deepEqual(completionKeyAction(press('ArrowLeft'), true), { type: 'none' })
 })
 
 test('a shifted arrow keeps its usual meaning, not the suggestion move', () => {

@@ -95,6 +95,7 @@ watchSelectedInView(useTemplateRef('matchList'), () => [rows.value, search.value
 
 function pick(i: number) {
   acceptSearch(i)
+  quiet.value = true
   field.value?.focus()
   caretToEnd()
 }
@@ -301,6 +302,7 @@ function tap(e: MouseEvent, insert: Insert) {
   if (selectedIn(e.currentTarget) || draggedFrom(e)) return
   cancelCommand()
   editAtCaret(insert)
+  quiet.value = true
   reset()
   field.value?.focus()
 }
@@ -431,7 +433,10 @@ function onKey(e: KeyboardEvent) {
   if (action.type === 'none') return
   e.preventDefault()
   if (action.type === 'submit') return submit()
-  if (step(action.dir)) caretToEnd()
+  if (step(action.dir)) {
+    caretToEnd()
+    quiet.value = true
+  }
 }
 
 // while a command waits, Enter and Escape are its keys; typed characters come by beforeinput
@@ -446,8 +451,10 @@ function onSearchKey(e: KeyboardEvent) {
   if (action.type === 'none') return
   e.preventDefault()
   if (action.type === 'moveSearch') return moveSearch(action.dir)
-  if (action.type === 'accept') acceptSearch()
-  else closeSearch()
+  if (action.type === 'accept') {
+    acceptSearch()
+    quiet.value = true
+  } else closeSearch()
   field.value?.focus()
   caretToEnd()
 }
@@ -457,8 +464,19 @@ const onGraph = computed(() => tab.value === 'Graph')
 // name suggestions: the name that ends at the caret, while the input has focus and no other mode holds the keys
 const caret = ref({ start: 0, end: 0 })
 const focused = ref(false)
-const dismissedKey = ref('')
+// set by Esc and by a history recall; any change of the text clears it, so the list returns on the next edit
+const quiet = ref(false)
 const chosen = ref<number | null>(null)
+const chipRow = useTemplateRef('chipRow')
+
+// flush: sync, so a recall that sets the text and then sets `quiet` is not undone by this watcher
+watch(
+  input,
+  () => {
+    quiet.value = false
+  },
+  { flush: 'sync' },
+)
 
 function trackCaret() {
   const el = field.value
@@ -467,12 +485,10 @@ function trackCaret() {
 
 const spanKey = (span: Identifier) => `${span.start}:${span.word}`
 
-// Esc hides the list for this name only: a changed name, or another place, shows it again
 const typedName = computed(() => {
   const { start, end } = caret.value
-  if (!focused.value || start !== end || cmd.value || search.value) return undefined
-  const span = identifierAt(input.value, start)
-  return span && spanKey(span) !== dismissedKey.value ? span : undefined
+  if (!focused.value || quiet.value || start !== end || cmd.value || search.value) return undefined
+  return identifierAt(input.value, start)
 })
 
 // units follow a number on the calculator; on the Graph tab they would not plot
@@ -483,16 +499,24 @@ const candidates = computed(() => {
 
 const suggestions = computed(() => {
   const span = typedName.value
-  return span ? completionsFor(span.word, candidates.value) : []
+  return span ? completionsFor(span, candidates.value) : []
 })
 
-// a new name starts with no choice, so Enter submits again until an arrow picks one
+// a new name starts with no choice, so Enter submits again until Up or Down picks one
 watch(
   () => typedName.value && spanKey(typedName.value),
   () => {
     chosen.value = null
   },
 )
+
+// the chosen chip is scrolled into the row, which scrolls sideways rather than wrapping
+watch(chosen, (index) => {
+  if (index === null) return
+  void nextTick(() =>
+    chipRow.value?.children[index]?.scrollIntoView({ block: 'nearest', inline: 'nearest' }),
+  )
+})
 
 function onSuggestionKey(e: KeyboardEvent): boolean {
   const action = completionKeyAction(e, chosen.value !== null)
@@ -504,7 +528,7 @@ function onSuggestionKey(e: KeyboardEvent): boolean {
   return true
 }
 
-// the first move from no choice lands on the first chip (Down) or the last (Up)
+// from no choice, Down picks the first chip and Up the last; the ends stop, they do not wrap
 function moveChoice(dir: 1 | -1) {
   const last = suggestions.value.length - 1
   const from = chosen.value ?? (dir === 1 ? -1 : last + 1)
@@ -517,14 +541,15 @@ function acceptSuggestion(index: number) {
   if (!span || !picked) return
   const edit = acceptCompletion(input.value, span, picked)
   input.value = edit.text
+  // the field is written too: a composing IME word has not reached the model yet
+  if (field.value) field.value.value = edit.text
   setCaret(edit.caret)
   reset()
   chosen.value = null
 }
 
 function dismissSuggestions() {
-  const span = typedName.value
-  if (span) dismissedKey.value = spanKey(span)
+  quiet.value = true
   chosen.value = null
 }
 
@@ -532,7 +557,9 @@ function suggestionLabel(suggestion: Completion) {
   return suggestion.kind === 'function' ? `${suggestion.name}()` : suggestion.name
 }
 
+// read the text from the element: during an IME composition the model is not updated yet
 function onInput() {
+  if (field.value) input.value = field.value.value
   reset()
   trackCaret()
 }
@@ -718,7 +745,8 @@ Variables:
 
 Keys:
   Enter             run (Shift+Enter: new line)
-  Up / Down         browse earlier inputs
+  Up / Down         browse inputs, or pick a
+                    name suggestion
   Tab               accept a name suggestion
   Keyboard: type {{ settings.activeLeader }}, then a
             command key (see Settings → Keyboard).</pre>
@@ -910,7 +938,13 @@ Keys:
         </label>
       </div>
       <div v-else-if="suggestions.length" class="finder">
-        <ul id="suggestions" role="listbox" aria-label="Name suggestions" class="chips">
+        <ul
+          id="suggestions"
+          ref="chipRow"
+          role="listbox"
+          aria-label="Name suggestions"
+          class="chips"
+        >
           <li
             v-for="(s, i) in suggestions"
             :id="`suggestion-${i}`"
@@ -921,7 +955,7 @@ Keys:
             @pointerdown.prevent
             @click="acceptSuggestion(i)"
           >
-            {{ suggestionLabel(s) }}
+            <span class="name">{{ suggestionLabel(s) }}</span>
           </li>
         </ul>
       </div>

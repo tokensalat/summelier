@@ -1,8 +1,11 @@
 ## Autocomplete names while typing (#23)
 
-- Type two letters of a name to see matching variables, functions, `ans`, `pi` and units as chips above the input.
+- Type two letters of a name to see matching variables, functions, `ans`, `pi` and units as chips above the input. Chips follow a word that an Android keyboard is still composing.
 - Tap a chip or press Tab to insert it. A function goes in with its bracket, as in `sqrt(`.
-- Arrow keys pick a chip; then Enter inserts it instead of running the line. Esc hides the chips until the name changes.
+- Up and Down choose a chip (Down picks the first, Up the last); then Enter inserts it instead of running the line. Left and Right still move the cursor.
+- An exact match ranks first, so Tab keeps `5 mi` and `5 deg`. After a number and a space, units rank before functions.
+- Esc hides the chips until the text changes. Recalling an earlier input shows none until you type.
+- The chips stay in one row that scrolls sideways, and a long name is cut with an ellipsis.
 - Units are suggested on the calculator, not on the Graph tab.
 
 ## Reuse earlier results and inputs (#22)

@@ -57,8 +57,8 @@ export type CompletionAction =
   { type: 'none' } | { type: 'move'; dir: 1 | -1 } | { type: 'accept' } | { type: 'dismiss' }
 
 /**
- * While name suggestions show: arrows move the choice, Tab accepts (the first when none is chosen),
- * Enter accepts only a chosen one, Escape dismisses. Everything else keeps its usual meaning.
+ * While name suggestions show: Up and Down choose, Tab accepts (the first when none is chosen),
+ * Enter accepts only a chosen one, Escape dismisses. Left and Right stay with the caret.
  */
 export function completionKeyAction(press: KeyPress, hasChoice: boolean): CompletionAction {
   if (press.isComposing) return NONE
@@ -66,8 +66,8 @@ export function completionKeyAction(press: KeyPress, hasChoice: boolean): Comple
   if (press.key === 'Tab') return plainPress(press) ? { type: 'accept' } : NONE
   if (press.key === 'Enter') return hasChoice && plainPress(press) ? { type: 'accept' } : NONE
   if (!plainPress(press)) return NONE
-  if (press.key === 'ArrowDown' || press.key === 'ArrowRight') return { type: 'move', dir: 1 }
-  if (press.key === 'ArrowUp' || press.key === 'ArrowLeft') return { type: 'move', dir: -1 }
+  if (press.key === 'ArrowDown') return { type: 'move', dir: 1 }
+  if (press.key === 'ArrowUp') return { type: 'move', dir: -1 }
   return NONE
 }
 

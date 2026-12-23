@@ -735,17 +735,23 @@ nav button span {
   font-size: 1rem;
 }
 
-/* name suggestions sit in the finder's place above the input */
+/* one row that scrolls sideways; a chip keeps its place and a long name is cut inside it */
 .chips {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 0.4rem;
   margin: 0;
   padding: 0.5rem 0.75rem;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
   list-style: none;
 }
 
 .chips li {
+  display: flex;
+  flex: none;
+  align-items: center;
+  max-width: 12rem;
   padding: 0.2rem 0.6rem;
   border: 1px solid var(--line);
   border-radius: 999px;
@@ -759,6 +765,13 @@ nav button span {
   border-color: var(--accent);
   background: var(--accent);
   color: var(--accent-ink);
+}
+
+.chips .name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .graph {
@@ -997,8 +1010,6 @@ nav button span {
   }
 
   .chips li {
-    display: inline-flex;
-    align-items: center;
     min-height: 2.75rem;
   }
 
