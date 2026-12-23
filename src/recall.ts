@@ -158,3 +158,12 @@ function insertedText(before: string, after: string, form: PasteForm, piece: str
   if (form !== 'body' || after.trim() === '' || inserted.endsWith(`(${piece})`)) return inserted
   return `(${piece})`
 }
+
+const ANS_OPERATORS: readonly string[] = ['+', '*', '/', '^']
+
+/** On an empty input, a lone operator continues the last result, as on a TI: `ans+`. */
+export function ansLead(before: string, after: string, hasAns: boolean): TextEdit | undefined {
+  if (!hasAns || before !== '' || !ANS_OPERATORS.includes(after)) return undefined
+  const text = `ans${after}`
+  return { text, caret: text.length }
+}

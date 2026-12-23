@@ -1,7 +1,15 @@
 import { defineStore } from 'pinia'
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useSettingsStore } from './settings.ts'
-import { calculate, locate, restore, splitStatements, type Entry, type Vars } from '../engine.ts'
+import {
+  calculate,
+  locate,
+  restore,
+  splitStatements,
+  withAns,
+  type Entry,
+  type Vars,
+} from '../engine.ts'
 
 export type { Entry }
 
@@ -24,11 +32,17 @@ export const useCalcStore = defineStore('calc', () => {
   const history = ref<Entry[]>(saved.history)
   const vars = ref<Vars>(saved.vars)
   const settings = useSettingsStore()
+  // the last result that has a value; errors and equations leave it as it was
+  const ans = computed(() => history.value.filter((e) => e.ans !== undefined).at(-1)?.ans)
 
   function evaluateOne(input: string) {
     const entry: Entry = { input, inputTex: '', numeric: '', symbolic: '', symbolicTex: '' }
     try {
-      const { define, ...result } = calculate(input, vars.value, settings.storeSolutions)
+      const { define, ...result } = calculate(
+        input,
+        withAns(vars.value, ans.value),
+        settings.storeSolutions,
+      )
       Object.assign(entry, result)
       if (define) vars.value[define.name] = define.expr
     } catch (e) {
@@ -73,5 +87,5 @@ export const useCalcStore = defineStore('calc', () => {
     delete vars.value[name]
   }
 
-  return { history, vars, evaluate, remove, clear, clearVars }
+  return { history, vars, ans, evaluate, remove, clear, clearVars }
 })

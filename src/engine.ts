@@ -39,6 +39,8 @@ export interface Entry {
   hint?: string
   /** Where a syntax error occurred, ready to draw. */
   where?: Where
+  /** The value `ans` stands for after this result, as math.js text; absent for equations and functions. */
+  ans?: string
 }
 
 /** `input` cut around an error position: `at` is the failing character (a space past the end of a line). */
@@ -70,6 +72,19 @@ export function funcOf(vars: Vars, name: string): FunctionAssignmentNode | undef
   return node && isFunctionAssignmentNode(node) ? node : undefined
 }
 
+const ANS = 'ans'
+
+/** `vars` with the last result as `ans`; the caller passes it alongside the variables, never stores it. */
+export function withAns(vars: Vars, ans: string | undefined): Vars {
+  return ans === undefined ? vars : { ...vars, [ANS]: ans }
+}
+
+/** `ans` is a name the last result fills, so it cannot be defined, called or used as a parameter. */
+function reserveAns(name: string) {
+  if (name === ANS)
+    throw fail('"ans" is reserved for the last result', 'Use it in an expression, e.g. ans*2.')
+}
+
 export function expand(node: MathNode, vars: Vars): MathNode {
   return node.transform((n, path) => {
     if (isFunctionNode(n)) {
@@ -88,6 +103,11 @@ export function expand(node: MathNode, vars: Vars): MathNode {
         return expand(body, vars)
       }
     }
+    if (isSymbolNode(n) && path !== 'fn' && n.name === ANS && !Object.hasOwn(vars, ANS))
+      throw fail(
+        'No previous result to use as ans',
+        'Calculate something first, e.g. 2+3, then ans*2.',
+      )
     return isSymbolNode(n) && path !== 'fn' && Object.hasOwn(vars, n.name) && !funcOf(vars, n.name)
       ? parse(`(${vars[n.name]})`)
       : n
@@ -232,6 +252,7 @@ function parseAt(src: string, offset = 0): MathNode {
 }
 
 function define(name: string, rhs: string, offset: number, vars: Vars): Result {
+  reserveAns(name)
   const parsed = parseAt(rhs, offset)
   const node = expand(parsed, vars)
   if (unknowns(node).includes(name))
@@ -239,10 +260,12 @@ function define(name: string, rhs: string, offset: number, vars: Vars): Result {
       `${name} is defined in terms of itself`,
       `Give ${name} a value first, or use another name.`,
     )
+  const result = describe(node, `${name} = ${parsed.toTex()}`)
   return {
-    ...describe(node, `${name} = ${parsed.toTex()}`),
+    ...result,
     kind: 'def',
     define: { name, expr: str(node) },
+    ans: answerText(node, result.symbolic),
   }
 }
 
@@ -250,6 +273,8 @@ const CALL = /^\s*([A-Za-z_]\w*)\s*\(\s*([A-Za-z_]\w*(?:\s*,\s*[A-Za-z_]\w*)*)\s
 
 /** `f(x, y) = body`: stored with its other names already expanded, parameters kept free. */
 function defineFunction(name: string, params: string[], rhs: string, offset: number, vars: Vars) {
+  reserveAns(name)
+  params.forEach(reserveAns)
   const parsed = parseAt(rhs, offset)
   let self = false
   parsed.traverse((n, path) => {
@@ -429,6 +454,23 @@ function solve(lhs: string, rhs: string, offset: number, vars: Vars, store: bool
   }
 }
 
+/**
+ * What `ans` stands for: the symbolic result when math.js reads it back to the same value, since
+ * Compute Engine can print a value that math.js misreads (sqrt(3)/2i); otherwise the expanded input.
+ */
+function answerText(node: MathNode, symbolic: string): string {
+  return readsBackAs(symbolic, node) ? symbolic : str(node)
+}
+
+// compared as text: Unit and Matrix values have no exact equality that math.js can check
+function readsBackAs(text: string, node: MathNode): boolean {
+  try {
+    return String(evaluate(text)) === String(node.evaluate())
+  } catch {
+    return false // a free variable has no value to compare
+  }
+}
+
 function dispatch(input: string, vars: Vars, storeSolutions: boolean): Result {
   const sides = input.split(EQ)
   if (sides.length > 2) {
@@ -443,7 +485,9 @@ function dispatch(input: string, vars: Vars, storeSolutions: boolean): Result {
   }
   if (sides.length === 1) {
     const parsed = parseAt(input)
-    return { ...describe(expand(parsed, vars), parsed.toTex()), kind: 'expr' }
+    const node = expand(parsed, vars)
+    const result = describe(node, parsed.toTex())
+    return { ...result, kind: 'expr', ans: answerText(node, result.symbolic) }
   }
   const [lhs, rhs] = sides
   if (!lhs.trim() || !rhs.trim())
@@ -531,7 +575,8 @@ const isEntry = (e: unknown): e is Entry =>
   (e.kind === undefined || (isStr(e.kind) && ['expr', 'def', 'eq'].includes(e.kind))) &&
   (e.error === undefined || isStr(e.error)) &&
   (e.hint === undefined || isStr(e.hint)) &&
-  (e.where === undefined || isWhere(e.where))
+  (e.where === undefined || isWhere(e.where)) &&
+  (e.ans === undefined || (isStr(e.ans) && parses(e.ans)))
 
 const parses = (src: string) => {
   try {

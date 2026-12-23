@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { ref } from 'vue'
 import {
+  ansLead,
   handleOf,
   matching,
   nameAtHandle,
@@ -240,4 +241,17 @@ test('pasteAt looks past a selection for the operand to the right', () => {
 test('pasteAt adds no * before an operator or a space', () => {
   assert.deepEqual(pasteAt('3+1', 1, 1, 'name', 'x'), { text: '3x+1', caret: 2 })
   assert.deepEqual(pasteAt('3+ 1', 2, 2, 'name', 'x'), { text: '3+x 1', caret: 3 })
+})
+
+test('a lone operator on an empty input continues the last result', () => {
+  for (const op of ['+', '*', '/', '^']) {
+    assert.deepEqual(ansLead('', op, true), { text: `ans${op}`, caret: 4 })
+  }
+})
+
+test('a minus, a longer input or no result leaves the input alone', () => {
+  assert.equal(ansLead('', '-', true), undefined)
+  assert.equal(ansLead('', '+', false), undefined)
+  assert.equal(ansLead('2', '2+', true), undefined)
+  assert.equal(ansLead('', '++', true), undefined)
 })
