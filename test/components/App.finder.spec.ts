@@ -115,6 +115,20 @@ describe('App history finder', () => {
     expect(document.activeElement).toBe(textarea(app.wrapper))
   })
 
+  it('a press on a match puts it in the input and closes the finder', async () => {
+    await openFinder()
+    await searchField().setValue('x')
+    const match = app.wrapper
+      .findAll('[role=option]')
+      .find((option) => readText(option.find('code').element) === 'x = 2+4')!
+
+    await match.trigger('mousedown')
+    await flushPromises()
+
+    expect(finder().exists()).toBe(false)
+    expect(textarea(app.wrapper).value).toBe('x = 2+4')
+  })
+
   it('Escape closes the finder and leaves the input as it was', async () => {
     await typeText(app.wrapper, 'draft')
     await openFinder()

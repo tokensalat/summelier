@@ -45,10 +45,11 @@ jobs:
           # Two lcov files: node:test coverage for src/*.ts, Vitest coverage for src/**/*.vue.
           # e2e/ and the Playwright config are excluded from coverage too: they run in the browser job, not under node --test.
           # vitest.config.ts and tsconfig.vitest.json configure the component tests, not product code.
+          # vite.config.ts, pwa-assets.config.ts, eslint.config.js and stylelint.config.js are build and lint tooling, not product code.
           args: >
             -Dsonar.organization=tokensalat
             -Dsonar.projectKey=tokensalat_summelier
             -Dsonar.javascript.lcov.reportPaths=coverage/lcov.info,coverage/components/lcov.info
             -Dsonar.exclusions=.git/**,dist/**,coverage/**
-            -Dsonar.coverage.exclusions=test/**,e2e/**,playwright.config.ts,vitest.config.ts,tsconfig.vitest.json
+            -Dsonar.coverage.exclusions=test/**,e2e/**,playwright.config.ts,vitest.config.ts,tsconfig.vitest.json,vite.config.ts,pwa-assets.config.ts,eslint.config.js,stylelint.config.js
             -Dsonar.scm.disabled=true

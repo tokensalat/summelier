@@ -104,6 +104,18 @@ describe('App variable chips', () => {
     expect(document.activeElement).toBe(chip('y').element)
   })
 
+  it('a press inside the menu keeps it open until a form is picked', async () => {
+    await chip('y').trigger('contextmenu')
+    await flushPromises()
+
+    menu()
+      .find('button')
+      .element.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+    await flushPromises()
+
+    expect(menu().exists()).toBe(true)
+  })
+
   it('a press outside the menu closes it', async () => {
     await chip('y').trigger('contextmenu')
     await flushPromises()
@@ -135,6 +147,17 @@ describe('App variable chips', () => {
       await flushPromises()
 
       expect(value()).toBe('')
+    })
+
+    it('no menu opens at 449 ms, and one opens at 450 ms', async () => {
+      touch('pointerdown')
+      await vi.advanceTimersByTimeAsync(449)
+      await flushPromises()
+      expect(menu().exists()).toBe(false)
+
+      await vi.advanceTimersByTimeAsync(1)
+      await flushPromises()
+      expect(menu().exists()).toBe(true)
     })
 
     it('a quick tap before 450 ms inserts the name and opens no menu', async () => {

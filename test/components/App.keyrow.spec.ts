@@ -30,6 +30,26 @@ describe('App key row and history taps', () => {
       expect(value()).toBe('x^')
     })
 
+    it('after a result, a key row operator on an empty input starts with ans', async () => {
+      await submit('2+3')
+
+      await key('Multiply').trigger('click')
+      await flushPromises()
+
+      expect(value()).toBe('ans*')
+      expect(field().selectionStart).toBe(4)
+    })
+
+    it('a key row operator is not changed to ans when the input has text', async () => {
+      await submit('2+3')
+      await typeText(app.wrapper, '2')
+
+      await key('Multiply').trigger('click')
+      await flushPromises()
+
+      expect(value()).toBe('2*')
+    })
+
     it('a key goes in at the caret, not at the end', async () => {
       await typeText(app.wrapper, '2+3')
       field().setSelectionRange(1, 1)

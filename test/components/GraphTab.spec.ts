@@ -11,10 +11,21 @@ import {
   type MountedApp,
 } from './mountApp.ts'
 
-/** A 2D context that records what is drawn, since happy-dom has no canvas to draw on. */
+const CURVE_COLOUR = '#3b6fd4'
+type Point = [number, number]
+interface Stroke {
+  style: string
+  points: Point[]
+}
+
+/**
+ * A 2D context that records what is drawn, since happy-dom has no canvas to draw on.
+ * Labels are the axis texts; strokes keep the pixel points of every path.
+ */
 function recordingContext() {
   const labels: string[] = []
-  const strokes: string[] = []
+  const strokes: Stroke[] = []
+  let path: Point[] = []
   const context = {
     font: '',
     lineWidth: 1,
@@ -23,10 +34,12 @@ function recordingContext() {
     fillStyle: '',
     textAlign: '',
     setTransform: () => {},
-    beginPath: () => {},
-    moveTo: () => {},
-    lineTo: () => {},
-    stroke: () => strokes.push(context.strokeStyle),
+    beginPath: () => {
+      path = []
+    },
+    moveTo: (x: number, y: number) => path.push([x, y]),
+    lineTo: (x: number, y: number) => path.push([x, y]),
+    stroke: () => strokes.push({ style: context.strokeStyle, points: [...path] }),
     fillText: (text: string) => labels.push(text),
   }
   return { context, labels, strokes }
@@ -49,6 +62,19 @@ class ImmediateResizeObserver {
   disconnect() {}
 }
 
+// the canvas is 400 x 300 CSS pixels, so its centre is (200, 150)
+const CENTRE: Point = [200, 150]
+const PIXELS_PER_UNIT = 40
+
+/** Whether every point is on y = a*x^2, with x and y in world units from the first view's origin. */
+function onParabola(points: Point[], a: number): boolean {
+  return points.every(([px, py]) => {
+    const x = (px - CENTRE[0]) / PIXELS_PER_UNIT
+    const y = (CENTRE[1] - py) / PIXELS_PER_UNIT
+    return Math.abs(y - a * x * x) < 1e-6
+  })
+}
+
 describe('Graph tab', () => {
   let app: MountedApp
   let drawing: ReturnType<typeof recordingContext>
@@ -66,15 +92,32 @@ describe('Graph tab', () => {
     press({ key: 'Enter' })
     await flushPromises()
   }
-  /** The axis labels that one action drew: the canvas is redrawn after each view change. */
-  async function labelsDrawnBy(action: () => Promise<unknown>): Promise<string[]> {
+
+  /** What one action drew: the axis labels, and the points of the curve (not the grid). */
+  async function drawnBy(action: () => Promise<unknown>) {
     drawing.labels.length = 0
+    drawing.strokes.length = 0
     await action()
     await flushPromises()
-    return [...drawing.labels]
+    const curve = drawing.strokes
+      .filter((stroke) => stroke.style === CURVE_COLOUR)
+      .flatMap((stroke) => stroke.points)
+    return { labels: [...drawing.labels], curve }
   }
-  const clickZoom = (label: string) => () =>
-    app.wrapper.get(`button[aria-label="${label}"]`).trigger('click')
+
+  const zoomButton = (label: string) => app.wrapper.get(`button[aria-label="${label}"]`)
+  const resetButton = () =>
+    app.wrapper.findAll('.zoom button').find((b) => readText(b.element) === 'Reset')!
+  const pointer = (type: string, id: number, x: number, y = 100) =>
+    canvas().dispatchEvent(
+      new PointerEvent(type, { pointerId: id, clientX: x, clientY: y, bubbles: true }),
+    )
+  /** A wheel turn whose pointer sits at (x, y) on the canvas. */
+  function wheel(deltaY: number, [x, y]: Point) {
+    const event = new WheelEvent('wheel', { deltaY, bubbles: true, cancelable: true })
+    Object.defineProperties(event, { offsetX: { value: x }, offsetY: { value: y } })
+    canvas().dispatchEvent(event)
+  }
 
   beforeEach(async () => {
     drawing = recordingContext()
@@ -107,11 +150,12 @@ describe('Graph tab', () => {
     )
   })
 
-  it('a defined function is plotted and listed, in its curve colour', async () => {
-    await enterOnGraph('f(x) = x^2')
+  it('a defined function is listed, and its curve is drawn through its points', async () => {
+    const drawn = await drawnBy(() => enterOnGraph('f(x) = x^2'))
 
     expect(plotted()).toEqual(['f'])
-    expect(drawing.strokes).toContain('#3b6fd4')
+    expect(drawn.curve.length).toBeGreaterThan(0)
+    expect(onParabola(drawn.curve, 1)).toBe(true)
   })
 
   it('a plotted curve can be removed from the list', async () => {
@@ -124,14 +168,17 @@ describe('Graph tab', () => {
     expect(app.wrapper.find('.graph .soon').exists()).toBe(true)
   })
 
-  it('an expression with a free name gets a slider, and moving it redraws the curve', async () => {
+  it('an expression with a free name gets a slider, and moving it redraws the curve as a*x^2', async () => {
     await enterOnGraph('a*x^2')
     expect(readText(app.wrapper.get('.slider span').element)).toBe('a = 1')
+    const before = await drawnBy(async () => {})
+    expect(onParabola(before.curve, 1)).toBe(true)
 
-    await app.wrapper.get('.slider input').setValue(3)
-    await flushPromises()
+    const after = await drawnBy(() => app.wrapper.get('.slider input').setValue(3))
 
     expect(readText(app.wrapper.get('.slider span').element)).toBe('a = 3')
+    expect(onParabola(after.curve, 3)).toBe(true)
+    expect(onParabola(after.curve, 1)).toBe(false)
   })
 
   it('an input that cannot be plotted shows why', async () => {
@@ -166,77 +213,108 @@ describe('Graph tab', () => {
     expect(plotted()).toEqual([])
   })
 
-  it('the zoom in button redraws the axis labels at a finer step', async () => {
-    const before = await labelsDrawnBy(() => enterOnGraph('f(x) = x^2'))
+  describe('view', () => {
+    // the first view: 40 px per unit, centred on the origin, so the grid steps by 2
+    const FIRST_VIEW = ['-4', '-2', '2', '4', '-2', '2']
 
-    const zoomed = await labelsDrawnBy(clickZoom('Zoom in'))
+    it('the first view labels the axes every 2 units', async () => {
+      const drawn = await drawnBy(() => enterOnGraph('f(x) = x^2'))
 
-    expect(zoomed).not.toEqual(before)
-  })
-
-  it('zoom out redraws the axis labels at a coarser step', async () => {
-    const before = await labelsDrawnBy(() => enterOnGraph('f(x) = x^2'))
-
-    const zoomed = await labelsDrawnBy(clickZoom('Zoom out'))
-
-    expect(zoomed).not.toEqual(before)
-  })
-
-  it('Reset brings back the labels of the first view after zooming', async () => {
-    const before = await labelsDrawnBy(() => enterOnGraph('f(x) = x^2'))
-    await labelsDrawnBy(clickZoom('Zoom in'))
-
-    const reset = await labelsDrawnBy(() =>
-      app.wrapper
-        .findAll('.zoom button')
-        .find((b) => readText(b.element) === 'Reset')!
-        .trigger('click'),
-    )
-
-    expect(reset).toEqual(before)
-  })
-
-  it('a mouse drag pans the view', async () => {
-    const before = await labelsDrawnBy(() => enterOnGraph('f(x) = x^2'))
-    const pointer = (type: string, x: number) =>
-      canvas().dispatchEvent(
-        new PointerEvent(type, { pointerId: 1, clientX: x, clientY: 100, bubbles: true }),
-      )
-
-    const panned = await labelsDrawnBy(async () => {
-      pointer('pointerdown', 100)
-      pointer('pointermove', 180)
-      pointer('pointerup', 180)
+      expect(drawn.labels).toEqual(FIRST_VIEW)
     })
 
-    expect(panned).not.toEqual(before)
-  })
+    it('Zoom in keeps the centre and labels every unit', async () => {
+      await enterOnGraph('f(x) = x^2')
 
-  it('the wheel zooms around the pointer', async () => {
-    const before = await labelsDrawnBy(() => enterOnGraph('f(x) = x^2'))
+      const drawn = await drawnBy(() => zoomButton('Zoom in').trigger('click'))
 
-    const zoomed = await labelsDrawnBy(async () => {
-      canvas().dispatchEvent(
-        new WheelEvent('wheel', { deltaY: -200, bubbles: true, cancelable: true }),
-      )
+      expect(drawn.labels).toEqual(['-3', '-2', '-1', '1', '2', '3', '-2', '-1', '1', '2'])
     })
 
-    expect(zoomed).not.toEqual(before)
-  })
+    it('Zoom out keeps the centre and labels every 5 units', async () => {
+      await enterOnGraph('f(x) = x^2')
 
-  it('two fingers pinch to zoom', async () => {
-    const before = await labelsDrawnBy(() => enterOnGraph('f(x) = x^2'))
-    const pointer = (type: string, id: number, x: number) =>
-      canvas().dispatchEvent(
-        new PointerEvent(type, { pointerId: id, clientX: x, clientY: 100, bubbles: true }),
-      )
+      const drawn = await drawnBy(() => zoomButton('Zoom out').trigger('click'))
 
-    const pinched = await labelsDrawnBy(async () => {
-      pointer('pointerdown', 1, 100)
-      pointer('pointerdown', 2, 200)
-      pointer('pointermove', 2, 400)
+      expect(drawn.labels).toEqual(['-5', '5', '-5', '5'])
     })
 
-    expect(pinched).not.toEqual(before)
+    it('Reset brings back the first view', async () => {
+      await enterOnGraph('f(x) = x^2')
+      await drawnBy(() => zoomButton('Zoom in').trigger('click'))
+
+      const drawn = await drawnBy(() => resetButton().trigger('click'))
+
+      expect(drawn.labels).toEqual(FIRST_VIEW)
+    })
+
+    it('a wheel turn up zooms in, and the pointer stays on the same point', async () => {
+      await enterOnGraph('f(x) = x^2')
+
+      // the point at (300, 50) is the world point (2.5, 2.5); after a zoom it is still under the pointer
+      const drawn = await drawnBy(async () => wheel(-200, [300, 50]))
+
+      expect(drawn.labels).toEqual(['-2', '2', '4', '-2', '2'])
+    })
+
+    it('a wheel turn down zooms out around the centre', async () => {
+      await enterOnGraph('f(x) = x^2')
+
+      const drawn = await drawnBy(async () => wheel(200, CENTRE))
+
+      expect(drawn.labels).toEqual(['-5', '5', '-5', '5'])
+    })
+
+    it('two fingers spread apart zoom in around their midpoint, not only pan', async () => {
+      await enterOnGraph('f(x) = x^2')
+
+      const drawn = await drawnBy(async () => {
+        pointer('pointerdown', 1, 100)
+        pointer('pointerdown', 2, 200)
+        pointer('pointermove', 2, 400)
+      })
+
+      // spread 100 -> 300 is a factor of 3, anchored at the midpoint (250, 100)
+      expect(drawn.labels).toEqual(['-0.5', '0.5', '1', '1.5', '2', '2.5', '0.5', '1', '1.5', '2'])
+    })
+
+    it('a single finger pans the view and does not zoom', async () => {
+      await enterOnGraph('f(x) = x^2')
+
+      const drawn = await drawnBy(async () => {
+        pointer('pointerdown', 1, 100)
+        pointer('pointermove', 1, 180, 100)
+      })
+
+      // 80 px to the right pans the centre 2 units left, and a level drag does not move it vertically
+      expect(drawn.labels).toEqual(['-6', '-4', '-2', '2', '-2', '2'])
+    })
+  })
+
+  describe('mouse drag', () => {
+    it('a diagonal drag moves the view by the pointer distance in units', async () => {
+      await enterOnGraph('f(x) = x^2')
+
+      const drawn = await drawnBy(async () => {
+        pointer('pointerdown', 1, 100, 100)
+        pointer('pointermove', 1, 180, 140)
+        pointer('pointerup', 1, 180, 140)
+      })
+
+      // 80 px right and 40 px down: the view centre moves 2 units left and 1 unit up
+      expect(drawn.labels).toEqual(['-6', '-4', '-2', '2', '-2', '2', '4'])
+    })
+
+    it('moving the pointer after it is released does nothing', async () => {
+      await enterOnGraph('f(x) = x^2')
+      pointer('pointerdown', 1, 100, 100)
+      pointer('pointermove', 1, 180, 140)
+      pointer('pointerup', 1, 180, 140)
+      await flushPromises()
+
+      const drawn = await drawnBy(async () => pointer('pointermove', 1, 300, 10))
+
+      expect(drawn.labels).toEqual([])
+    })
   })
 })

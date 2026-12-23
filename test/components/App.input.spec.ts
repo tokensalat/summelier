@@ -8,6 +8,7 @@ import {
   pressKey,
   readText,
   textarea,
+  typeChar,
   typeText,
   unmountApp,
   type MountedApp,
@@ -59,6 +60,54 @@ describe('App input', () => {
       expect(event.defaultPrevented).toBe(false)
       expect(history()).toEqual([])
       expect(value()).toBe('2+3')
+    })
+  })
+
+  it('the Enter button in the form runs the input like the Enter key', async () => {
+    await typeText(app.wrapper, '2+3')
+
+    await app.wrapper.get('button[aria-label="Enter"]').trigger('click')
+    await flushPromises()
+
+    expect(history()).toEqual(['2+3'])
+    expect(value()).toBe('')
+  })
+
+  describe('an operator on an empty input continues the last result', () => {
+    it('after a result, a typed + starts the input with ans', async () => {
+      await submit('2+3')
+
+      await typeChar(textarea(app.wrapper), '+')
+      await flushPromises()
+
+      expect(value()).toBe('ans+')
+      expect(textarea(app.wrapper).selectionStart).toBe(4)
+    })
+
+    it('a typed minus is not an operator that continues a result', async () => {
+      await submit('2+3')
+
+      await typeChar(textarea(app.wrapper), '-')
+      await flushPromises()
+
+      expect(value()).toBe('-')
+    })
+
+    it('before any result, a typed + is typed as it is', async () => {
+      await typeChar(textarea(app.wrapper), '+')
+      await flushPromises()
+
+      expect(value()).toBe('+')
+    })
+
+    it('an operator typed after other text is not changed to ans', async () => {
+      await submit('2+3')
+      await typeText(app.wrapper, '2')
+
+      await typeChar(textarea(app.wrapper), '+')
+      await flushPromises()
+
+      expect(value()).toBe('2+')
     })
   })
 
