@@ -1,3 +1,7 @@
+## Keep taps working while the keyboard suggests words (#24)
+
+- Tapping a key, a past input or a variable while the keyboard is still composing a word now inserts at the caret and keeps the word, instead of leaving the field unchanged.
+
 ## Autocomplete names while typing (#23)
 
 - Type two letters of a name to see matching variables, functions, `ans`, `pi` and units as chips above the input. Chips follow a word that an Android keyboard is still composing.
