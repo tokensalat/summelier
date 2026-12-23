@@ -7,6 +7,8 @@ export interface MathKey {
   readonly insert: string
   /** where the caret lands, counted from the start of `insert`; default: after it */
   readonly caret?: number
+  /** shown in italic serif, as maths writes variables; constants such as e stay upright */
+  readonly italic?: boolean
 }
 
 // the engine names: sqrt, abs, pi and e are functions or constants it evaluates as they are
@@ -15,13 +17,13 @@ export const KEYROW: readonly MathKey[] = [
   { label: ')', title: 'Close parenthesis', insert: ')' },
   { label: '^', title: 'Power', insert: '^' },
   { label: '√', title: 'Square root', insert: 'sqrt()', caret: 5 },
+  { label: '|x|', title: 'Absolute value', insert: 'abs()', caret: 4, italic: true },
   { label: 'π', title: 'Pi', insert: 'pi' },
-  { label: 'x', title: 'Variable x', insert: 'x' },
+  { label: 'e', title: "Euler's number", insert: 'e' },
+  { label: 'x', title: 'Variable x', insert: 'x', italic: true },
   { label: '=', title: 'Equals', insert: '=' },
   { label: ',', title: 'Comma', insert: ',' },
-  { label: '|x|', title: 'Absolute value', insert: 'abs()', caret: 4 },
-  { label: 'e', title: "Euler's number", insert: 'e' },
-  { label: '·', title: 'Multiply', insert: '*' },
+  { label: '×', title: 'Multiply', insert: '*' },
   { label: '÷', title: 'Divide', insert: '/' },
 ]
 

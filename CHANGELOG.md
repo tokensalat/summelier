@@ -1,3 +1,9 @@
+## Make the key row easier to read and reach (#17)
+
+- The touch key row is now two rows that fit on screen down to 320 px wide, so no keys hide off the edge.
+- Keys use a serif font; x and |x| are italic, and multiply is a clear ×.
+- The Search key shows a magnifier icon.
+
 ## Make touch targets at least 44 px on phones (#16)
 
 - On touch screens the tabs, variable chips and their delete buttons, graph zoom and slider, the paste and history menus, and the Settings fields and Reset keyboard button are now at least 44 px, so they are easier to hit.

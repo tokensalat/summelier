@@ -33,11 +33,23 @@ test('every key has a unique label and a title', () => {
   for (const k of KEYROW) assert.notEqual(k.title.trim(), '')
 })
 
-test('the keys come in the order the row shows them', () => {
+test('the keys come in the order the two rows show them', () => {
   assert.deepEqual(
     KEYROW.map((k) => k.label),
-    ['(', ')', '^', '√', 'π', 'x', '=', ',', '|x|', 'e', '·', '÷'],
+    ['(', ')', '^', '√', '|x|', 'π', 'e', 'x', '=', ',', '×', '÷'],
   )
+})
+
+test('the multiply key shows a cross and inserts a star', () => {
+  assert.equal(key('×').title, 'Multiply')
+  assert.equal(key('×').insert, '*')
+})
+
+test('the variable keys are set in italic, while constants such as e stay upright', () => {
+  const italicLabels = KEYROW.filter((k) => k.italic).map((k) => k.label)
+  assert.deepEqual(italicLabels, ['|x|', 'x'])
+  assert.notEqual(key('e').italic, true)
+  assert.notEqual(key('π').italic, true)
 })
 
 test('every key inserts text the engine accepts in a valid expression', () => {
