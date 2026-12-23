@@ -1,6 +1,6 @@
 ## Plot parameters such as b, m and s (#26)
 
-- On the Graph tab, a one-letter unit name such as `b`, `m` or `s` is a parameter with a slider, so `x+b` plots. A stored value for the name still wins, and `e`, `i`, `pi` and multi-letter units such as `deg` work as before.
+- On the Graph tab, a one-letter unit name such as `b`, `m` or `s` is a parameter with a slider, so `x+b` plots. A stored value for the name still wins. A plot that uses units, such as `x m/cm` or `sin(x deg)`, works as before.
 
 ## Keep taps working while the keyboard suggests words (#24)
 

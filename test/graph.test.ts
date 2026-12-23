@@ -69,3 +69,48 @@ test('e, i and pi stay constants, and multi-letter units still plot', () => {
   assert.deepEqual(degrees.free, [])
   assert.ok(Math.abs(degrees.at(90, {}) - 1) < 1e-12)
 })
+
+test('a plot with a unit in it evaluates the unit as math.js does', () => {
+  assert.deepEqual(plan('x m/cm', {}).free, [])
+  assert.equal(plan('x m/cm', {}).at(2, {}), 200)
+  assert.equal(plan('x h/s', {}).at(2, {}), 7200)
+})
+
+test('a stored value with units does not make a slider, and keeps its units', () => {
+  const c = plan('x*d/cm', { d: '5 m' })
+  assert.deepEqual(c.free, [])
+  assert.equal(c.at(2, {}), 1000)
+  assert.deepEqual(plan('x+b', { b: '3 b' }).free, [])
+})
+
+test('a stored function with units keeps them when plotted by name', () => {
+  const c = plan('f', { f: 'f(x) = x*(1 m)/(1 cm)' })
+  assert.deepEqual(c.free, [])
+  assert.equal(c.at(2, {}), 200)
+})
+
+test('a to conversion or a number call with a unit keeps units', () => {
+  assert.deepEqual(plan('(x+b) to m', {}).free, [])
+  assert.deepEqual(plan('number(x+b, m)', {}).free, [])
+})
+
+test('a slider of another curve does not replace a unit of the same name', () => {
+  assert.equal(plan('x m/cm', {}).at(2, { m: 7 }), 200)
+})
+
+test('the first name in the input is the variable when there is no x', () => {
+  const c = plan('t^2+a', {})
+  assert.equal(c.x, 't')
+  assert.deepEqual(c.free, ['a'])
+  assert.equal(c.at(3, { a: 1 }), 10)
+})
+
+test('a number times a one-letter name is a parameter, not a unit', () => {
+  assert.deepEqual(plan('x+2b', {}).free, ['b'])
+  assert.equal(plan('x+2b', {}).at(1, { b: 3 }), 7)
+  assert.equal(plan('3t+a', {}).x, 't')
+  assert.deepEqual(plan('3t+a', {}).free, ['a'])
+  assert.equal(plan('3t+a', {}).at(2, { a: 1 }), 7)
+  assert.deepEqual(plan('5 N*x/(1 N)', {}).free, ['N'])
+  assert.equal(plan('5 N*x/(1 N)', {}).at(2, { N: 1 }), 10)
+})
