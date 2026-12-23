@@ -1,3 +1,8 @@
+## Stop phone keyboards from rewriting what you type (#18)
+
+- Autocorrect and auto-capitalisation are now off in the expression, history search and Settings key fields, so symbols like the leader key are kept as typed.
+- The Enter key on the on-screen keyboard now reads Go.
+
 ## Make the key row easier to read and reach (#17)
 
 - The touch key row is now two rows that fit on screen down to 320 px wide, so no keys hide off the edge.
