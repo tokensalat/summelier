@@ -1,7 +1,7 @@
 ## Fit notched phones and set the installed-app look (#19)
 
 - The page now extends to the screen edges and keeps its content clear of notches and the home indicator.
-- The installed app opens without browser chrome, and its title bar and splash screen use the app background instead of dark blue.
+- The installed app opens without browser chrome; its title bar uses the app background instead of dark blue, and the splash screen matches it instead of plain white.
 
 ## Stop phone keyboards from rewriting what you type (#18)
 

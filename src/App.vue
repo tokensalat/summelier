@@ -768,7 +768,7 @@ Keys:
       :style="{
         left: 'var(--left)',
         bottom: `${menu.bottom}px`,
-        '--left': `min(${menu.x}px, calc(100vw - 20.5rem))`,
+        '--left': `min(${menu.x}px, calc(100vw - 20.5rem - env(safe-area-inset-right)))`,
         '--anchor': `${menu.anchor}px`,
       }"
     >
