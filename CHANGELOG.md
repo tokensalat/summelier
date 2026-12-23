@@ -1,7 +1,7 @@
 ## Make the key row easier to read and reach (#17)
 
-- The touch key row is now two rows that all fit on screen, so no keys hide off the edge.
-- Keys use a serif font; x, |x| and e are italic, and multiply is a clear ×.
+- The touch key row is now two rows that fit on screen down to 320 px wide, so no keys hide off the edge.
+- Keys use a serif font; x and |x| are italic, and multiply is a clear ×.
 - The Search key shows a magnifier icon.
 
 ## Make touch targets at least 44 px on phones (#16)

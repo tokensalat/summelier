@@ -45,9 +45,11 @@ test('the multiply key shows a cross and inserts a star', () => {
   assert.equal(key('×').insert, '*')
 })
 
-test('the variable keys are set in italic, as variables are written in maths', () => {
+test('the variable keys are set in italic, while constants such as e stay upright', () => {
   const italicLabels = KEYROW.filter((k) => k.italic).map((k) => k.label)
-  assert.deepEqual(italicLabels, ['|x|', 'e', 'x'])
+  assert.deepEqual(italicLabels, ['|x|', 'x'])
+  assert.notEqual(key('e').italic, true)
+  assert.notEqual(key('π').italic, true)
 })
 
 test('every key inserts text the engine accepts in a valid expression', () => {

@@ -7,7 +7,7 @@ export interface MathKey {
   readonly insert: string
   /** where the caret lands, counted from the start of `insert`; default: after it */
   readonly caret?: number
-  /** shown in italic serif, as variables are written in maths */
+  /** shown in italic serif, as maths writes variables; constants such as e stay upright */
   readonly italic?: boolean
 }
 
@@ -19,7 +19,7 @@ export const KEYROW: readonly MathKey[] = [
   { label: '√', title: 'Square root', insert: 'sqrt()', caret: 5 },
   { label: '|x|', title: 'Absolute value', insert: 'abs()', caret: 4, italic: true },
   { label: 'π', title: 'Pi', insert: 'pi' },
-  { label: 'e', title: "Euler's number", insert: 'e', italic: true },
+  { label: 'e', title: "Euler's number", insert: 'e' },
   { label: 'x', title: 'Variable x', insert: 'x', italic: true },
   { label: '=', title: 'Equals', insert: '=' },
   { label: ',', title: 'Comma', insert: ',' },
