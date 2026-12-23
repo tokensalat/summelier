@@ -88,10 +88,16 @@ const rows = computed(() => finderRows(hits.value, search.value?.skip ?? 0, VISI
 watchSelectedInView(useTemplateRef('matchList'), () => [rows.value, search.value?.skip])
 
 function pick(i: number) {
-  acceptSearch(i)
-  markRecalled()
+  acceptFinder(i)
   field.value?.focus()
-  caretToEnd()
+}
+
+// the finder moves the model, and the element follows it through the same write as any other edit
+function acceptFinder(index?: number) {
+  readField()
+  acceptSearch(index)
+  writeField(input.value)
+  markRecalled()
 }
 
 const tex = (s: string) => katex.renderToString(s, { throwOnError: false })
@@ -109,9 +115,22 @@ const PASTE_FORM_OPTIONS: readonly { form: PasteForm; label: string }[] = [
 // Ctrl/Cmd replaces the entire input rather than appending
 function insert(name: string, form: PasteForm, replace = false) {
   cancelCommand()
-  const cur = replace ? '' : input.value
-  input.value = joinPaste(cur, form, pasteText(store.vars, name, form))
+  const cur = replace ? '' : readField()
+  writeField(joinPaste(cur, form, pasteText(store.vars, name, form)))
   field.value?.focus()
+}
+
+// the element holds the text while an IME composes and the model lags behind it, so every read takes it from the element
+function readField(): string {
+  if (field.value) input.value = field.value.value
+  return input.value
+}
+
+// every programmatic edit writes the element too: Vue does not patch an element that is composing
+function writeField(text: string, caret = text.length) {
+  input.value = text
+  if (field.value) field.value.value = text
+  setCaret(caret)
 }
 
 function cancelCommand() {
@@ -264,11 +283,11 @@ function pasteHandle(handle: string, form: PasteForm) {
 
 // the edit goes in at the caret or over a selection, and the input is left with the caret where the edit puts it
 function editAtCaret(edit: Insert) {
-  const start = field.value?.selectionStart ?? input.value.length
-  const end = field.value?.selectionEnd ?? input.value.length
-  const next = edit(input.value, start, end)
-  input.value = next.text
-  setCaret(next.caret)
+  const text = readField()
+  const start = field.value?.selectionStart ?? text.length
+  const end = field.value?.selectionEnd ?? text.length
+  const next = edit(text, start, end)
+  writeField(next.text, next.caret)
 }
 
 // a selection that reaches into the button is a drag that ended on it, and only selects
@@ -318,10 +337,10 @@ function press(key: MathKey) {
   const current = search.value
   if (current) return pressInSearch(current, key)
   cancelCommand()
-  const typed = insertAtSelection(input.value, field.value, key)
-  const edit = ansLeadFor(input.value, typed.text) ?? typed
-  input.value = edit.text
-  setCaret(edit.caret)
+  const text = readField()
+  const typed = insertAtSelection(text, field.value, key)
+  const edit = ansLeadFor(text, typed.text) ?? typed
+  writeField(edit.text, edit.caret)
   reset()
   field.value?.focus()
 }
@@ -393,17 +412,12 @@ function onBeforeInput(e: InputEvent) {
   )
   cmd.value = step.cmd
   if (step.prevent) e.preventDefault()
-  if (step.edit) {
-    input.value = step.edit.text
-    setCaret(step.edit.caret)
-  }
+  if (step.edit) writeField(step.edit.text, step.edit.caret)
   if (step.action) runCommand(step.action)
   const lead = step.cmd || step.prevent || step.edit ? undefined : typedLead(e, el)
   if (lead) {
     e.preventDefault()
-    input.value = lead.text
-    setCaret(lead.caret)
-    reset()
+    writeEdit(lead)
   }
 }
 
@@ -417,6 +431,7 @@ function typedLead(e: InputEvent, el: HTMLTextAreaElement): TextEdit | undefined
 // Enter submits, Shift+Enter inserts a newline, Up/Down browse history from the first/last line
 function onKey(e: KeyboardEvent) {
   if (cmd.value) return onCommandKey(e)
+  readField()
   const result = handleKey(e)
   if (result.handled) {
     e.preventDefault()
@@ -433,7 +448,7 @@ function onKey(e: KeyboardEvent) {
   e.preventDefault()
   if (action.type === 'submit') return submit()
   if (step(action.dir)) {
-    caretToEnd()
+    writeField(input.value)
     markRecalled()
   }
 }
@@ -450,10 +465,8 @@ function onSearchKey(e: KeyboardEvent) {
   if (action.type === 'none') return
   e.preventDefault()
   if (action.type === 'moveSearch') return moveSearch(action.dir)
-  if (action.type === 'accept') {
-    acceptSearch()
-    markRecalled()
-  } else closeSearch()
+  if (action.type === 'accept') acceptFinder()
+  else closeSearch()
   field.value?.focus()
   caretToEnd()
 }
@@ -491,19 +504,19 @@ function trackCaret() {
 
 // an accepted edit goes into the element too: a composing IME word has not reached the model yet
 function writeEdit(edit: TextEdit) {
-  if (field.value) field.value.value = edit.text
-  setCaret(edit.caret)
+  writeField(edit.text, edit.caret)
   reset()
 }
 
 function acceptSuggestion(index: number) {
+  readField()
   const edit = accept(index)
   if (edit) writeEdit(edit)
 }
 
 // read the text from the element: during an IME composition the model is not updated yet
 function onInput() {
-  if (field.value) input.value = field.value.value
+  readField()
   reset()
   trackCaret()
 }
@@ -533,10 +546,11 @@ function clearVars() {
 }
 
 function submit() {
-  if (!input.value.trim()) return
-  if (onGraph.value) graph.submit(input.value)
-  else store.evaluate(input.value)
-  input.value = ''
+  const text = readField()
+  if (!text.trim()) return
+  if (onGraph.value) graph.submit(text)
+  else store.evaluate(text)
+  writeField('')
   reset()
 }
 
