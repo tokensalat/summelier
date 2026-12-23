@@ -66,6 +66,19 @@ test('a letter key before a letter gets a star after it', () => {
   assert.deepEqual(insertKey('ab', 1, 1, key('x')), { text: 'a*x*b', caret: 3 })
 })
 
+test('a letter key after a name ending in digits gets a star, so x1 does not fuse with pi', () => {
+  assert.deepEqual(insertKey('x1', 2, 2, key('π')), { text: 'x1*pi', caret: 5 })
+  assert.doesNotThrow(() => calculate('x1*pi', {}))
+})
+
+test('a letter key after an underscore gets a star, so a_x is not one name', () => {
+  assert.deepEqual(insertKey('a_', 2, 2, key('x')), { text: 'a_*x', caret: 4 })
+})
+
+test('a letter key before a name starting with an underscore gets a star after it', () => {
+  assert.deepEqual(insertKey('_a', 0, 0, key('x')), { text: 'x*_a', caret: 1 })
+})
+
 test('a function key next to a letter keeps its caret inside the brackets', () => {
   assert.deepEqual(insertKey('x', 1, 1, key('√')), { text: 'x*sqrt()', caret: 7 })
 })
@@ -100,6 +113,11 @@ test('a digit before x, pi or a function key stays implicit, with no star', () =
   assert.deepEqual(insertKey('2', 1, 1, key('x')), { text: '2x', caret: 2 })
   assert.deepEqual(insertKey('2', 1, 1, key('π')), { text: '2pi', caret: 3 })
   assert.deepEqual(insertKey('2', 1, 1, key('√')), { text: '2sqrt()', caret: 6 })
+})
+
+test('a number ending in more digits still takes a letter key with no star', () => {
+  assert.deepEqual(insertKey('22', 2, 2, key('x')), { text: '22x', caret: 3 })
+  assert.deepEqual(insertKey('22', 2, 2, key('π')), { text: '22pi', caret: 4 })
 })
 
 test('a closing bracket before e gets no star, since (1)e already multiplies', () => {

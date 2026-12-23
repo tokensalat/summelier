@@ -27,18 +27,20 @@ export const KEYROW: readonly MathKey[] = [
 
 const LETTER = /[a-z]/i
 const DIGIT = /\d/
-const NAME_CHARACTER = /[a-z\d]/i
+const NAME_CHARACTER = /[a-z\d_]/i
+// a name may end in digits or an underscore, so the last letter is not always the last character
+const NAME_END = /[a-z_]\w*$/i
 
-/** A star before the key: letters would fuse into one name, and 2e would read as an exponent. */
+/** A star before the key: names would fuse into one, and 2e would read as an exponent. */
 function leadStar(before: string, insert: string): string {
   const left = before.slice(-1)
   const first = insert.charAt(0)
-  const fusesNames = LETTER.test(left) && LETTER.test(first)
+  const fusesNames = NAME_END.test(before) && LETTER.test(first)
   const readsExponent = DIGIT.test(left) && first === 'e'
   return fusesNames || readsExponent ? '*' : ''
 }
 
-/** A star after the key: a name ending in a letter would absorb a following letter or digit. */
+/** A star after the key: a name ending in a letter absorbs a following letter, digit or _. */
 function trailStar(insert: string, after: string): string {
   return LETTER.test(insert.slice(-1)) && NAME_CHARACTER.test(after.charAt(0)) ? '*' : ''
 }
