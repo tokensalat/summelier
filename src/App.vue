@@ -19,6 +19,8 @@ import {
   type TextEdit,
 } from './recall'
 import { editorKeyAction, finderKeyAction, finderRows } from './keys'
+import { labelOf, poolFor } from './completion'
+import { useCompletion } from './useCompletion'
 import { KEYROW, insertAtSelection, type MathKey } from './keyrow'
 import {
   COMMANDS,
@@ -87,6 +89,7 @@ watchSelectedInView(useTemplateRef('matchList'), () => [rows.value, search.value
 
 function pick(i: number) {
   acceptSearch(i)
+  markRecalled()
   field.value?.focus()
   caretToEnd()
 }
@@ -227,15 +230,20 @@ watch(tab, () => {
 onMounted(() => {
   window.addEventListener('pointerdown', onWindowPointerDown)
   window.addEventListener('keydown', onWindowKeyDown)
+  document.addEventListener('selectionchange', trackCaret)
 })
 onUnmounted(() => {
   window.removeEventListener('pointerdown', onWindowPointerDown)
   window.removeEventListener('keydown', onWindowKeyDown)
+  document.removeEventListener('selectionchange', trackCaret)
   cancelLongPress()
 })
 
 function setCaret(position: number) {
-  void nextTick(() => field.value?.setSelectionRange(position, position))
+  void nextTick(() => {
+    field.value?.setSelectionRange(position, position)
+    trackCaret()
+  })
 }
 
 function caretToEnd() {
@@ -288,6 +296,7 @@ function tap(e: MouseEvent, insert: Insert) {
   if (selectedIn(e.currentTarget) || draggedFrom(e)) return
   cancelCommand()
   editAtCaret(insert)
+  markRecalled()
   reset()
   field.value?.focus()
 }
@@ -408,6 +417,12 @@ function typedLead(e: InputEvent, el: HTMLTextAreaElement): TextEdit | undefined
 // Enter submits, Shift+Enter inserts a newline, Up/Down browse history from the first/last line
 function onKey(e: KeyboardEvent) {
   if (cmd.value) return onCommandKey(e)
+  const result = handleKey(e)
+  if (result.handled) {
+    e.preventDefault()
+    if (result.edit) writeEdit(result.edit)
+    return
+  }
   const el = e.currentTarget as HTMLTextAreaElement
   const action = editorKeyAction(e, {
     text: el.value,
@@ -417,7 +432,10 @@ function onKey(e: KeyboardEvent) {
   if (action.type === 'none') return
   e.preventDefault()
   if (action.type === 'submit') return submit()
-  if (step(action.dir)) caretToEnd()
+  if (step(action.dir)) {
+    caretToEnd()
+    markRecalled()
+  }
 }
 
 // while a command waits, Enter and Escape are its keys; typed characters come by beforeinput
@@ -432,13 +450,73 @@ function onSearchKey(e: KeyboardEvent) {
   if (action.type === 'none') return
   e.preventDefault()
   if (action.type === 'moveSearch') return moveSearch(action.dir)
-  if (action.type === 'accept') acceptSearch()
-  else closeSearch()
+  if (action.type === 'accept') {
+    acceptSearch()
+    markRecalled()
+  } else closeSearch()
   field.value?.focus()
   caretToEnd()
 }
 
 const onGraph = computed(() => tab.value === 'Graph')
+
+// name suggestions: the composable decides what shows; the field and the keys are wired here
+const {
+  shown: chips,
+  chosen,
+  trackSelection,
+  setFocused,
+  markRecalled,
+  accept,
+  handleKey,
+} = useCompletion(
+  input,
+  () => poolFor(store.vars, Boolean(store.ans), onGraph.value ? 'graph' : 'calc'),
+  () => cmd.value !== null || search.value !== null,
+)
+const chipRow = useTemplateRef('chipRow')
+
+// the chosen chip is scrolled into the row, which scrolls sideways rather than wrapping
+watch(chosen, (index) => {
+  if (index === null) return
+  void nextTick(() =>
+    chipRow.value?.children[index]?.scrollIntoView({ block: 'nearest', inline: 'nearest' }),
+  )
+})
+
+function trackCaret() {
+  const el = field.value
+  if (el) trackSelection(el.selectionStart, el.selectionEnd)
+}
+
+// an accepted edit goes into the element too: a composing IME word has not reached the model yet
+function writeEdit(edit: TextEdit) {
+  if (field.value) field.value.value = edit.text
+  setCaret(edit.caret)
+  reset()
+}
+
+function acceptSuggestion(index: number) {
+  const edit = accept(index)
+  if (edit) writeEdit(edit)
+}
+
+// read the text from the element: during an IME composition the model is not updated yet
+function onInput() {
+  if (field.value) input.value = field.value.value
+  reset()
+  trackCaret()
+}
+
+function onFocus() {
+  setFocused(true)
+  trackCaret()
+}
+
+function onBlur() {
+  setFocused(false)
+  cancelCommand()
+}
 
 function clear() {
   if (onGraph.value) graph.clear()
@@ -611,7 +689,9 @@ Variables:
 
 Keys:
   Enter             run (Shift+Enter: new line)
-  Up / Down         browse earlier inputs
+  Up / Down         browse inputs, or pick a
+                    name suggestion
+  Tab               accept a name suggestion
   Keyboard: type {{ settings.activeLeader }}, then a
             command key (see Settings → Keyboard).</pre>
         <section class="changelog">
@@ -801,6 +881,28 @@ Keys:
           <small>{{ hits.length ? search.skip + 1 : 0 }}/{{ hits.length }}</small>
         </label>
       </div>
+      <div v-else-if="chips.length" class="finder">
+        <ul
+          id="suggestions"
+          ref="chipRow"
+          role="listbox"
+          aria-label="Name suggestions"
+          class="chips"
+        >
+          <li
+            v-for="(s, i) in chips"
+            :id="`suggestion-${i}`"
+            :key="`${s.kind}:${s.name}`"
+            role="option"
+            :aria-selected="i === chosen"
+            :class="{ on: i === chosen }"
+            @pointerdown.prevent
+            @click="acceptSuggestion(i)"
+          >
+            <span class="name">{{ labelOf(s) }}</span>
+          </li>
+        </ul>
+      </div>
 
       <div class="keyrow" role="toolbar" aria-label="Math keys">
         <!-- pointerdown.prevent keeps focus in the textarea, so a tap does not close the soft keyboard -->
@@ -852,10 +954,16 @@ Keys:
           autocorrect="off"
           spellcheck="false"
           enterkeyhint="go"
-          @input="reset"
+          aria-autocomplete="list"
+          :aria-controls="chips.length ? 'suggestions' : undefined"
+          :aria-activedescendant="chosen === null ? undefined : `suggestion-${chosen}`"
+          @input="onInput"
           @beforeinput="onBeforeInput"
           @keydown="onKey"
-          @blur="cancelCommand"
+          @keyup="trackCaret"
+          @click="trackCaret"
+          @focus="onFocus"
+          @blur="onBlur"
         />
         <button type="submit" aria-label="Enter" title="Enter (Shift+Enter for a new line)">
           ↵
