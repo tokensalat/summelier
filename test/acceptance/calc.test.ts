@@ -163,3 +163,60 @@ test('a function and a variable paste as their name, body or definition', () => 
   assert.deepEqual(pasted('f'), ['f', 'x ^ 2', 'f(x) = x ^ 2'])
   assert.deepEqual(pasted('a'), ['a', '2 + 4', 'a = 2 + 4'])
 })
+
+test('ans is the last result, usable in the same line after a semicolon', () => {
+  const app = freshApp()
+  assert.deepEqual(outputs(app.run(['2+3; ans*2'])), ['5', '10'])
+})
+
+test('a failed line and an equation leave ans at the last result', () => {
+  const app = freshApp()
+  assert.deepEqual(outputs(app.run(['2+3', '1+', 'x+2=4', 'ans*2'])), ['5', 'error', 'x = 2', '10'])
+})
+
+test('ans with no earlier result is an error', () => {
+  const app = freshApp()
+  assert.deepEqual(outputs(app.run(['ans'])), ['error'])
+})
+
+test('a value definition sets ans and a function definition does not', () => {
+  const app = freshApp()
+  const [, definition, next] = app.run(['y = 4', 'f(x) = x', 'ans+1'])
+  assert.equal(definition.ans, undefined)
+  assert.deepEqual(outputs([next]), ['5'])
+})
+
+test('clearing the history clears ans', () => {
+  const app = freshApp()
+  app.run(['2+3'])
+  app.calc.clear()
+  assert.deepEqual(outputs(app.run(['ans'])), ['error'])
+})
+
+test('ans survives a reload and is never a variable', async () => {
+  const app = freshApp()
+  app.run(['2+3'])
+  const { calc } = await app.reload()
+  assert.deepEqual(outputs(calc.evaluate('ans*2')), ['10'])
+  assert.equal(calc.vars.ans, undefined)
+})
+
+test('ans cannot be assigned', () => {
+  const app = freshApp()
+  assert.deepEqual(outputs(app.run(['ans = 5'])), ['error'])
+})
+
+test('repeated ans*ans in the history keeps each stored ans short', () => {
+  const app = freshApp()
+  app.run(['2', ...Array<string>(6).fill('ans*ans')])
+  const last = app.calc.history.at(-1)
+  assert.equal(last?.symbolic, '18446744073709551616')
+  assert.ok((last?.ans ?? '').length < 60, last?.ans)
+})
+
+test('a result too long for ans blocks an older ans instead of silently using it', () => {
+  const app = freshApp()
+  const entries = app.run(['5', 'x+1', ...Array<string>(8).fill('ans*ans')])
+  assert.match(entries.at(-1)?.error ?? '', /too long for ans/)
+  assert.equal(app.calc.ans, '')
+})

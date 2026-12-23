@@ -39,6 +39,11 @@ export interface Entry {
   hint?: string
   /** Where a syntax error occurred, ready to draw. */
   where?: Where
+  /**
+   * The value `ans` stands for after this result, as math.js text; absent for equations and functions,
+   * and empty when the value is too long to keep (a marker, so an older result is not used instead).
+   */
+  ans?: string
 }
 
 /** `input` cut around an error position: `at` is the failing character (a space past the end of a line). */
@@ -58,6 +63,8 @@ export type Result = Omit<Entry, 'input' | 'error' | 'hint' | 'where'> & {
 
 const fail = (message: string, hint: string) => Object.assign(new Error(message), { hint })
 const EQ = /(?<![=<>!])=(?!=)/
+/** True when the text has a definition or an equation at its top level, not `==`. */
+export const hasEquation = (text: string): boolean => EQ.test(text)
 
 // math.js is the only parser and owns variables; Compute Engine only simplifies and solves.
 const ce = new ComputeEngine()
@@ -68,6 +75,30 @@ const box = (node: MathNode) => ce.expr(toMathJson(node), { form: 'raw' })
 export function funcOf(vars: Vars, name: string): FunctionAssignmentNode | undefined {
   const node = Object.hasOwn(vars, name) ? parse(vars[name]) : undefined
   return node && isFunctionAssignmentNode(node) ? node : undefined
+}
+
+const ANS = 'ans'
+
+/** `vars` with the last result as `ans`; the caller passes it alongside the variables, never stores it. */
+export function withAns(vars: Vars, ans: string | undefined): Vars {
+  return ans === undefined ? vars : { ...vars, [ANS]: ans }
+}
+
+/** `ans` is in `vars` only once a result exists; an empty one was too long to keep. */
+function readAns(vars: Vars) {
+  if (!Object.hasOwn(vars, ANS))
+    throw fail(
+      'No previous result to use as ans',
+      'Calculate something first, e.g. 2+3, then ans*2.',
+    )
+  if (vars[ANS] === '')
+    throw fail('previous result is too long for ans', 'Type the expression again instead of ans.')
+}
+
+/** `ans` is a name the last result fills, so it cannot be defined, called or used as a parameter. */
+function reserveAns(name: string) {
+  if (name === ANS)
+    throw fail('"ans" is reserved for the last result', 'Use it in an expression, e.g. ans*2.')
 }
 
 export function expand(node: MathNode, vars: Vars): MathNode {
@@ -88,6 +119,7 @@ export function expand(node: MathNode, vars: Vars): MathNode {
         return expand(body, vars)
       }
     }
+    if (isSymbolNode(n) && path !== 'fn' && n.name === ANS) readAns(vars)
     return isSymbolNode(n) && path !== 'fn' && Object.hasOwn(vars, n.name) && !funcOf(vars, n.name)
       ? parse(`(${vars[n.name]})`)
       : n
@@ -232,6 +264,7 @@ function parseAt(src: string, offset = 0): MathNode {
 }
 
 function define(name: string, rhs: string, offset: number, vars: Vars): Result {
+  reserveAns(name)
   const parsed = parseAt(rhs, offset)
   const node = expand(parsed, vars)
   if (unknowns(node).includes(name))
@@ -239,10 +272,12 @@ function define(name: string, rhs: string, offset: number, vars: Vars): Result {
       `${name} is defined in terms of itself`,
       `Give ${name} a value first, or use another name.`,
     )
+  const result = describe(node, `${name} = ${parsed.toTex()}`)
   return {
-    ...describe(node, `${name} = ${parsed.toTex()}`),
+    ...result,
     kind: 'def',
     define: { name, expr: str(node) },
+    ans: answerText(node, result),
   }
 }
 
@@ -250,6 +285,8 @@ const CALL = /^\s*([A-Za-z_]\w*)\s*\(\s*([A-Za-z_]\w*(?:\s*,\s*[A-Za-z_]\w*)*)\s
 
 /** `f(x, y) = body`: stored with its other names already expanded, parameters kept free. */
 function defineFunction(name: string, params: string[], rhs: string, offset: number, vars: Vars) {
+  reserveAns(name)
+  params.forEach(reserveAns)
   const parsed = parseAt(rhs, offset)
   let self = false
   parsed.traverse((n, path) => {
@@ -429,6 +466,42 @@ function solve(lhs: string, rhs: string, offset: number, vars: Vars, store: bool
   }
 }
 
+const DRAWS = new Set(['random', 'randomInt', 'pickRandom'])
+const ANS_TEXT_LIMIT = 200
+// a digit run this long is not exact as a double, so Compute Engine's text is kept only without one
+const LONG_DIGITS = /\d{16}/
+
+/**
+ * What `ans` stands for, as text that stays short and exact: Compute Engine's symbolic text only when
+ * math.js reads it back to the same value, with no long digit run and within the limit; else the
+ * expanded input while short; else math.js's value (a random draw is the value that was shown).
+ * Unverified text is never stored: with neither, the marker '' stands in.
+ */
+function answerText(node: MathNode, result: Result): string {
+  const { symbolic, numeric } = result
+  if (!someNode(node, (n) => isFunctionNode(n) && DRAWS.has(n.fn.name))) {
+    if (isVerifiedSymbolic(symbolic, node)) return symbolic
+    const expanded = str(node)
+    if (expanded.length <= ANS_TEXT_LIMIT) return expanded
+  }
+  return numeric && parses(numeric) ? numeric : ''
+}
+
+function isVerifiedSymbolic(symbolic: string, node: MathNode): boolean {
+  return (
+    symbolic.length <= ANS_TEXT_LIMIT && !LONG_DIGITS.test(symbolic) && readsBackAs(symbolic, node)
+  )
+}
+
+// compared as text: Unit and Matrix values have no exact equality that math.js can check
+function readsBackAs(text: string, node: MathNode): boolean {
+  try {
+    return String(evaluate(text)) === String(node.evaluate())
+  } catch {
+    return false // a free variable has no value to compare
+  }
+}
+
 function dispatch(input: string, vars: Vars, storeSolutions: boolean): Result {
   const sides = input.split(EQ)
   if (sides.length > 2) {
@@ -443,7 +516,9 @@ function dispatch(input: string, vars: Vars, storeSolutions: boolean): Result {
   }
   if (sides.length === 1) {
     const parsed = parseAt(input)
-    return { ...describe(expand(parsed, vars), parsed.toTex()), kind: 'expr' }
+    const node = expand(parsed, vars)
+    const result = describe(node, parsed.toTex())
+    return { ...result, kind: 'expr', ans: answerText(node, result) }
   }
   const [lhs, rhs] = sides
   if (!lhs.trim() || !rhs.trim())
@@ -531,7 +606,8 @@ const isEntry = (e: unknown): e is Entry =>
   (e.kind === undefined || (isStr(e.kind) && ['expr', 'def', 'eq'].includes(e.kind))) &&
   (e.error === undefined || isStr(e.error)) &&
   (e.hint === undefined || isStr(e.hint)) &&
-  (e.where === undefined || isWhere(e.where))
+  (e.where === undefined || isWhere(e.where)) &&
+  (e.ans === undefined || (isStr(e.ans) && (e.ans === '' || parses(e.ans))))
 
 const parses = (src: string) => {
   try {

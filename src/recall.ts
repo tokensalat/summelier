@@ -1,5 +1,5 @@
 import { computed, ref, type Ref } from 'vue'
-import { endsStatement, funcOf, type Vars } from './engine.ts'
+import { endsStatement, funcOf, hasEquation, splitStatements, type Vars } from './engine.ts'
 
 /** Up/Down browse history only when the caret has no further line to move to. */
 export const onFirstLine = (text: string, caret: number) => !text.slice(0, caret).includes('\n')
@@ -157,4 +157,62 @@ function insertedText(before: string, after: string, form: PasteForm, piece: str
   const inserted = joinPaste(before, form, piece).slice(before.length)
   if (form !== 'body' || after.trim() === '' || inserted.endsWith(`(${piece})`)) return inserted
   return `(${piece})`
+}
+
+const ANS_OPERATORS: readonly string[] = ['+', '*', '/', '^']
+
+/** How an input is typed: the active leader, and whether a result exists yet. */
+export interface LeadContext {
+  readonly hasAns: boolean
+  readonly leader: string
+}
+
+/**
+ * On an empty input, a lone operator continues the last result, as on a TI: `ans+`. Not when the
+ * operator starts the leader, which must reach the command handler as typed.
+ */
+export function ansLead(before: string, after: string, context: LeadContext): TextEdit | undefined {
+  const { hasAns, leader } = context
+  if (!hasAns || before !== '' || !ANS_OPERATORS.includes(after) || leader.startsWith(after))
+    return undefined
+  const text = `ans${after}`
+  return { text, caret: text.length }
+}
+
+/** A past input with a definition, an equation or several statements joins as a statement, not a body. */
+export const recallForm = (input: string): PasteForm =>
+  splitStatements(input).length > 1 || hasEquation(input) ? 'def' : 'body'
+
+/** Inserts a tapped text at the caret (or over a selection) and says where the caret lands. */
+export type Insert = (text: string, start: number, end: number) => TextEdit
+
+/** A past input: a definition joins at the end as a statement, anything else pastes as a body. */
+export function inputInsert(input: string): Insert {
+  if (recallForm(input) === 'def') {
+    return (text) => {
+      const joined = joinPaste(text, 'def', input)
+      return { text: joined, caret: joined.length }
+    }
+  }
+  return (text, start, end) => pasteAt(text, start, end, 'body', input)
+}
+
+/** A tapped result: a value that is not one plain term is bracketed, so a later ^ or * cannot bind to a part. */
+export function resultInsert(piece: string): Insert {
+  return (text, start, end) => pasteResultAt(text, start, end, piece)
+}
+
+const PLAIN_TERM = /^[\w.]+$/
+
+/**
+ * Pastes a result as a body, bracketed where pasteAt would leave it bare in a bare start of input:
+ * no brackets where pasteAt already adds them or a call's brackets already hold it.
+ */
+export function pasteResultAt(text: string, start: number, end: number, piece: string): TextEdit {
+  const before = text.slice(0, start)
+  const bareStart =
+    text.slice(end).trim() === '' &&
+    (before.trim() === '' || endsStatement(before) || /[,=]$/.test(before.trimEnd()))
+  const bracketed = bareStart && !PLAIN_TERM.test(piece) ? `(${piece})` : piece
+  return pasteAt(text, start, end, 'body', bracketed)
 }

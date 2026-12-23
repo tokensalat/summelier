@@ -5,13 +5,18 @@ import GraphTab from './GraphTab.vue'
 import { parse } from 'mathjs'
 import { useRegisterSW } from 'virtual:pwa-register/vue'
 import {
+  ansLead,
   handleOf,
   joinPaste,
   nameAtHandle,
   pasteAt,
+  inputInsert,
   pasteText,
+  resultInsert,
   useRecall,
+  type Insert,
   type PasteForm,
+  type TextEdit,
 } from './recall'
 import { editorKeyAction, finderKeyAction, finderRows } from './keys'
 import { KEYROW, insertAtSelection, type MathKey } from './keyrow'
@@ -61,6 +66,7 @@ const tabs = [
   { name: 'Settings', color: '#dfe2ea', icon: '⚙', iconOnly: true },
 ] as const satisfies readonly Tab[]
 const tab = ref<(typeof tabs)[number]['name']>('Calc')
+const onCalc = computed(() => tab.value === 'Calc')
 const screen = useTemplateRef('screen')
 const field = useTemplateRef('field')
 const searchField = useTemplateRef('searchField')
@@ -244,11 +250,58 @@ const handleFor = (name: string) => handleOf(names.value.indexOf(name))
 function pasteHandle(handle: string, form: PasteForm) {
   const name = nameAtHandle(names.value, handle)
   if (name === undefined) return
+  const piece = pasteText(store.vars, name, form)
+  editAtCaret((text, start, end) => pasteAt(text, start, end, form, piece))
+}
+
+// the edit goes in at the caret or over a selection, and the input is left with the caret where the edit puts it
+function editAtCaret(edit: Insert) {
   const start = field.value?.selectionStart ?? input.value.length
   const end = field.value?.selectionEnd ?? input.value.length
-  const pasted = pasteAt(input.value, start, end, form, pasteText(store.vars, name, form))
-  input.value = pasted.text
-  setCaret(pasted.caret)
+  const next = edit(input.value, start, end)
+  input.value = next.text
+  setCaret(next.caret)
+}
+
+// a selection that reaches into the button is a drag that ended on it, and only selects
+function selectedIn(target: EventTarget | null): boolean {
+  const selection = window.getSelection()
+  return (
+    target instanceof Node &&
+    selection !== null &&
+    !selection.isCollapsed &&
+    selection.containsNode(target, true)
+  )
+}
+
+// Chromium does not start a text selection inside a button, so a mouse press that travels is a drag by its distance
+const DRAG_SLOP_PX = 4
+let pressedAt: { x: number; y: number } | undefined
+function draggedFrom(e: MouseEvent): boolean {
+  // a keyboard activation has no press, and its zero position must not count as a drag
+  if (e.detail === 0 || pressedAt === undefined) return false
+  return Math.hypot(e.clientX - pressedAt.x, e.clientY - pressedAt.y) > DRAG_SLOP_PX
+}
+
+// a tap inserts a past input or result
+function tap(e: MouseEvent, insert: Insert) {
+  if (selectedIn(e.currentTarget) || draggedFrom(e)) return
+  cancelCommand()
+  editAtCaret(insert)
+  reset()
+  field.value?.focus()
+}
+
+// touch and pen keep focus in the input, so the soft keyboard stays open; the press is kept to tell a drag from a tap
+function pressHistory(e: PointerEvent) {
+  pressedAt = { x: e.clientX, y: e.clientY }
+  if (e.pointerType !== 'mouse') e.preventDefault()
+}
+
+// on the Calc tab, a lone operator in an empty input continues the last result
+function ansLeadFor(before: string, after: string): TextEdit | undefined {
+  if (!onCalc.value) return undefined
+  return ansLead(before, after, { hasAns: Boolean(store.ans), leader: settings.activeLeader })
 }
 
 // a key goes in at the caret or over a selection, and the input keeps focus so the soft keyboard stays open
@@ -256,7 +309,8 @@ function press(key: MathKey) {
   const current = search.value
   if (current) return pressInSearch(current, key)
   cancelCommand()
-  const edit = insertAtSelection(input.value, field.value, key)
+  const typed = insertAtSelection(input.value, field.value, key)
+  const edit = ansLeadFor(input.value, typed.text) ?? typed
   input.value = edit.text
   setCaret(edit.caret)
   reset()
@@ -335,6 +389,20 @@ function onBeforeInput(e: InputEvent) {
     setCaret(step.edit.caret)
   }
   if (step.action) runCommand(step.action)
+  const lead = step.cmd || step.prevent || step.edit ? undefined : typedLead(e, el)
+  if (lead) {
+    e.preventDefault()
+    input.value = lead.text
+    setCaret(lead.caret)
+    reset()
+  }
+}
+
+// a typed operator goes through the same rule as the key row
+function typedLead(e: InputEvent, el: HTMLTextAreaElement): TextEdit | undefined {
+  if (e.inputType !== 'insertText' || e.data === null) return undefined
+  const after = el.value.slice(0, el.selectionStart) + e.data + el.value.slice(el.selectionEnd)
+  return ansLeadFor(el.value, after)
 }
 
 // Enter submits, Shift+Enter inserts a newline, Up/Down browse history from the first/last line
@@ -452,8 +520,16 @@ onMounted(() => field.value?.focus())
         <div v-for="(e, i) in store.history" :key="i" class="entry">
           <div v-if="e.error" class="error" :class="{ located: e.where }">
             <template v-if="e.where">
-              <pre
-                class="src">{{ e.where.before }}<mark>{{ e.where.at }}</mark>{{ e.where.after }}</pre>
+              <button
+                type="button"
+                class="src recall-input"
+                :aria-label="`Insert ${e.input}`"
+                @pointerdown="pressHistory"
+                @click="tap($event, inputInsert(e.input))"
+              >
+                {{ e.where.before }}<mark>{{ e.where.at }}</mark
+                >{{ e.where.after }}
+              </button>
               <div class="arrow" :style="{ '--col': e.where.col }" />
               <div class="bubble">
                 {{ e.error }}<small v-if="e.hint" class="hint">{{ e.hint }}</small>
@@ -461,14 +537,49 @@ onMounted(() => field.value?.focus())
               <pre v-if="e.where.rest" class="src">{{ e.where.rest }}</pre>
             </template>
             <template v-else>
-              <pre class="src">{{ e.input }}</pre>
+              <button
+                type="button"
+                class="src recall-input"
+                :aria-label="`Insert ${e.input}`"
+                @pointerdown="pressHistory"
+                @click="tap($event, inputInsert(e.input))"
+              >
+                {{ e.input }}
+              </button>
               {{ e.error }}<small v-if="e.hint" class="hint">{{ e.hint }}</small>
             </template>
           </div>
           <template v-else>
-            <div class="in" v-html="tex(e.inputTex)" />
-            <div v-if="e.symbolicTex" class="out" v-html="tex(e.symbolicTex)" />
-            <div v-if="e.numeric" class="out num">≈ {{ e.numeric }}</div>
+            <button
+              type="button"
+              class="in recall-input"
+              :aria-label="`Insert ${e.input}`"
+              @pointerdown="pressHistory"
+              @click="tap($event, inputInsert(e.input))"
+              v-html="tex(e.inputTex)"
+            />
+            <template v-if="e.symbolicTex">
+              <button
+                v-if="e.ans"
+                type="button"
+                class="out recall-result"
+                :aria-label="`Insert result ${e.ans}`"
+                @pointerdown="pressHistory"
+                @click="tap($event, resultInsert(e.ans))"
+                v-html="tex(e.symbolicTex)"
+              />
+              <div v-else class="out" v-html="tex(e.symbolicTex)" />
+            </template>
+            <button
+              v-if="e.numeric"
+              type="button"
+              class="out num recall-numeric"
+              :aria-label="`Insert ${e.numeric}`"
+              @pointerdown="pressHistory"
+              @click="tap($event, resultInsert(e.numeric))"
+            >
+              ≈ {{ e.numeric }}
+            </button>
           </template>
         </div>
       </template>
@@ -483,6 +594,9 @@ Try:
 Results are simplified symbolically;
 a numeric value is shown when the
 expression has no free variables.
+ans is the last result: ans*2. On an
+empty line, + * / ^ start with ans.
+Tap an input or result to insert it.
 Each variable shows a handle. A body is
 the right-hand side, e.g. 2 + 4 or x^2.
 

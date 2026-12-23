@@ -155,6 +155,39 @@ nav button[aria-selected='true'] {
   border-bottom: 0;
 }
 
+/* history entries are buttons that put themselves back in the input: reset them to the divs and pre they were */
+.recall-input,
+.recall-result,
+.recall-numeric {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  -webkit-tap-highlight-color: transparent;
+  cursor: pointer;
+  user-select: text;
+}
+
+.recall-input:active,
+.recall-result:active,
+.recall-numeric:active {
+  opacity: 0.7;
+}
+
+.recall-input:focus-visible,
+.recall-result:focus-visible,
+.recall-numeric:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 .in {
   color: var(--dim);
 }
@@ -536,6 +569,7 @@ nav button span {
   max-width: 100%;
   margin: 0 0 0.15rem;
   overflow-x: auto;
+  white-space: pre;
   font:
     0.95rem ui-monospace,
     monospace;
@@ -934,6 +968,44 @@ nav button span {
   .matches li {
     min-height: 2.75rem;
     align-items: center;
+  }
+
+  /* 44px tap area: a transparent border adds the height; the start margin takes back one border, the entries keep their size.
+     background-clip keeps the numeric pill's colour on its own box */
+  .recall-input,
+  .recall-result,
+  .recall-numeric {
+    --recall-pad: round(up, max(0px, calc((2.75rem - 1lh) / 2)), 1px);
+
+    border-block: var(--recall-pad) solid transparent;
+
+    /* one pad, not two: a second negative margin lets the next entry's border cover this one's text */
+    margin-block-start: calc(-1 * var(--recall-pad));
+    background-clip: padding-box;
+
+    /* the clip follows the inner edge, so the vertical radius grows by the border to keep the corners */
+    border-radius: var(--radius) / calc(var(--radius) + var(--recall-pad));
+  }
+
+  /* flex keeps the negative margins from collapsing into each other, so the entries keep their height */
+  .entry {
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* an error sizes to its text, as an inline block does; results and inputs still fill the row */
+  .error {
+    align-self: flex-start;
+  }
+
+  /* the base margin shorthand would undo the top offset, so the block margins are set here */
+  .error .src {
+    margin-block: calc(-1 * var(--recall-pad)) calc(0.15rem - var(--recall-pad));
+  }
+
+  /* the arrow's top margin collapses with the source's bottom one, so a located source gives it the whole gap */
+  .located .src {
+    margin-block-end: calc(-1 * var(--recall-pad));
   }
 
   /* a 44px tap area without growing the header: the padding is inside the box, the negative margin cancels it outside */

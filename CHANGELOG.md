@@ -1,3 +1,9 @@
+## Reuse earlier results and inputs (#22)
+
+- `ans` stands for the last result, as in `sqrt(ans)`.
+- Starting a line with `+`, `×`, `÷` or `^` puts `ans` in front.
+- Tap a past input or result to insert it at the cursor.
+
 ## Fix wrong symbolic results (#21)
 
 - `solve` no longer offers a solution at which the equation is undefined, as in `(x-2)/(x-2) = x-1`.

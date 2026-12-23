@@ -39,7 +39,7 @@ export const useGraphStore = defineStore('graph', () => {
 
   function add(src: string) {
     try {
-      plan(src, calc.vars)
+      plan(src, calc.scope())
     } catch (e) {
       error.value = (e as Error).message
       return

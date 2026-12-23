@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { calculate, endsStatement, locate, restore, splitStatements } from '../src/engine.ts'
+import {
+  calculate,
+  endsStatement,
+  locate,
+  restore,
+  splitStatements,
+  withAns,
+} from '../src/engine.ts'
+import { evaluate } from 'mathjs'
 
 test('definitions are stored and used by later input', () => {
   const { define } = calculate('x = 2+4', {})
@@ -457,5 +465,113 @@ test('a root that underflows to zero is shown, not refuted or stored', () => {
     const r = calculate(input, {}, true)
     assert.ok(r.symbolic.startsWith('x = '), `${input}: ${r.symbolic}`)
     assert.equal(r.define, undefined, input)
+  }
+})
+
+test('ans is the value of the previous result', () => {
+  assert.equal(calculate('ans*2', withAns({}, '5')).symbolic, '10')
+})
+
+test('ans with no previous result says so and hints at a calculation', () => {
+  assert.throws(
+    () => calculate('ans*2', {}),
+    (e: Error & { hint?: string }) =>
+      /No previous result/.test(e.message) && /2\+3/.test(e.hint ?? ''),
+  )
+})
+
+test('only expressions and value definitions give an ans', () => {
+  assert.equal(calculate('2+3', {}).ans, '5')
+  assert.equal(calculate('y = 2+4', {}).ans, '6')
+  assert.equal(calculate('f(x) = x^2', {}).ans, undefined)
+  assert.equal(calculate('2+4 = 6', {}).ans, undefined)
+  assert.equal(calculate('x+2 = 4', {}).ans, undefined)
+})
+
+test('ans is math.js text, so it reads back to the value it stands for', () => {
+  const ans = calculate('sqrt(3)/2*i', {}).ans ?? ''
+  assert.equal(String(evaluate(ans)), '0.8660254037844386i') // not the conjugate CE prints
+  assert.equal(evaluate(calculate('0.1+0.2', {}).ans ?? ''), 0.1 + 0.2)
+})
+
+test('ans keeps units and lists', () => {
+  const quantity = calculate('5 cm + 2 cm', {}).ans ?? ''
+  assert.equal(calculate('ans*2', withAns({}, quantity)).numeric, '14 cm')
+  const list = calculate('[1,2]*2', {}).ans ?? ''
+  assert.equal(calculate('ans+1', withAns({}, list)).numeric, '[3, 5]')
+})
+
+test('ans inside a definition is expanded when the definition is made', () => {
+  const { define } = calculate('y = ans*2', withAns({}, '5'))
+  assert.equal(calculate('y', { y: define!.expr }).symbolic, '10')
+  assert.equal(calculate('y + ans', withAns({ y: define!.expr }, '100')).symbolic, '110')
+})
+
+test('ans is a reserved name and cannot be defined or called as a function', () => {
+  assert.throws(() => calculate('ans = 5', {}), /"ans" is reserved/)
+  assert.throws(() => calculate('ans(x) = x', {}), /"ans" is reserved/)
+  assert.throws(() => calculate('f(ans) = ans', {}), /"ans" is reserved/)
+})
+
+test('repeated ans*ans keeps the stored text short for plain numbers', () => {
+  let ans = '2'
+  for (let i = 0; i < 6; i++) ans = calculate('ans*ans', withAns({}, ans)).ans ?? ''
+  assert.ok(ans.length < 40, ans)
+})
+
+test('restore drops an ans that is not math.js text', () => {
+  const entry = { input: '2+3', inputTex: '', numeric: '', symbolic: '', symbolicTex: '' }
+  assert.deepEqual(restore({ history: [{ ...entry, ans: 5 }] }).history, [])
+  assert.deepEqual(restore({ history: [{ ...entry, ans: '2+' }] }).history, [])
+  assert.deepEqual(restore({ history: [{ ...entry, ans: '5' }] }).history, [{ ...entry, ans: '5' }])
+})
+
+test('ans keeps digit runs exact: 2^64 then ans+1 is exact', () => {
+  const ans = calculate('2^64', {}).ans ?? ''
+  assert.equal(calculate('ans+1', withAns({}, ans)).symbolic, '18446744073709551617')
+})
+
+test('ans keeps a large sum exact: 10^20+1 then ans-10^20 gives 1', () => {
+  const ans = calculate('10^20+1', {}).ans ?? ''
+  assert.equal(calculate('ans-10^20', withAns({}, ans)).symbolic, '1')
+})
+
+test('ans of a random draw is the value that was shown', () => {
+  const drawn = calculate('random()', {})
+  assert.equal(calculate('ans', withAns({}, drawn.ans)).numeric, drawn.numeric)
+})
+
+test('repeated ans+ans on a quantity stays short and keeps its value', () => {
+  let ans = calculate('1/3 m', {}).ans ?? ''
+  let last = calculate('1/3 m', {})
+  for (let i = 0; i < 10; i++) {
+    last = calculate('ans+ans', withAns({}, ans))
+    ans = last.ans ?? ''
+  }
+  assert.ok(ans.length < 200, ans)
+  assert.ok(last.numeric.startsWith('341.333'), last.numeric)
+})
+
+test('a free-variable result too long for ans stores a marker, and using it is an error', () => {
+  let ans = calculate('x+1', {}).ans ?? ''
+  let failure: Error | undefined
+  for (let i = 0; i < 10 && failure === undefined; i++) {
+    try {
+      ans = calculate('ans*ans', withAns({}, ans)).ans ?? ''
+    } catch (e) {
+      failure = e as Error
+    }
+  }
+  assert.equal(ans, '')
+  assert.match(failure?.message ?? '', /too long for ans/)
+})
+
+test('a free-variable result is stored as text only when it is short, however it is combined', () => {
+  for (const src of ['x*sqrt(3)/2*i', 'log10(x)', 'x^(1/3)', 'abs(x)']) {
+    let ans = calculate(src, {}).ans ?? ''
+    for (let i = 0; i < 10 && ans !== ''; i++) {
+      ans = calculate('ans+ans-ans', withAns({}, ans)).ans ?? ''
+      assert.ok(ans.length <= 200, `${src}: ${ans.length} characters`)
+    }
   }
 })
