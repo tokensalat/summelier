@@ -27,6 +27,8 @@ jobs:
         run: |
           mkdir -p coverage
           node --test --experimental-test-coverage --test-coverage-exclude="test/**" --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage/lcov.info "test/**/*.test.ts"
+      - name: Component tests with coverage (Vue files)
+        run: npm run coverage:components
       - name: Cache SonarQube packages
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
@@ -39,12 +41,14 @@ jobs:
         uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
         with:
           # .git, dist and coverage are not source. SCM is disabled because the scanner cannot read this SHA-256 repository.
-          # test/ is excluded from coverage only; Sonar still reports issues in test code.
+          # test/ (node:test and component specs) is excluded from coverage only; Sonar still reports issues in test code.
+          # Two lcov files: node:test coverage for src/*.ts, Vitest coverage for src/**/*.vue.
           # e2e/ and the Playwright config are excluded from coverage too: they run in the browser job, not under node --test.
+          # vitest.config.ts and tsconfig.vitest.json configure the component tests, not product code.
           args: >
             -Dsonar.organization=tokensalat
             -Dsonar.projectKey=tokensalat_summelier
-            -Dsonar.javascript.lcov.reportPaths=coverage/lcov.info
+            -Dsonar.javascript.lcov.reportPaths=coverage/lcov.info,coverage/components/lcov.info
             -Dsonar.exclusions=.git/**,dist/**,coverage/**
-            -Dsonar.coverage.exclusions=test/**,e2e/**,playwright.config.ts
+            -Dsonar.coverage.exclusions=test/**,e2e/**,playwright.config.ts,vitest.config.ts,tsconfig.vitest.json
             -Dsonar.scm.disabled=true

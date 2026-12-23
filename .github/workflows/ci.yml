@@ -23,6 +23,7 @@ jobs:
       - run: npm run lint
       - run: npm run format:check
       - run: npm run coverage | tee coverage.txt
+      - run: npm run coverage:components
       - run: npm run build
       - name: Coverage badge data (shields.io endpoint, served with the site)
         run: |
