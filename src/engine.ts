@@ -21,7 +21,7 @@ import {
   type MathNumericType,
   type MathType,
 } from 'mathjs'
-import { ReservedNameError, toMathJson } from './mathjson.ts'
+import { NO_BOUND, ReservedNameError, toMathJson, type Bound } from './mathjson.ts'
 
 /** Defined names → expression string (already fully expanded); functions are stored as `f(x) = body`. */
 export type Vars = Record<string, string>
@@ -69,7 +69,7 @@ export const hasEquation = (text: string): boolean => EQ.test(text)
 // math.js is the only parser and owns variables; Compute Engine only simplifies and solves.
 const ce = new ComputeEngine()
 const str = (n: MathNode) => n.toString({ parenthesis: 'all' })
-const box = (node: MathNode) => ce.expr(toMathJson(node), { form: 'raw' })
+const box = (node: MathNode, bound: Bound) => ce.expr(toMathJson(node, bound), { form: 'raw' })
 
 /** The function stored under `name`, if it is one. */
 export function funcOf(vars: Vars, name: string): FunctionAssignmentNode | undefined {
@@ -241,7 +241,19 @@ function describeWithMathJs(node: MathNode, inputTex: string): Result {
   }
 }
 
-function describe(node: MathNode, inputTex: string): Result {
+/** The symbolic form Compute Engine gives `node`, with `bound` names kept as plain symbols. */
+function symbolicOf(node: MathNode, bound: Bound) {
+  const simplified = box(node, bound).simplify()
+  return { symbolic: simplified.toString(), symbolicTex: simplified.latex }
+}
+
+/**
+ * A body with a parameter in it has no value to show, and math.js would read the parameter's name
+ * as a unit (t is tonne), so only the symbolic form is given.
+ */
+function describe(node: MathNode, inputTex: string, bound: Bound = NO_BOUND): Result {
+  if (someNode(node, (n, path) => isSymbolNode(n) && path !== 'fn' && bound.has(n.name)))
+    return { inputTex, numeric: '', ...symbolicOf(node, bound) }
   if (needsMathJs(node)) return describeWithMathJs(node, inputTex)
   let numeric = ''
   try {
@@ -249,8 +261,7 @@ function describe(node: MathNode, inputTex: string): Result {
   } catch {
     // free variables: no numeric value, symbolic result still useful
   }
-  const simplified = box(node).simplify()
-  return { inputTex, numeric, symbolic: simplified.toString(), symbolicTex: simplified.latex }
+  return { inputTex, numeric, ...symbolicOf(node, bound) }
 }
 
 /** Parse `src`, which starts at `offset` within the full input, so error positions stay absolute. */
@@ -301,7 +312,7 @@ function defineFunction(name: string, params: string[], rhs: string, offset: num
   const node = expand(parsed, local)
   const head = `${name}(${params.join(', ')})`
   return {
-    ...describe(node, `${head} = ${parsed.toTex()}`),
+    ...describe(node, `${head} = ${parsed.toTex()}`, new Set(params)),
     kind: 'def' as const,
     define: { name, expr: `${head} = ${str(node)}` },
   }

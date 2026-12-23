@@ -19,6 +19,15 @@ type AnyOperatorNode = OperatorNode<OperatorNodeOp, OperatorNodeFn>
 /** A free name the symbolic engine already defines would silently mean that definition. */
 export class ReservedNameError extends Error {}
 
+/** Names a function's own parameters bind while its body is read: inside it they are never units. */
+export type Bound = ReadonlySet<string>
+
+export const NO_BOUND: Bound = new Set()
+
+/** A valueless unit name, unless `bound` makes it the parameter of the function being read. */
+const isUnitName = (name: string, bound: Bound): boolean =>
+  !bound.has(name) && Unit.isValuelessUnit(name)
+
 const engine = new ComputeEngine()
 
 const CONSTANT_NAMES: ReadonlyMap<string, string> = new Map([
@@ -58,17 +67,17 @@ const OPERATOR_NAMES: ReadonlyMap<string, string> = new Map([
 ])
 
 /** Converts a math.js AST into MathJSON for Compute Engine, without evaluating it. */
-export function toMathJson(node: MathNode): MathJsonExpression {
-  return convert(node)
+export function toMathJson(node: MathNode, bound: Bound = NO_BOUND): MathJsonExpression {
+  return convert(node, bound)
 }
 
-function convert(node: MathNode): MathJsonExpression {
+function convert(node: MathNode, bound: Bound): MathJsonExpression {
   if (isConstantNode(node)) return convertConstant(node.value)
   if (isSymbolNode(node)) return symbolName(node.name)
-  if (isParenthesisNode(node)) return convert(node.content)
-  if (isOperatorNode(node)) return convertOperator(node)
-  if (isFunctionNode(node)) return convertFunction(node)
-  if (isArrayNode(node)) return ['List', ...node.items.map(convert)]
+  if (isParenthesisNode(node)) return convert(node.content, bound)
+  if (isOperatorNode(node)) return convertOperator(node, bound)
+  if (isFunctionNode(node)) return convertFunction(node, bound)
+  if (isArrayNode(node)) return ['List', ...node.items.map((item) => convert(item, bound))]
   throw new Error(`Unsupported math.js node: ${node.type}`)
 }
 
@@ -86,21 +95,21 @@ function convertConstant(value: unknown): number {
   throw new Error(`Unsupported math.js constant of type ${typeof value}: ${String(value)}`)
 }
 
-function convertOperator(node: AnyOperatorNode): MathJsonExpression {
-  const quantity = quantityOf(node)
+function convertOperator(node: AnyOperatorNode, bound: Bound): MathJsonExpression {
+  const quantity = quantityOf(node, bound)
   if (quantity) return ['Quantity', quantity.amount, quantity.unit]
-  if (node.fn === 'to') return convertUnitConversion(node.args)
-  if (node.fn === 'unaryMinus') return ['Negate', convert(node.args[0])]
-  if (node.fn === 'factorial') return ['Factorial', convert(node.args[0])]
+  if (node.fn === 'to') return convertUnitConversion(node.args, bound)
+  if (node.fn === 'unaryMinus') return ['Negate', convert(node.args[0], bound)]
+  if (node.fn === 'factorial') return ['Factorial', convert(node.args[0], bound)]
   const head = OPERATOR_NAMES.get(node.fn)
   if (!head) throw new Error(`Unsupported math.js operator: ${node.fn}`)
-  return [head, ...node.args.map(convert)]
+  return [head, ...node.args.map((arg) => convert(arg, bound))]
 }
 
-function convertUnitConversion(args: readonly MathNode[]): MathJsonExpression {
-  const target = unitExpression(args[1])
+function convertUnitConversion(args: readonly MathNode[], bound: Bound): MathJsonExpression {
+  const target = unitExpression(args[1], bound)
   if (target === undefined) throw new Error('The target of "to" must be a unit')
-  return ['UnitConvert', convert(args[0]), target]
+  return ['UnitConvert', convert(args[0], bound), target]
 }
 
 interface Quantity {
@@ -112,51 +121,52 @@ interface Quantity {
  * A number scaled by a unit, folded across the `*` and `/` chain that math.js
  * parses for `3 m/s` as `(3 m) / s`. The unit may be compound.
  */
-function quantityOf(node: AnyOperatorNode): Quantity | undefined {
+function quantityOf(node: AnyOperatorNode, bound: Bound): Quantity | undefined {
   const head = UNIT_HEADS.get(node.fn)
   const [left, right] = node.args
-  const unit = unitExpression(right)
+  const unit = unitExpression(right, bound)
   if (!head || unit === undefined) return undefined
   if (isConstantNode(left) && typeof left.value === 'number') {
     return head === 'Multiply' ? { amount: left.value, unit } : undefined
   }
   if (!isOperatorNode(left)) return undefined
-  const inner = quantityOf(left)
+  const inner = quantityOf(left, bound)
   return inner && { amount: inner.amount, unit: [head, inner.unit, unit] }
 }
 
 /** A unit expression is a valueless unit name, or products, quotients and powers of them. */
-function unitExpression(node: MathNode | undefined): MathJsonExpression | undefined {
+function unitExpression(node: MathNode | undefined, bound: Bound): MathJsonExpression | undefined {
   if (!node) return undefined
-  if (isSymbolNode(node)) return Unit.isValuelessUnit(node.name) ? node.name : undefined
-  if (isParenthesisNode(node)) return unitExpression(node.content)
+  if (isSymbolNode(node)) return isUnitName(node.name, bound) ? node.name : undefined
+  if (isParenthesisNode(node)) return unitExpression(node.content, bound)
   if (!isOperatorNode(node)) return undefined
   const [left, right] = node.args
-  if (node.fn === 'pow') return powerOfUnit(left, right)
+  if (node.fn === 'pow') return powerOfUnit(left, right, bound)
   const head = UNIT_HEADS.get(node.fn)
   if (!head) return undefined
-  const leftUnit = unitExpression(left)
-  const rightUnit = unitExpression(right)
+  const leftUnit = unitExpression(left, bound)
+  const rightUnit = unitExpression(right, bound)
   return leftUnit !== undefined && rightUnit !== undefined ? [head, leftUnit, rightUnit] : undefined
 }
 
-function powerOfUnit(base: MathNode, exponent: MathNode): MathJsonExpression | undefined {
-  const unit = unitExpression(base)
+function powerOfUnit(
+  base: MathNode,
+  exponent: MathNode,
+  bound: Bound,
+): MathJsonExpression | undefined {
+  const unit = unitExpression(base, bound)
   if (unit === undefined || !isConstantNode(exponent) || typeof exponent.value !== 'number') {
     return undefined
   }
   return ['Power', unit, exponent.value]
 }
 
-function convertFunction(node: FunctionNode): MathJsonExpression {
+function convertFunction(node: FunctionNode, bound: Bound): MathJsonExpression {
   const name = isSymbolNode(node.fn) ? node.fn.name : undefined
   if (name === undefined) throw new Error('Only named functions can be called')
-  if (name === 'log') {
-    return node.args.length === 1
-      ? ['Ln', convert(node.args[0])]
-      : ['Log', ...node.args.map(convert)]
-  }
-  if (name === 'log10') return ['Log', convert(node.args[0]), 10]
+  const args = node.args.map((arg) => convert(arg, bound))
+  if (name === 'log') return args.length === 1 ? ['Ln', args[0]] : ['Log', ...args]
+  if (name === 'log10') return ['Log', args[0], 10]
   const head = FUNCTION_NAMES.get(name) ?? name
-  return [head, ...node.args.map(convert)]
+  return [head, ...args]
 }
