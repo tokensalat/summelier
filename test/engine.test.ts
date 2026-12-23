@@ -654,3 +654,31 @@ test('a definition with a unit beside its parameter shows no numeric value', () 
   assert.equal(calculate('f(t)=t*5 cm', {}).numeric, '')
   assert.equal(calculate('f(t)=2t', {}).numeric, '')
 })
+
+test('a parameterised body that needs math.js shows its input, not a CE-only form', () => {
+  const sources: [string, string][] = [
+    ['f(x)=[1,2,3][x]', 'x'],
+    ['f(x)=[x,1].^2', 'x'],
+    ['f(x)=x.*2 cm', 'x'],
+    ['f(x)=x>1 cm', 'x'],
+    ['f(x)=5 cm*Pi*x', 'x'],
+    ['f(t)=t*5 cm', 't'],
+    ['f(x)=60 km/x', 'x'],
+    ['f(x)=(-8)^(1/3)*x', 'x'],
+    ['f(x)=x*[1,2]*[3,4]', 'x'],
+    ['f(x)=x in cm', 'x'],
+  ]
+  for (const [source, param] of sources) {
+    const r = calculate(source, {})
+    assert.equal(r.define?.name, 'f', source)
+    assert.equal(r.numeric, '', source)
+    assert.ok(!/\\qty|UnitConvert|Error/.test(r.symbolicTex), `${source}: ${r.symbolicTex}`)
+    assert.ok(!/UnitConvert|Error/.test(r.symbolic), `${source}: ${r.symbolic}`)
+    assert.ok(r.symbolic.includes(param), `${source}: ${r.symbolic}`)
+  }
+})
+
+test('a parameter named like a constant is a symbol, not the constant', () => {
+  assert.equal(calculate('f(i)=2i+1', {}).symbolic, '2 i + 1')
+  assert.equal(calculate('f(e)=e^2', {}).symbolic, 'e ^ 2')
+})

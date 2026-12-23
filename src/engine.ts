@@ -21,7 +21,14 @@ import {
   type MathNumericType,
   type MathType,
 } from 'mathjs'
-import { NO_BOUND, ReservedNameError, toMathJson, type Bound } from './mathjson.ts'
+import {
+  hasEngineValue,
+  isUnitName,
+  NO_BOUND,
+  ReservedNameError,
+  toMathJson,
+  type Bound,
+} from './mathjson.ts'
 
 /** Defined names → expression string (already fully expanded); functions are stored as `f(x) = body`. */
 export type Vars = Record<string, string>
@@ -161,13 +168,13 @@ function someNode(node: MathNode, test: (n: MathNode, path: string) => boolean):
   return found
 }
 
-/** `in`/`to` parse to a `to` operator; a bare unit name is a symbol Unit.isValuelessUnit knows. */
-function involvesUnits(node: MathNode): boolean {
+/** `in`/`to` parse to a `to` operator; a bare unit name is a symbol isUnitName accepts. */
+function involvesUnits(node: MathNode, bound: Bound): boolean {
   return someNode(
     node,
     (n, path) =>
       (isOperatorNode(n) && n.fn === 'to') ||
-      (isSymbolNode(n) && path !== 'fn' && Unit.isValuelessUnit(n.name)),
+      (isSymbolNode(n) && path !== 'fn' && isUnitName(n.name, bound)),
   )
 }
 
@@ -194,8 +201,8 @@ function isComplexPower(n: MathNode, scope: Record<string, MathType> = {}): bool
 }
 
 /** math.js alone evaluates quantities, lists and complex powers; Compute Engine does not. */
-const needsMathJs = (node: MathNode) =>
-  involvesUnits(node) || someNode(node, (n) => isArrayNode(n) || isComplexPower(n))
+const needsMathJs = (node: MathNode, bound: Bound) =>
+  involvesUnits(node, bound) || someNode(node, (n) => isArrayNode(n) || isComplexPower(n))
 
 /** `min` is also a math.js function, so a unit name that collides with one is written as `unit("min")`. */
 function unitNamesAsCalls(node: MathNode): MathNode {
@@ -249,12 +256,21 @@ function symbolicOf(node: MathNode, bound: Bound) {
 
 /**
  * A body with a parameter in it has no value to show, and math.js would read the parameter's name
- * as a unit (t is tonne), so only the symbolic form is given.
+ * as a unit (t is tonne). Its symbolic form is given, or the input as written when math.js alone
+ * can read it (units, lists, complex powers).
  */
 function describe(node: MathNode, inputTex: string, bound: Bound = NO_BOUND): Result {
-  if (someNode(node, (n, path) => isSymbolNode(n) && path !== 'fn' && bound.has(n.name)))
-    return { inputTex, numeric: '', ...symbolicOf(node, bound) }
-  if (needsMathJs(node)) return describeWithMathJs(node, inputTex)
+  const parameters = (n: MathNode, path: string) =>
+    isSymbolNode(n) && path !== 'fn' && bound.has(n.name)
+  const parametric = someNode(node, parameters)
+  // Compute Engine reads a parameter named like its own constant (i, e) as that constant
+  const shadowed = someNode(
+    node,
+    (n, path) => isSymbolNode(n) && parameters(n, path) && hasEngineValue(n.name),
+  )
+  if (parametric && (shadowed || needsMathJs(node, bound))) return echo(node, inputTex)
+  if (needsMathJs(node, bound)) return describeWithMathJs(node, inputTex)
+  if (parametric) return { inputTex, numeric: '', ...symbolicOf(node, bound) }
   let numeric = ''
   try {
     numeric = String(node.evaluate())

@@ -25,7 +25,7 @@ export type Bound = ReadonlySet<string>
 export const NO_BOUND: Bound = new Set()
 
 /** A valueless unit name, unless `bound` makes it the parameter of the function being read. */
-const isUnitName = (name: string, bound: Bound): boolean =>
+export const isUnitName = (name: string, bound: Bound): boolean =>
   !bound.has(name) && Unit.isValuelessUnit(name)
 
 const engine = new ComputeEngine()
@@ -73,7 +73,7 @@ export function toMathJson(node: MathNode, bound: Bound = NO_BOUND): MathJsonExp
 
 function convert(node: MathNode, bound: Bound): MathJsonExpression {
   if (isConstantNode(node)) return convertConstant(node.value)
-  if (isSymbolNode(node)) return symbolName(node.name)
+  if (isSymbolNode(node)) return symbolName(node.name, bound)
   if (isParenthesisNode(node)) return convert(node.content, bound)
   if (isOperatorNode(node)) return convertOperator(node, bound)
   if (isFunctionNode(node)) return convertFunction(node, bound)
@@ -81,11 +81,18 @@ function convert(node: MathNode, bound: Bound): MathJsonExpression {
   throw new Error(`Unsupported math.js node: ${node.type}`)
 }
 
-function symbolName(name: string): string {
+/** A name the symbolic engine gives a value: its constants, and names such as Half. */
+export function hasEngineValue(name: string): boolean {
+  if (CONSTANT_NAMES.has(name)) return true
+  const definition = engine.lookupDefinition(name)
+  return definition !== undefined && 'value' in definition
+}
+
+function symbolName(name: string, bound: Bound): string {
+  if (bound.has(name)) return name
   const constant = CONSTANT_NAMES.get(name)
   if (constant) return constant
-  const definition = engine.lookupDefinition(name)
-  if (definition && 'value' in definition)
+  if (hasEngineValue(name))
     throw new ReservedNameError(`"${name}" is reserved by the symbolic engine`)
   return name
 }

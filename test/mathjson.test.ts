@@ -239,3 +239,8 @@ test('a real unit beside a bound name is still a Quantity', () => {
     ['Quantity', 5, 'cm'],
   ])
 })
+
+test('a bound constant name is a symbol, not the constant', () => {
+  assert.deepEqual(toMathJson(parse('2i+1'), new Set(['i'])), ['Add', ['Multiply', 2, 'i'], 1])
+  assert.deepEqual(toMathJson(parse('e^2'), new Set(['e'])), ['Power', 'e', 2])
+})
