@@ -14,6 +14,7 @@ import {
   type PasteForm,
 } from './recall'
 import { editorKeyAction, finderKeyAction, finderRows } from './keys'
+import { KEYROW, insertAtSelection, type MathKey } from './keyrow'
 import {
   COMMANDS,
   commandStep,
@@ -245,6 +246,27 @@ function pasteHandle(handle: string, form: PasteForm) {
   const pasted = pasteAt(input.value, start, end, form, pasteText(store.vars, name, form))
   input.value = pasted.text
   setCaret(pasted.caret)
+}
+
+// a key goes in at the caret or over a selection, and the input keeps focus so the soft keyboard stays open
+function press(key: MathKey) {
+  const current = search.value
+  if (current) return pressInSearch(current, key)
+  cancelCommand()
+  const edit = insertAtSelection(input.value, field.value, key)
+  input.value = edit.text
+  setCaret(edit.caret)
+  reset()
+  field.value?.focus()
+}
+
+// while the finder is open, a key edits its query and the search input keeps focus, so the finder stays open
+function pressInSearch(current: NonNullable<typeof search.value>, key: MathKey) {
+  const query = searchField.value
+  const edit = insertAtSelection(current.query, query, key)
+  current.query = edit.text
+  current.skip = 0
+  void nextTick(() => query?.setSelectionRange(edit.caret, edit.caret))
 }
 
 const hintParts = computed(() => dockHint(cmd.value, settings.activeLeader, settings.activeKeys))
@@ -650,6 +672,30 @@ Keys:
           />
           <small>{{ hits.length ? search.skip + 1 : 0 }}/{{ hits.length }}</small>
         </label>
+      </div>
+
+      <div class="keyrow" role="toolbar" aria-label="Math keys">
+        <!-- pointerdown.prevent keeps focus in the textarea, so a tap does not close the soft keyboard -->
+        <button
+          v-for="k in KEYROW"
+          :key="k.label"
+          type="button"
+          :title="k.title"
+          :aria-label="k.title"
+          @pointerdown.prevent
+          @click="press(k)"
+        >
+          {{ k.label }}
+        </button>
+        <button
+          type="button"
+          title="Search history"
+          aria-label="Search history"
+          @pointerdown.prevent
+          @click="runCommand({ type: 'search' })"
+        >
+          ⌕
+        </button>
       </div>
 
       <form @submit.prevent="submit">

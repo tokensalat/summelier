@@ -1,3 +1,8 @@
+## Add a touch key row for phones (#13)
+
+- On touch screens a row above the input inserts ( ) ^ √ π x = , |x| e · ÷ at the caret, so the soft keyboard stays open.
+- A search button in the row opens the history finder without the leader key.
+
 ## Link changelog entries to their pull requests (#14)
 
 - Each entry in the Docs changelog now links its PR number to the pull request on GitHub.

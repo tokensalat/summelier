@@ -52,8 +52,9 @@ export function useRecall(entries: () => Recalled[], text: Ref<string>) {
     () => hits.value[Math.min(search.value?.skip ?? 0, hits.value.length - 1)],
   )
 
+  // the Search key pressed while the finder is open must not wipe the query
   const openSearch = () => {
-    search.value = { query: '', skip: 0 }
+    search.value ??= { query: '', skip: 0 }
   }
   const closeSearch = () => {
     search.value = null

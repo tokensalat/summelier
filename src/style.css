@@ -597,6 +597,45 @@ nav button span {
   color: var(--rose-ink);
 }
 
+/* touch keys: only on coarse pointers, where the on-screen keyboard lacks symbols */
+.keyrow {
+  display: none;
+}
+
+@media (pointer: coarse) {
+  .keyrow {
+    display: flex;
+    gap: 0.25rem;
+    margin-bottom: 0.5rem;
+    overflow-x: auto;
+    scrollbar-width: none;
+    touch-action: pan-x;
+  }
+
+  .keyrow button {
+    flex: none;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 0.6rem;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--panel);
+    color: var(--text);
+    font: inherit;
+    font-size: 1.1rem;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-touch-callout: none;
+    user-select: none;
+    touch-action: manipulation;
+  }
+
+  .keyrow button:active {
+    background: var(--accent);
+    color: var(--accent-ink);
+  }
+}
+
 .dock {
   position: relative;
 }

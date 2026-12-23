@@ -89,6 +89,14 @@ test('search finds matches, steps to older ones and accepts', () => {
   assert.equal(text.value, 'y = 2')
 })
 
+test('opening the search again keeps the query being typed', () => {
+  const rc = useRecall(() => r('x = 1', 'y = 2'), ref(''))
+  rc.openSearch()
+  rc.search.value!.query = 'x'
+  rc.openSearch()
+  assert.equal(rc.search.value!.query, 'x')
+})
+
 test('search with no match leaves the text alone on accept', () => {
   const text = ref('keep')
   const rc = useRecall(() => r('a'), text)
