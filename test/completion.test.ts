@@ -219,3 +219,12 @@ test('a unit inserts its name after a number', () => {
     caret: 4,
   })
 })
+
+test('a number on the line above does not put the name after a number', () => {
+  assert.equal(identifierAt('5\ncm', 4)?.afterNumber, false)
+})
+
+test('a user name hides the unit of the same name', () => {
+  const cms = candidatesFor({ cm: '3' }, false).filter((c) => c.name === 'cm')
+  assert.deepEqual(cms, [variable('cm')])
+})

@@ -546,6 +546,8 @@ function acceptSuggestion(index: number) {
   setCaret(edit.caret)
   reset()
   chosen.value = null
+  // the list closes after an accept, so the next Tab is not an accept of the same name
+  quiet.value = true
 }
 
 function dismissSuggestions() {
@@ -948,7 +950,7 @@ Keys:
           <li
             v-for="(s, i) in suggestions"
             :id="`suggestion-${i}`"
-            :key="s.name"
+            :key="`${s.kind}:${s.name}`"
             role="option"
             :aria-selected="i === chosen"
             :class="{ on: i === chosen }"

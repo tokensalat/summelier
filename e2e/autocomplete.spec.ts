@@ -215,3 +215,30 @@ async function boxOf(locator: Locator) {
   if (!box) throw new Error('element has no bounding box')
   return box
 }
+
+test('Tab on an exact match inserts it once, and the list closes', async ({ page }) => {
+  await page.goto('/')
+  const field = page.getByLabel('Expression')
+  const list = page.getByRole('listbox', { name: 'Name suggestions' })
+  await field.fill('abc = 1')
+  await field.press('Enter')
+  await field.fill('abcd = 2')
+  await field.press('Enter')
+
+  await field.fill('abc')
+  await expect(list).toBeVisible()
+  await field.press('Tab')
+  await expect(field).toHaveValue('abc')
+  await expect(list).toBeHidden()
+  await expect(field).toBeFocused()
+})
+
+test('min is offered as the function and as the unit, one chip each', async ({ page }) => {
+  await page.goto('/')
+  const field = page.getByLabel('Expression')
+  await field.fill('min')
+
+  await expect(page.getByRole('option', { name: 'min()', exact: true })).toBeVisible()
+  await expect(page.getByRole('option', { name: 'min', exact: true })).toBeVisible()
+  await expect(page.getByRole('option')).toHaveCount(2)
+})

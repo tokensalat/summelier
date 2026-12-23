@@ -91,7 +91,7 @@ export const UNITS: readonly string[] = [
 
 // a name that starts right after a digit or a dot is part of a number, not a name
 const NAME_BEFORE_CARET = /(?<![\w.])[A-Za-z_]\w*$/
-const NUMBER_BEFORE_SPACE = /\d\s+$/
+const NUMBER_BEFORE_SPACE = /\d[ \t]+$/
 
 /** The name that ends at `caret`, or undefined when the caret is inside or after no name. */
 export function identifierAt(text: string, caret: number): Identifier | undefined {
@@ -140,12 +140,13 @@ export function candidatesFor(vars: Vars, hasAns: boolean): Completion[] {
     name,
     kind: funcOf(vars, name) ? 'function' : 'variable',
   }))
+  const userNameSet = new Set(Object.keys(vars))
   const all = [
     ...userNames,
     ...named(hasAns ? ['ans'] : [], 'ans'),
     ...named(MATH_FUNCTIONS, 'function'),
     ...named(['pi'], 'constant'),
-    ...named(UNITS, 'unit'),
+    ...named(UNITS, 'unit').filter((c) => !userNameSet.has(c.name)),
   ]
   const seen = new Set<string>()
   return all.filter((c) => {
