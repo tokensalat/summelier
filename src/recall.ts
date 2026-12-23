@@ -1,5 +1,5 @@
 import { computed, ref, type Ref } from 'vue'
-import { endsStatement, funcOf, type Vars } from './engine.ts'
+import { endsStatement, funcOf, hasEquation, splitStatements, type Vars } from './engine.ts'
 
 /** Up/Down browse history only when the caret has no further line to move to. */
 export const onFirstLine = (text: string, caret: number) => !text.slice(0, caret).includes('\n')
@@ -180,7 +180,39 @@ export function ansLead(before: string, after: string, context: LeadContext): Te
 }
 
 /** A past input with a definition, an equation or several statements joins as a statement, not a body. */
-export const recallForm = (input: string): PasteForm => (/[;\n=]/.test(input) ? 'def' : 'body')
+export const recallForm = (input: string): PasteForm =>
+  splitStatements(input).length > 1 || hasEquation(input) ? 'def' : 'body'
 
-/** A result pastes as one term: anything else is bracketed, so a later ^ or * does not bind to a part. */
-export const resultText = (piece: string): string => (/^[\w.]+$/.test(piece) ? piece : `(${piece})`)
+/** Inserts a tapped text at the caret (or over a selection) and says where the caret lands. */
+export type Insert = (text: string, start: number, end: number) => TextEdit
+
+/** A past input: a definition joins at the end as a statement, anything else pastes as a body. */
+export function inputInsert(input: string): Insert {
+  if (recallForm(input) === 'def') {
+    return (text) => {
+      const joined = joinPaste(text, 'def', input)
+      return { text: joined, caret: joined.length }
+    }
+  }
+  return (text, start, end) => pasteAt(text, start, end, 'body', input)
+}
+
+/** A tapped result: a value that is not one plain term is bracketed, so a later ^ or * cannot bind to a part. */
+export function resultInsert(piece: string): Insert {
+  return (text, start, end) => pasteResultAt(text, start, end, piece)
+}
+
+const PLAIN_TERM = /^[\w.]+$/
+
+/**
+ * Pastes a result as a body, bracketed where pasteAt would leave it bare in a bare start of input:
+ * no brackets where pasteAt already adds them or a call's brackets already hold it.
+ */
+export function pasteResultAt(text: string, start: number, end: number, piece: string): TextEdit {
+  const before = text.slice(0, start)
+  const bareStart =
+    text.slice(end).trim() === '' &&
+    (before.trim() === '' || endsStatement(before) || /[,=]$/.test(before.trimEnd()))
+  const bracketed = bareStart && !PLAIN_TERM.test(piece) ? `(${piece})` : piece
+  return pasteAt(text, start, end, 'body', bracketed)
+}

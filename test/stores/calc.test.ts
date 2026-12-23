@@ -143,3 +143,10 @@ test('clearVars forgets variables and functions but keeps the history', () => {
   assert.deepEqual(store.vars, {})
   assert.equal(store.history.length, 2)
 })
+
+test('scope gives calculations and plots the last result as ans, and stores nothing', () => {
+  const store = useCalcStore()
+  store.evaluate('2+3')
+  assert.equal(store.scope().ans, '5')
+  assert.equal(store.vars.ans, undefined)
+})

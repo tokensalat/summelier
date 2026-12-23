@@ -35,14 +35,13 @@ export const useCalcStore = defineStore('calc', () => {
   // the last result that has a value; errors and equations leave it as it was
   const ans = computed(() => history.value.filter((e) => e.ans !== undefined).at(-1)?.ans)
 
+  /** The variables as statements and plots see them: the last result as ans, never stored. */
+  const scope = (): Vars => withAns(vars.value, ans.value)
+
   function evaluateOne(input: string) {
     const entry: Entry = { input, inputTex: '', numeric: '', symbolic: '', symbolicTex: '' }
     try {
-      const { define, ...result } = calculate(
-        input,
-        withAns(vars.value, ans.value),
-        settings.storeSolutions,
-      )
+      const { define, ...result } = calculate(input, scope(), settings.storeSolutions)
       Object.assign(entry, result)
       if (define) vars.value[define.name] = define.expr
     } catch (e) {
@@ -87,5 +86,5 @@ export const useCalcStore = defineStore('calc', () => {
     delete vars.value[name]
   }
 
-  return { history, vars, ans, evaluate, remove, clear, clearVars }
+  return { history, vars, ans, scope, evaluate, remove, clear, clearVars }
 })

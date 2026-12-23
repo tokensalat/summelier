@@ -10,10 +10,11 @@ import {
   joinPaste,
   nameAtHandle,
   pasteAt,
+  inputInsert,
   pasteText,
-  recallForm,
-  resultText,
+  resultInsert,
   useRecall,
+  type Insert,
   type PasteForm,
   type TextEdit,
 } from './recall'
@@ -249,25 +250,52 @@ const handleFor = (name: string) => handleOf(names.value.indexOf(name))
 function pasteHandle(handle: string, form: PasteForm) {
   const name = nameAtHandle(names.value, handle)
   if (name === undefined) return
-  pasteAtCaret(form, pasteText(store.vars, name, form))
+  const piece = pasteText(store.vars, name, form)
+  editAtCaret((text, start, end) => pasteAt(text, start, end, form, piece))
 }
 
-// the text goes in at the caret or over a selection, as the variable paste does
-function pasteAtCaret(form: PasteForm, piece: string) {
+// the edit goes in at the caret or over a selection, and the input is left with the caret where the edit puts it
+function editAtCaret(edit: Insert) {
   const start = field.value?.selectionStart ?? input.value.length
   const end = field.value?.selectionEnd ?? input.value.length
-  const pasted = pasteAt(input.value, start, end, form, piece)
-  input.value = pasted.text
-  setCaret(pasted.caret)
+  const next = edit(input.value, start, end)
+  input.value = next.text
+  setCaret(next.caret)
 }
 
-// a tap inserts a past input or result; a click that ends a text selection only selects
-function recall(piece: string, form: PasteForm = 'body') {
-  if (window.getSelection()?.isCollapsed === false) return
+// a selection that reaches into the button is a drag that ended on it, and only selects
+function selectedIn(target: EventTarget | null): boolean {
+  const selection = window.getSelection()
+  return (
+    target instanceof Node &&
+    selection !== null &&
+    !selection.isCollapsed &&
+    selection.containsNode(target, true)
+  )
+}
+
+// Chromium does not start a text selection inside a button, so a mouse press that travels is a drag by its distance
+const DRAG_SLOP_PX = 4
+let pressedAt: { x: number; y: number } | undefined
+function draggedFrom(e: MouseEvent): boolean {
+  // a keyboard activation has no press, and its zero position must not count as a drag
+  if (e.detail === 0 || pressedAt === undefined) return false
+  return Math.hypot(e.clientX - pressedAt.x, e.clientY - pressedAt.y) > DRAG_SLOP_PX
+}
+
+// a tap inserts a past input or result
+function tap(e: MouseEvent, insert: Insert) {
+  if (selectedIn(e.currentTarget) || draggedFrom(e)) return
   cancelCommand()
-  pasteAtCaret(form, piece)
+  editAtCaret(insert)
   reset()
   field.value?.focus()
+}
+
+// touch and pen keep focus in the input, so the soft keyboard stays open; the press is kept to tell a drag from a tap
+function pressHistory(e: PointerEvent) {
+  pressedAt = { x: e.clientX, y: e.clientY }
+  if (e.pointerType !== 'mouse') e.preventDefault()
 }
 
 // on the Calc tab, a lone operator in an empty input continues the last result
@@ -496,8 +524,8 @@ onMounted(() => field.value?.focus())
                 type="button"
                 class="src recall-input"
                 :aria-label="`Insert ${e.input}`"
-                @pointerdown.prevent
-                @click="recall(e.input, recallForm(e.input))"
+                @pointerdown="pressHistory"
+                @click="tap($event, inputInsert(e.input))"
               >
                 {{ e.where.before }}<mark>{{ e.where.at }}</mark
                 >{{ e.where.after }}
@@ -513,8 +541,8 @@ onMounted(() => field.value?.focus())
                 type="button"
                 class="src recall-input"
                 :aria-label="`Insert ${e.input}`"
-                @pointerdown.prevent
-                @click="recall(e.input, recallForm(e.input))"
+                @pointerdown="pressHistory"
+                @click="tap($event, inputInsert(e.input))"
               >
                 {{ e.input }}
               </button>
@@ -526,8 +554,8 @@ onMounted(() => field.value?.focus())
               type="button"
               class="in recall-input"
               :aria-label="`Insert ${e.input}`"
-              @pointerdown.prevent
-              @click="recall(e.input, recallForm(e.input))"
+              @pointerdown="pressHistory"
+              @click="tap($event, inputInsert(e.input))"
               v-html="tex(e.inputTex)"
             />
             <template v-if="e.symbolicTex">
@@ -536,8 +564,8 @@ onMounted(() => field.value?.focus())
                 type="button"
                 class="out recall-result"
                 :aria-label="`Insert result ${e.ans}`"
-                @pointerdown.prevent
-                @click="recall(resultText(e.ans))"
+                @pointerdown="pressHistory"
+                @click="tap($event, resultInsert(e.ans))"
                 v-html="tex(e.symbolicTex)"
               />
               <div v-else class="out" v-html="tex(e.symbolicTex)" />
@@ -547,8 +575,8 @@ onMounted(() => field.value?.focus())
               type="button"
               class="out num recall-numeric"
               :aria-label="`Insert ${e.numeric}`"
-              @pointerdown.prevent
-              @click="recall(resultText(e.numeric))"
+              @pointerdown="pressHistory"
+              @click="tap($event, resultInsert(e.numeric))"
             >
               ≈ {{ e.numeric }}
             </button>

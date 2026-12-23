@@ -3,8 +3,10 @@ import { test } from 'node:test'
 import { ref } from 'vue'
 import {
   ansLead,
+  inputInsert,
+  pasteResultAt,
   recallForm,
-  resultText,
+  resultInsert,
   handleOf,
   matching,
   nameAtHandle,
@@ -262,17 +264,26 @@ test('a minus, a longer input, no result or a typed start of the leader leave th
   assert.equal(ansLead('', '*', { hasAns: true, leader: '**' }), undefined)
 })
 
-test('an input that is a definition, an equation or several statements joins as a statement', () => {
+test('an input with a definition, an equation or several statements joins as a statement', () => {
   assert.equal(recallForm('2+3'), 'body')
   assert.equal(recallForm('x = 2+3'), 'def')
   assert.equal(recallForm('2+3; 4'), 'def')
   assert.equal(recallForm('2+3\n4'), 'def')
+  assert.equal(recallForm('x==2'), 'body')
+  assert.equal(recallForm('[1,2;3,4]'), 'body')
 })
 
-test('a result is bracketed unless it is one plain term', () => {
-  assert.equal(resultText('5'), '5')
-  assert.equal(resultText('x'), 'x')
-  assert.equal(resultText('-5'), '(-5)')
-  assert.equal(resultText('7 cm'), '(7 cm)')
-  assert.equal(resultText('2x^2 + 2x'), '(2x^2 + 2x)')
+test('a tapped definition joins at the end of the input, never inside it', () => {
+  assert.deepEqual(inputInsert('x = 2')('3+4', 1, 1), { text: '3+4; x = 2', caret: 10 })
+  assert.deepEqual(inputInsert('2+3')('', 0, 0), { text: '2+3', caret: 3 })
+})
+
+test('a tapped result is bracketed only where pasteAt would not bracket it', () => {
+  assert.deepEqual(pasteResultAt('', 0, 0, '-3'), { text: '(-3)', caret: 4 })
+  assert.deepEqual(pasteResultAt('2', 1, 1, '-3'), { text: '2*(-3)', caret: 6 })
+  assert.deepEqual(pasteResultAt('2+', 2, 2, '-3'), { text: '2+(-3)', caret: 6 })
+  assert.deepEqual(pasteResultAt('sqrt(', 5, 5, '-3'), { text: 'sqrt(-3)', caret: 8 })
+  assert.deepEqual(pasteResultAt('1', 0, 0, '-3'), { text: '(-3)*1', caret: 4 })
+  assert.deepEqual(pasteResultAt('', 0, 0, '5'), { text: '5', caret: 1 })
+  assert.equal(resultInsert('7 cm')('', 0, 0).text, '(7 cm)')
 })

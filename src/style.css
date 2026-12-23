@@ -970,7 +970,7 @@ nav button span {
     align-items: center;
   }
 
-  /* 44px tap area: a transparent border adds the height and a negative margin takes it back, so the entries keep their size.
+  /* 44px tap area: a transparent border adds the height; the start margin takes back one border, the entries keep their size.
      background-clip keeps the numeric pill's colour on its own box */
   .recall-input,
   .recall-result,
@@ -978,7 +978,9 @@ nav button span {
     --recall-pad: round(up, max(0px, calc((2.75rem - 1lh) / 2)), 1px);
 
     border-block: var(--recall-pad) solid transparent;
-    margin-block: calc(-1 * var(--recall-pad));
+
+    /* one pad, not two: a second negative margin lets the next entry's border cover this one's text */
+    margin-block-start: calc(-1 * var(--recall-pad));
     background-clip: padding-box;
 
     /* the clip follows the inner edge, so the vertical radius grows by the border to keep the corners */

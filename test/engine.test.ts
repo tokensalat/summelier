@@ -565,3 +565,13 @@ test('a free-variable result too long for ans stores a marker, and using it is a
   assert.equal(ans, '')
   assert.match(failure?.message ?? '', /too long for ans/)
 })
+
+test('a free-variable result is stored as text only when it is short, however it is combined', () => {
+  for (const src of ['x*sqrt(3)/2*i', 'log10(x)', 'x^(1/3)', 'abs(x)']) {
+    let ans = calculate(src, {}).ans ?? ''
+    for (let i = 0; i < 10 && ans !== ''; i++) {
+      ans = calculate('ans+ans-ans', withAns({}, ans)).ans ?? ''
+      assert.ok(ans.length <= 200, `${src}: ${ans.length} characters`)
+    }
+  }
+})

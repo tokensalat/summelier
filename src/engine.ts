@@ -63,6 +63,8 @@ export type Result = Omit<Entry, 'input' | 'error' | 'hint' | 'where'> & {
 
 const fail = (message: string, hint: string) => Object.assign(new Error(message), { hint })
 const EQ = /(?<![=<>!])=(?!=)/
+/** True when the text has a definition or an equation at its top level, not `==`. */
+export const hasEquation = (text: string): boolean => EQ.test(text)
 
 // math.js is the only parser and owns variables; Compute Engine only simplifies and solves.
 const ce = new ComputeEngine()
@@ -470,21 +472,25 @@ const ANS_TEXT_LIMIT = 200
 const LONG_DIGITS = /\d{16}/
 
 /**
- * What `ans` stands for, as text that stays short and exact. Compute Engine's symbolic text when
- * math.js reads it back to the same value and it has no long digit run; else the expanded input
- * while short; else math.js's value; else the symbolic text for a free variable. A random draw
- * takes its value, so ans is the number that was shown.
+ * What `ans` stands for, as text that stays short and exact: Compute Engine's symbolic text only when
+ * math.js reads it back to the same value, with no long digit run and within the limit; else the
+ * expanded input while short; else math.js's value (a random draw is the value that was shown).
+ * Unverified text is never stored: with neither, the marker '' stands in.
  */
 function answerText(node: MathNode, result: Result): string {
   const { symbolic, numeric } = result
-  const expanded = str(node)
   if (!someNode(node, (n) => isFunctionNode(n) && DRAWS.has(n.fn.name))) {
-    if (readsBackAs(symbolic, node) && !LONG_DIGITS.test(symbolic)) return symbolic
+    if (isVerifiedSymbolic(symbolic, node)) return symbolic
+    const expanded = str(node)
     if (expanded.length <= ANS_TEXT_LIMIT) return expanded
   }
-  if (numeric && parses(numeric)) return numeric
-  const tooLong = symbolic.length > ANS_TEXT_LIMIT && expanded.length > ANS_TEXT_LIMIT
-  return tooLong ? '' : symbolic
+  return numeric && parses(numeric) ? numeric : ''
+}
+
+function isVerifiedSymbolic(symbolic: string, node: MathNode): boolean {
+  return (
+    symbolic.length <= ANS_TEXT_LIMIT && !LONG_DIGITS.test(symbolic) && readsBackAs(symbolic, node)
+  )
 }
 
 // compared as text: Unit and Matrix values have no exact equality that math.js can check
