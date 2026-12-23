@@ -135,7 +135,7 @@ const builtin = (name: string) => {
   }
 }
 
-const isConstant = (name: string) => {
+export const isConstant = (name: string) => {
   try {
     evaluate(name)
     return true

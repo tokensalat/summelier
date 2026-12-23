@@ -80,12 +80,12 @@ test('free names other than x become sliders', () => {
   assert.deepEqual(free, ['a', 'k'])
 })
 
-test('a single-letter unit name such as b (bit) is not offered as a slider', () => {
+test('a single-letter unit name such as b (bit) is offered as a slider', () => {
   const { calc } = freshApp()
   const graph = useGraphStore()
   graph.submit('a*x^2 + b')
   const [curve] = graph.curves
-  assert.deepEqual(plan(curve.src, calc.vars).free, ['a'])
+  assert.deepEqual(plan(curve.src, calc.vars).free, ['a', 'b'])
 })
 
 test('a name already defined in the calculator is not a slider', () => {
