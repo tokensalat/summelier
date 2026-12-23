@@ -1,6 +1,6 @@
 ## Stop phone keyboards from rewriting what you type (#18)
 
-- Autocorrect and auto-capitalisation are now off in the expression, history search and Settings key fields, so symbols like the leader key are kept as typed.
+- Autocorrect is now off in the expression field. In the history search and the Settings key fields, autocorrect and auto-capitalisation are off too, so `sin` or a command key letter is no longer capitalised or replaced.
 - The Enter key on the on-screen keyboard now reads Go.
 
 ## Make the key row easier to read and reach (#17)

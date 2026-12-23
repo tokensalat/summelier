@@ -39,12 +39,9 @@ test('the leader and command key inputs in Settings do not rewrite symbols', asy
 
 test('the history search field does not rewrite symbols', async ({ page }) => {
   await page.goto('/')
-  test.skip(
-    !(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)),
-    'the history finder is opened from the touch key row',
-  )
 
-  await page.getByRole('button', { name: 'Search history' }).tap()
+  // the leader then the search key opens the finder; real key events are needed for the leader
+  await page.getByLabel('Expression').pressSequentially(',,/')
   const search = page.getByRole('textbox', { name: 'Search history' })
   await expect(search).toBeVisible()
 
