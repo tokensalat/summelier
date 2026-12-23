@@ -45,3 +45,14 @@ test('problems are reported, not plotted', () => {
   g.submit('y = 1 = 2')
   assert.ok(g.error)
 })
+
+test('a plot may use ans, as the calculator does', () => {
+  useCalcStore().evaluate('2+3')
+  const g = useGraphStore()
+  g.submit('ans*x')
+  assert.deepEqual(
+    g.curves.map((c) => c.src),
+    ['ans*x'],
+  )
+  assert.equal(g.error, '')
+})

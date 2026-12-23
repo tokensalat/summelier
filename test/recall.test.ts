@@ -3,6 +3,8 @@ import { test } from 'node:test'
 import { ref } from 'vue'
 import {
   ansLead,
+  recallForm,
+  resultText,
   handleOf,
   matching,
   nameAtHandle,
@@ -244,14 +246,33 @@ test('pasteAt adds no * before an operator or a space', () => {
 })
 
 test('a lone operator on an empty input continues the last result', () => {
+  const leader = '..'
   for (const op of ['+', '*', '/', '^']) {
-    assert.deepEqual(ansLead('', op, true), { text: `ans${op}`, caret: 4 })
+    assert.deepEqual(ansLead('', op, { hasAns: true, leader }), { text: `ans${op}`, caret: 4 })
   }
 })
 
-test('a minus, a longer input or no result leaves the input alone', () => {
-  assert.equal(ansLead('', '-', true), undefined)
-  assert.equal(ansLead('', '+', false), undefined)
-  assert.equal(ansLead('2', '2+', true), undefined)
-  assert.equal(ansLead('', '++', true), undefined)
+test('a minus, a longer input, no result or a typed start of the leader leave the input alone', () => {
+  const leader = '++'
+  assert.equal(ansLead('', '-', { hasAns: true, leader }), undefined)
+  assert.equal(ansLead('', '+', { hasAns: false, leader }), undefined)
+  assert.equal(ansLead('2', '2+', { hasAns: true, leader }), undefined)
+  assert.equal(ansLead('', '++', { hasAns: true, leader }), undefined)
+  assert.equal(ansLead('', '+', { hasAns: true, leader }), undefined)
+  assert.equal(ansLead('', '*', { hasAns: true, leader: '**' }), undefined)
+})
+
+test('an input that is a definition, an equation or several statements joins as a statement', () => {
+  assert.equal(recallForm('2+3'), 'body')
+  assert.equal(recallForm('x = 2+3'), 'def')
+  assert.equal(recallForm('2+3; 4'), 'def')
+  assert.equal(recallForm('2+3\n4'), 'def')
+})
+
+test('a result is bracketed unless it is one plain term', () => {
+  assert.equal(resultText('5'), '5')
+  assert.equal(resultText('x'), 'x')
+  assert.equal(resultText('-5'), '(-5)')
+  assert.equal(resultText('7 cm'), '(7 cm)')
+  assert.equal(resultText('2x^2 + 2x'), '(2x^2 + 2x)')
 })

@@ -161,9 +161,26 @@ function insertedText(before: string, after: string, form: PasteForm, piece: str
 
 const ANS_OPERATORS: readonly string[] = ['+', '*', '/', '^']
 
-/** On an empty input, a lone operator continues the last result, as on a TI: `ans+`. */
-export function ansLead(before: string, after: string, hasAns: boolean): TextEdit | undefined {
-  if (!hasAns || before !== '' || !ANS_OPERATORS.includes(after)) return undefined
+/** How an input is typed: the active leader, and whether a result exists yet. */
+export interface LeadContext {
+  readonly hasAns: boolean
+  readonly leader: string
+}
+
+/**
+ * On an empty input, a lone operator continues the last result, as on a TI: `ans+`. Not when the
+ * operator starts the leader, which must reach the command handler as typed.
+ */
+export function ansLead(before: string, after: string, context: LeadContext): TextEdit | undefined {
+  const { hasAns, leader } = context
+  if (!hasAns || before !== '' || !ANS_OPERATORS.includes(after) || leader.startsWith(after))
+    return undefined
   const text = `ans${after}`
   return { text, caret: text.length }
 }
+
+/** A past input with a definition, an equation or several statements joins as a statement, not a body. */
+export const recallForm = (input: string): PasteForm => (/[;\n=]/.test(input) ? 'def' : 'body')
+
+/** A result pastes as one term: anything else is bracketed, so a later ^ or * does not bind to a part. */
+export const resultText = (piece: string): string => (/^[\w.]+$/.test(piece) ? piece : `(${piece})`)

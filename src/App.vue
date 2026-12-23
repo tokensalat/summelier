@@ -11,6 +11,8 @@ import {
   nameAtHandle,
   pasteAt,
   pasteText,
+  recallForm,
+  resultText,
   useRecall,
   type PasteForm,
   type TextEdit,
@@ -259,16 +261,19 @@ function pasteAtCaret(form: PasteForm, piece: string) {
   setCaret(pasted.caret)
 }
 
-// a past input or result goes in as a body, so it brackets as a variable's body does
-function recall(piece: string) {
-  pasteAtCaret('body', piece)
+// a tap inserts a past input or result; a click that ends a text selection only selects
+function recall(piece: string, form: PasteForm = 'body') {
+  if (window.getSelection()?.isCollapsed === false) return
+  cancelCommand()
+  pasteAtCaret(form, piece)
   reset()
   field.value?.focus()
 }
 
 // on the Calc tab, a lone operator in an empty input continues the last result
 function ansLeadFor(before: string, after: string): TextEdit | undefined {
-  return onCalc.value ? ansLead(before, after, store.ans !== undefined) : undefined
+  if (!onCalc.value) return undefined
+  return ansLead(before, after, { hasAns: Boolean(store.ans), leader: settings.activeLeader })
 }
 
 // a key goes in at the caret or over a selection, and the input keeps focus so the soft keyboard stays open
@@ -492,7 +497,7 @@ onMounted(() => field.value?.focus())
                 class="src recall-input"
                 :aria-label="`Insert ${e.input}`"
                 @pointerdown.prevent
-                @click="recall(e.input)"
+                @click="recall(e.input, recallForm(e.input))"
               >
                 {{ e.where.before }}<mark>{{ e.where.at }}</mark
                 >{{ e.where.after }}
@@ -509,7 +514,7 @@ onMounted(() => field.value?.focus())
                 class="src recall-input"
                 :aria-label="`Insert ${e.input}`"
                 @pointerdown.prevent
-                @click="recall(e.input)"
+                @click="recall(e.input, recallForm(e.input))"
               >
                 {{ e.input }}
               </button>
@@ -522,17 +527,17 @@ onMounted(() => field.value?.focus())
               class="in recall-input"
               :aria-label="`Insert ${e.input}`"
               @pointerdown.prevent
-              @click="recall(e.input)"
+              @click="recall(e.input, recallForm(e.input))"
               v-html="tex(e.inputTex)"
             />
             <template v-if="e.symbolicTex">
               <button
-                v-if="e.ans !== undefined"
+                v-if="e.ans"
                 type="button"
                 class="out recall-result"
                 :aria-label="`Insert result ${e.ans}`"
                 @pointerdown.prevent
-                @click="recall(e.ans)"
+                @click="recall(resultText(e.ans))"
                 v-html="tex(e.symbolicTex)"
               />
               <div v-else class="out" v-html="tex(e.symbolicTex)" />
@@ -543,7 +548,7 @@ onMounted(() => field.value?.focus())
               class="out num recall-numeric"
               :aria-label="`Insert ${e.numeric}`"
               @pointerdown.prevent
-              @click="recall(e.numeric)"
+              @click="recall(resultText(e.numeric))"
             >
               ≈ {{ e.numeric }}
             </button>

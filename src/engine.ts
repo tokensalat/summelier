@@ -39,7 +39,10 @@ export interface Entry {
   hint?: string
   /** Where a syntax error occurred, ready to draw. */
   where?: Where
-  /** The value `ans` stands for after this result, as math.js text; absent for equations and functions. */
+  /**
+   * The value `ans` stands for after this result, as math.js text; absent for equations and functions,
+   * and empty when the value is too long to keep (a marker, so an older result is not used instead).
+   */
   ans?: string
 }
 
@@ -79,6 +82,17 @@ export function withAns(vars: Vars, ans: string | undefined): Vars {
   return ans === undefined ? vars : { ...vars, [ANS]: ans }
 }
 
+/** `ans` is in `vars` only once a result exists; an empty one was too long to keep. */
+function readAns(vars: Vars) {
+  if (!Object.hasOwn(vars, ANS))
+    throw fail(
+      'No previous result to use as ans',
+      'Calculate something first, e.g. 2+3, then ans*2.',
+    )
+  if (vars[ANS] === '')
+    throw fail('previous result is too long for ans', 'Type the expression again instead of ans.')
+}
+
 /** `ans` is a name the last result fills, so it cannot be defined, called or used as a parameter. */
 function reserveAns(name: string) {
   if (name === ANS)
@@ -103,11 +117,7 @@ export function expand(node: MathNode, vars: Vars): MathNode {
         return expand(body, vars)
       }
     }
-    if (isSymbolNode(n) && path !== 'fn' && n.name === ANS && !Object.hasOwn(vars, ANS))
-      throw fail(
-        'No previous result to use as ans',
-        'Calculate something first, e.g. 2+3, then ans*2.',
-      )
+    if (isSymbolNode(n) && path !== 'fn' && n.name === ANS) readAns(vars)
     return isSymbolNode(n) && path !== 'fn' && Object.hasOwn(vars, n.name) && !funcOf(vars, n.name)
       ? parse(`(${vars[n.name]})`)
       : n
@@ -265,7 +275,7 @@ function define(name: string, rhs: string, offset: number, vars: Vars): Result {
     ...result,
     kind: 'def',
     define: { name, expr: str(node) },
-    ans: answerText(node, result.symbolic),
+    ans: answerText(node, result),
   }
 }
 
@@ -454,12 +464,27 @@ function solve(lhs: string, rhs: string, offset: number, vars: Vars, store: bool
   }
 }
 
+const DRAWS = new Set(['random', 'randomInt', 'pickRandom'])
+const ANS_TEXT_LIMIT = 200
+// a digit run this long is not exact as a double, so Compute Engine's text is kept only without one
+const LONG_DIGITS = /\d{16}/
+
 /**
- * What `ans` stands for: the symbolic result when math.js reads it back to the same value, since
- * Compute Engine can print a value that math.js misreads (sqrt(3)/2i); otherwise the expanded input.
+ * What `ans` stands for, as text that stays short and exact. Compute Engine's symbolic text when
+ * math.js reads it back to the same value and it has no long digit run; else the expanded input
+ * while short; else math.js's value; else the symbolic text for a free variable. A random draw
+ * takes its value, so ans is the number that was shown.
  */
-function answerText(node: MathNode, symbolic: string): string {
-  return readsBackAs(symbolic, node) ? symbolic : str(node)
+function answerText(node: MathNode, result: Result): string {
+  const { symbolic, numeric } = result
+  const expanded = str(node)
+  if (!someNode(node, (n) => isFunctionNode(n) && DRAWS.has(n.fn.name))) {
+    if (readsBackAs(symbolic, node) && !LONG_DIGITS.test(symbolic)) return symbolic
+    if (expanded.length <= ANS_TEXT_LIMIT) return expanded
+  }
+  if (numeric && parses(numeric)) return numeric
+  const tooLong = symbolic.length > ANS_TEXT_LIMIT && expanded.length > ANS_TEXT_LIMIT
+  return tooLong ? '' : symbolic
 }
 
 // compared as text: Unit and Matrix values have no exact equality that math.js can check
@@ -487,7 +512,7 @@ function dispatch(input: string, vars: Vars, storeSolutions: boolean): Result {
     const parsed = parseAt(input)
     const node = expand(parsed, vars)
     const result = describe(node, parsed.toTex())
-    return { ...result, kind: 'expr', ans: answerText(node, result.symbolic) }
+    return { ...result, kind: 'expr', ans: answerText(node, result) }
   }
   const [lhs, rhs] = sides
   if (!lhs.trim() || !rhs.trim())
@@ -576,7 +601,7 @@ const isEntry = (e: unknown): e is Entry =>
   (e.error === undefined || isStr(e.error)) &&
   (e.hint === undefined || isStr(e.hint)) &&
   (e.where === undefined || isWhere(e.where)) &&
-  (e.ans === undefined || (isStr(e.ans) && parses(e.ans)))
+  (e.ans === undefined || (isStr(e.ans) && (e.ans === '' || parses(e.ans))))
 
 const parses = (src: string) => {
   try {

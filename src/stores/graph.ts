@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref, watch } from 'vue'
-import { funcOf, splitStatements } from '../engine.ts'
+import { funcOf, splitStatements, withAns } from '../engine.ts'
 import { plan } from '../graph.ts'
 import { useCalcStore } from './calc.ts'
 
@@ -39,7 +39,7 @@ export const useGraphStore = defineStore('graph', () => {
 
   function add(src: string) {
     try {
-      plan(src, calc.vars)
+      plan(src, withAns(calc.vars, calc.ans))
     } catch (e) {
       error.value = (e as Error).message
       return

@@ -525,3 +525,43 @@ test('restore drops an ans that is not math.js text', () => {
   assert.deepEqual(restore({ history: [{ ...entry, ans: '2+' }] }).history, [])
   assert.deepEqual(restore({ history: [{ ...entry, ans: '5' }] }).history, [{ ...entry, ans: '5' }])
 })
+
+test('ans keeps digit runs exact: 2^64 then ans+1 is exact', () => {
+  const ans = calculate('2^64', {}).ans ?? ''
+  assert.equal(calculate('ans+1', withAns({}, ans)).symbolic, '18446744073709551617')
+})
+
+test('ans keeps a large sum exact: 10^20+1 then ans-10^20 gives 1', () => {
+  const ans = calculate('10^20+1', {}).ans ?? ''
+  assert.equal(calculate('ans-10^20', withAns({}, ans)).symbolic, '1')
+})
+
+test('ans of a random draw is the value that was shown', () => {
+  const drawn = calculate('random()', {})
+  assert.equal(calculate('ans', withAns({}, drawn.ans)).numeric, drawn.numeric)
+})
+
+test('repeated ans+ans on a quantity stays short and keeps its value', () => {
+  let ans = calculate('1/3 m', {}).ans ?? ''
+  let last = calculate('1/3 m', {})
+  for (let i = 0; i < 10; i++) {
+    last = calculate('ans+ans', withAns({}, ans))
+    ans = last.ans ?? ''
+  }
+  assert.ok(ans.length < 200, ans)
+  assert.ok(last.numeric.startsWith('341.333'), last.numeric)
+})
+
+test('a free-variable result too long for ans stores a marker, and using it is an error', () => {
+  let ans = calculate('x+1', {}).ans ?? ''
+  let failure: Error | undefined
+  for (let i = 0; i < 10 && failure === undefined; i++) {
+    try {
+      ans = calculate('ans*ans', withAns({}, ans)).ans ?? ''
+    } catch (e) {
+      failure = e as Error
+    }
+  }
+  assert.equal(ans, '')
+  assert.match(failure?.message ?? '', /too long for ans/)
+})

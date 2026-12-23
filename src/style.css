@@ -172,6 +172,7 @@ nav button[aria-selected='true'] {
   text-align: inherit;
   -webkit-tap-highlight-color: transparent;
   cursor: pointer;
+  user-select: text;
 }
 
 .recall-input:active,
@@ -979,6 +980,9 @@ nav button span {
     border-block: var(--recall-pad) solid transparent;
     margin-block: calc(-1 * var(--recall-pad));
     background-clip: padding-box;
+
+    /* the clip follows the inner edge, so the vertical radius grows by the border to keep the corners */
+    border-radius: var(--radius) / calc(var(--radius) + var(--recall-pad));
   }
 
   /* flex keeps the negative margins from collapsing into each other, so the entries keep their height */

@@ -211,5 +211,12 @@ test('repeated ans*ans in the history keeps each stored ans short', () => {
   app.run(['2', ...Array<string>(6).fill('ans*ans')])
   const last = app.calc.history.at(-1)
   assert.equal(last?.symbolic, '18446744073709551616')
-  assert.equal(last?.ans, '18446744073709551616')
+  assert.ok((last?.ans ?? '').length < 60, last?.ans)
+})
+
+test('a result too long for ans blocks an older ans instead of silently using it', () => {
+  const app = freshApp()
+  const entries = app.run(['5', 'x+1', ...Array<string>(8).fill('ans*ans')])
+  assert.match(entries.at(-1)?.error ?? '', /too long for ans/)
+  assert.equal(app.calc.ans, '')
 })
