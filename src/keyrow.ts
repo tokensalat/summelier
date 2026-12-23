@@ -26,14 +26,29 @@ export const KEYROW: readonly MathKey[] = [
 ]
 
 const LETTER = /[a-z]/i
+const DIGIT = /\d/
+const NAME_CHARACTER = /[a-z\d]/i
+
+/** A star before the key: letters would fuse into one name, and 2e would read as an exponent. */
+function leadStar(before: string, insert: string): string {
+  const left = before.slice(-1)
+  const first = insert.charAt(0)
+  const fusesNames = LETTER.test(left) && LETTER.test(first)
+  const readsExponent = DIGIT.test(left) && first === 'e'
+  return fusesNames || readsExponent ? '*' : ''
+}
+
+/** A star after the key: a name ending in a letter would absorb a following letter or digit. */
+function trailStar(insert: string, after: string): string {
+  return LETTER.test(insert.slice(-1)) && NAME_CHARACTER.test(after.charAt(0)) ? '*' : ''
+}
 
 /** Replaces text[start:end] with the key, and puts the caret where the key says. */
 export function insertKey(text: string, start: number, end: number, key: MathKey): TextEdit {
   const before = text.slice(0, start)
   const after = text.slice(end)
-  // letters next to each other would read as one name, so a star goes between them
-  const lead = LETTER.test(before.slice(-1)) && LETTER.test(key.insert.charAt(0)) ? '*' : ''
-  const trail = LETTER.test(key.insert.slice(-1)) && LETTER.test(after.charAt(0)) ? '*' : ''
+  const lead = leadStar(before, key.insert)
+  const trail = trailStar(key.insert, after)
   const caret = start + lead.length + (key.caret ?? key.insert.length)
   return { text: before + lead + key.insert + trail + after, caret }
 }

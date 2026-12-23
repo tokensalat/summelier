@@ -79,6 +79,40 @@ test('no star next to digits, brackets, operators or the ends of the text', () =
   assert.deepEqual(insertKey('', 0, 0, key('π')), { text: 'pi', caret: 2 })
 })
 
+test('an e key after a digit gets a star, so 2e is not read as an exponent', () => {
+  assert.deepEqual(insertKey('2', 1, 1, key('e')), { text: '2*e', caret: 3 })
+})
+
+test('an e key between digits gets a star on both sides', () => {
+  assert.deepEqual(insertKey('22', 1, 1, key('e')), { text: '2*e*2', caret: 3 })
+})
+
+test('an e key before a digit gets a star after it, so e2 is not one name', () => {
+  assert.deepEqual(insertKey('2', 0, 0, key('e')), { text: 'e*2', caret: 1 })
+})
+
+test('a letter key before a digit gets a star after it', () => {
+  assert.deepEqual(insertKey('2', 0, 0, key('x')), { text: 'x*2', caret: 1 })
+  assert.deepEqual(insertKey('3', 0, 0, key('π')), { text: 'pi*3', caret: 2 })
+})
+
+test('a digit before x, pi or a function key stays implicit, with no star', () => {
+  assert.deepEqual(insertKey('2', 1, 1, key('x')), { text: '2x', caret: 2 })
+  assert.deepEqual(insertKey('2', 1, 1, key('π')), { text: '2pi', caret: 3 })
+  assert.deepEqual(insertKey('2', 1, 1, key('√')), { text: '2sqrt()', caret: 6 })
+})
+
+test('a closing bracket before e gets no star, since (1)e already multiplies', () => {
+  assert.deepEqual(insertKey('(1)', 3, 3, key('e')), { text: '(1)e', caret: 4 })
+})
+
+test('a starred e between digits evaluates as a product, not as an exponent', () => {
+  const starred = insertKey('22', 1, 1, key('e')).text
+  assert.equal(starred, '2*e*2')
+  assert.ok(Math.abs(Number(calculate(starred, {}).numeric) - 4 * Math.E) < 1e-9)
+  assert.equal(calculate('2e2', {}).numeric, '200')
+})
+
 test('a letter key replaces a selection and takes the stars from its edges', () => {
   assert.deepEqual(insertKey('x+y', 1, 2, key('π')), { text: 'x*pi*y', caret: 4 })
 })
