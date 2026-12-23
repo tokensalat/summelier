@@ -1,13 +1,5 @@
-import {
-  isConstantNode,
-  isFunctionNode,
-  isOperatorNode,
-  isSymbolNode,
-  parse,
-  Unit,
-  type MathNode,
-} from 'mathjs'
-import { expand, funcOf, isConstant, type Vars } from './engine.ts'
+import { isFunctionNode, isSymbolNode, parse, Unit, type MathNode } from 'mathjs'
+import { expand, funcOf, unknowns, type Vars } from './engine.ts'
 
 export type Point = [number, number]
 
@@ -19,22 +11,13 @@ export interface Curve {
   at(x: number, params: Record<string, number>): number
 }
 
-/** Constants that are also one-letter unit names. */
-const CONSTANT_LETTERS = new Set(['e', 'i'])
+/** x values at which a curve is tried, with every slider at 1, to see whether it draws anything. */
+const SAMPLES = [-7.3, -2.1, -0.4, 0.7, 1.9, 4.6, 9.2]
 
-/** A one-letter unit such as b (bit) or m (metre): a parameter in a plot that uses no units. */
-const isParameterUnit = (name: string) =>
-  name.length === 1 && !CONSTANT_LETTERS.has(name) && Unit.isValuelessUnit(name)
+/** A one-letter unit such as b (bit) or m (metre); e and i are not units. */
+const isUnitLetter = (name: string) => name.length === 1 && Unit.isValuelessUnit(name)
 
-const isUnitSymbol = (node: MathNode) => isSymbolNode(node) && Unit.isValuelessUnit(node.name)
-
-/** `2b` and `3t` are a number times a parameter; `x m` and `m x` multiply in a unit. */
-const isUnitProduct = (node: MathNode) =>
-  isOperatorNode(node) &&
-  node.implicit === true &&
-  !(isConstantNode(node.args[0]) && typeof node.args[0].value === 'number')
-
-/** The written input and the bodies of the stored functions it calls, so their names count too. */
+/** The written input and the bodies of the stored functions it calls: what the user typed. */
 function writtenTrees(node: MathNode, vars: Vars, seen: Set<string> = new Set()): MathNode[] {
   const bodies: MathNode[] = []
   node.traverse((n) => {
@@ -47,50 +30,47 @@ function writtenTrees(node: MathNode, vars: Vars, seen: Set<string> = new Set())
   return [node, ...bodies]
 }
 
-/**
- * True when the written text works in units: a multi-letter unit, a conversion, a number or unit call,
- * or a unit letter multiplied in by juxtaposition (`x m`). Stored values are not looked at.
- */
-function usesUnits(node: MathNode): boolean {
-  let found = false
-  node.traverse((n, path) => {
-    if (isSymbolNode(n) && path !== 'fn' && n.name.length > 1 && Unit.isValuelessUnit(n.name))
-      found = true
-    if (isOperatorNode(n) && (n.fn === 'to' || (isUnitProduct(n) && n.args.some(isUnitSymbol))))
-      found = true
-    if (
-      isFunctionNode(n) &&
-      (n.fn.name === 'unit' || (n.fn.name === 'number' && n.args.length === 2))
-    )
-      found = true
-  })
-  return found
-}
-
-/** One-letter unit names the written text uses as parameters; a stored value of the same name wins. */
-function unitParameters(trees: MathNode[], vars: Vars): Set<string> {
+/** One-letter unit names typed in the input or a called function; a stored variable of the name wins. */
+function typedUnitLetters(node: MathNode, vars: Vars): Set<string> {
   const names = new Set<string>()
-  for (const tree of trees)
+  for (const tree of writtenTrees(node, vars))
     tree.traverse((n, path) => {
-      if (
-        isSymbolNode(n) &&
-        path !== 'fn' &&
-        isParameterUnit(n.name) &&
-        !Object.hasOwn(vars, n.name)
-      )
+      if (isSymbolNode(n) && path !== 'fn' && isUnitLetter(n.name) && !Object.hasOwn(vars, n.name))
         names.add(n.name)
     })
   return names
 }
 
-/** Names in source order: non-constants, and the unit parameters. */
-function plotNames(node: MathNode, parameters: ReadonlySet<string>): string[] {
+/** The names among `wanted` that appear in `node`, in source order. */
+function namesInOrder(node: MathNode, wanted: ReadonlySet<string>): string[] {
   const names: string[] = []
   node.traverse((n, path) => {
-    if (!isSymbolNode(n) || path === 'fn' || names.includes(n.name)) return
-    if (parameters.has(n.name) || !isConstant(n.name)) names.push(n.name)
+    if (isSymbolNode(n) && path !== 'fn' && wanted.has(n.name) && !names.includes(n.name))
+      names.push(n.name)
   })
   return names
+}
+
+const sliders = (names: string[]) => Object.fromEntries(names.map((name) => [name, 1]))
+
+/** A curve over `names`: x is the variable, the rest are sliders that `at` reads only for this curve. */
+function curveOf(node: MathNode, names: string[]): Curve {
+  const x = names.includes('x') ? 'x' : (names[0] ?? 'x')
+  const free = names.filter((n) => n !== x)
+  const code = node.compile()
+  return {
+    x,
+    free,
+    at(v, params) {
+      const own = Object.fromEntries(free.map((name) => [name, params[name]]))
+      try {
+        const y: unknown = code.evaluate({ ...own, [x]: v })
+        return typeof y === 'number' ? y : Number.NaN // complex results are simply not drawn
+      } catch {
+        return Number.NaN
+      }
+    },
+  }
 }
 
 /** Turn an expression (or a bare function name like `f`) into something callable. */
@@ -101,28 +81,15 @@ export function plan(src: string, vars: Vars): Curve {
     const f = funcOf(vars, node.name)
     if (f) node = parse(`${f.name}(${f.params.join(', ')})`)
   }
-  const trees = writtenTrees(node, vars)
-  const parameters = trees.some(usesUnits) ? new Set<string>() : unitParameters(trees, vars)
   // a stored x (x = 2+4) must not turn the plot into a constant
   const expanded = expand(node, Object.fromEntries(Object.entries(vars).filter(([k]) => k !== 'x')))
-  const names = plotNames(expanded, parameters)
-  const x = names.includes('x') ? 'x' : (names[0] ?? 'x')
-  const free = names.filter((n) => n !== x)
-  const code = expanded.compile()
-  return {
-    x,
-    free,
-    at(v, params) {
-      // only this curve's own sliders, so another curve's slider cannot replace a unit
-      const own = Object.fromEntries(free.map((name) => [name, params[name]]))
-      try {
-        const y: unknown = code.evaluate({ ...own, [x]: v })
-        return typeof y === 'number' ? y : Number.NaN // complex results are simply not drawn
-      } catch {
-        return Number.NaN
-      }
-    },
-  }
+  const names = unknowns(expanded)
+  const curve = curveOf(expanded, names)
+  const drawsSomething = SAMPLES.some((v) => Number.isFinite(curve.at(v, sliders(curve.free))))
+  if (drawsSomething) return curve
+  // nothing drawn: a unit letter the user typed was read as a unit, so it is a slider instead
+  const wanted = new Set([...names, ...typedUnitLetters(node, vars)])
+  return curveOf(expanded, namesInOrder(expanded, wanted))
 }
 
 /**

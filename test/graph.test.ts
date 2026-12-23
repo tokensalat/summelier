@@ -89,9 +89,9 @@ test('a stored function with units keeps them when plotted by name', () => {
   assert.equal(c.at(2, {}), 200)
 })
 
-test('a to conversion or a number call with a unit keeps units', () => {
-  assert.deepEqual(plan('(x+b) to m', {}).free, [])
-  assert.deepEqual(plan('number(x+b, m)', {}).free, [])
+test('a conversion that draws nothing gives sliders for its unit letters', () => {
+  assert.deepEqual(plan('(x+b) to m', {}).free, ['b', 'm'])
+  assert.deepEqual(plan('number(x+b, m)', {}).free, ['b', 'm'])
 })
 
 test('a slider of another curve does not replace a unit of the same name', () => {
@@ -111,6 +111,60 @@ test('a number times a one-letter name is a parameter, not a unit', () => {
   assert.equal(plan('3t+a', {}).x, 't')
   assert.deepEqual(plan('3t+a', {}).free, ['a'])
   assert.equal(plan('3t+a', {}).at(2, { a: 1 }), 7)
-  assert.deepEqual(plan('5 N*x/(1 N)', {}).free, ['N'])
-  assert.equal(plan('5 N*x/(1 N)', {}).at(2, { N: 1 }), 10)
+  assert.deepEqual(plan('5 N*x/(1 N)', {}).free, [])
+  assert.equal(plan('5 N*x/(1 N)', {}).at(2, {}), 10)
+})
+
+test('a unit letter multiplied in by juxtaposition with no value is a slider', () => {
+  const c = plan('m x+b', {})
+  assert.deepEqual(c.free, ['m', 'b'])
+  assert.equal(c.at(2, { m: 2, b: 1 }), 5)
+})
+
+test('a unit letter times sin(x) is a slider', () => {
+  const c = plan('A sin(x)', {})
+  assert.deepEqual(c.free, ['A'])
+  assert.ok(Math.abs(c.at(Math.PI / 2, { A: 3 }) - 3) < 1e-12)
+})
+
+test('a unit letter inside sin(2 pi t) is the variable', () => {
+  const c = plan('sin(2 pi t)', {})
+  assert.equal(c.x, 't')
+  assert.deepEqual(c.free, [])
+  assert.ok(Math.abs(c.at(0.25, {}) - 1) < 1e-12)
+})
+
+test('a leading minus on a number times a unit letter gives a slider', () => {
+  const c = plan('-2b+x', {})
+  assert.deepEqual(c.free, ['b'])
+  assert.equal(c.at(1, { b: 3 }), -5)
+})
+
+test('a power of a unit letter with a coefficient gives sliders for both letters', () => {
+  const c = plan('1/2 g t^2', {})
+  assert.deepEqual([c.x, ...c.free].sort(), ['g', 't'])
+})
+
+test('a stored function whose body has unit letters is plotted with sliders', () => {
+  const c = plan('f', { f: 'f(x) = m x+b' })
+  assert.deepEqual(c.free, ['m', 'b'])
+  assert.equal(c.at(2, { m: 2, b: 1 }), 5)
+})
+
+test('a stored unit value gives no slider and keeps its units', () => {
+  const c = plan('x*d/s', { d: '5 h' })
+  assert.deepEqual(c.free, [])
+  assert.equal(c.at(2, {}), 36000)
+})
+
+test('a product of hours over seconds is 7200 at x = 2', () => {
+  const c = plan('x*(1 h)/(1 s)', {})
+  assert.deepEqual(c.free, [])
+  assert.equal(c.at(2, {}), 7200)
+})
+
+test('x*1 m/m has no slider', () => {
+  const c = plan('x*1 m/m', {})
+  assert.deepEqual(c.free, [])
+  assert.equal(c.at(2, {}), 2)
 })
