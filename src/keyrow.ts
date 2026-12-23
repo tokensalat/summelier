@@ -37,3 +37,23 @@ export function insertKey(text: string, start: number, end: number, key: MathKey
   const caret = start + lead.length + (key.caret ?? key.insert.length)
   return { text: before + lead + key.insert + trail + after, caret }
 }
+
+/** The caret span of a text field; a null end means the field reports no selection. */
+export interface SelectedText {
+  readonly selectionStart: number | null
+  readonly selectionEnd: number | null
+}
+
+/** Inserts at the selection of `field`; with no field, or no selection, the key goes at the end. */
+export function insertAtSelection(
+  text: string,
+  field: SelectedText | null | undefined,
+  key: MathKey,
+): TextEdit {
+  return insertKey(
+    text,
+    field?.selectionStart ?? text.length,
+    field?.selectionEnd ?? text.length,
+    key,
+  )
+}

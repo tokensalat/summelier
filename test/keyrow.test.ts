@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { KEYROW, insertKey, type MathKey } from '../src/keyrow.ts'
+import { KEYROW, insertAtSelection, insertKey, type MathKey } from '../src/keyrow.ts'
 import { calculate } from '../src/engine.ts'
 
 const key = (label: string): MathKey => {
@@ -81,4 +81,18 @@ test('no star next to digits, brackets, operators or the ends of the text', () =
 
 test('a letter key replaces a selection and takes the stars from its edges', () => {
   assert.deepEqual(insertKey('x+y', 1, 2, key('π')), { text: 'x*pi*y', caret: 4 })
+})
+
+test('a key with no input inserts at the end of the text', () => {
+  assert.deepEqual(insertAtSelection('2+', null, key('x')), { text: '2+x', caret: 3 })
+})
+
+test('a key with no selection reported inserts at the end of the text', () => {
+  const unreported = { selectionStart: null, selectionEnd: null }
+  assert.deepEqual(insertAtSelection('2+', unreported, key('x')), { text: '2+x', caret: 3 })
+})
+
+test('a key replaces the selection it is given', () => {
+  const selected = { selectionStart: 2, selectionEnd: 3 }
+  assert.deepEqual(insertAtSelection('2 + 3', selected, key('x')), { text: '2 x 3', caret: 3 })
 })

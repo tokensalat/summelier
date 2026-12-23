@@ -14,7 +14,7 @@ import {
   type PasteForm,
 } from './recall'
 import { editorKeyAction, finderKeyAction, finderRows } from './keys'
-import { KEYROW, insertKey, type MathKey } from './keyrow'
+import { KEYROW, insertAtSelection, type MathKey } from './keyrow'
 import {
   COMMANDS,
   commandStep,
@@ -250,11 +250,10 @@ function pasteHandle(handle: string, form: PasteForm) {
 
 // a key goes in at the caret or over a selection, and the input keeps focus so the soft keyboard stays open
 function press(key: MathKey) {
-  if (search.value) return pressInSearch(key)
+  const current = search.value
+  if (current) return pressInSearch(current, key)
   cancelCommand()
-  const start = field.value?.selectionStart ?? input.value.length
-  const end = field.value?.selectionEnd ?? input.value.length
-  const edit = insertKey(input.value, start, end, key)
+  const edit = insertAtSelection(input.value, field.value, key)
   input.value = edit.text
   setCaret(edit.caret)
   reset()
@@ -262,16 +261,12 @@ function press(key: MathKey) {
 }
 
 // while the finder is open, a key edits its query and the search input keeps focus, so the finder stays open
-function pressInSearch(key: MathKey) {
-  const current = search.value
+function pressInSearch(current: NonNullable<typeof search.value>, key: MathKey) {
   const query = searchField.value
-  if (!current || !query) return
-  const start = query.selectionStart ?? current.query.length
-  const end = query.selectionEnd ?? current.query.length
-  const edit = insertKey(current.query, start, end, key)
+  const edit = insertAtSelection(current.query, query, key)
   current.query = edit.text
   current.skip = 0
-  void nextTick(() => query.setSelectionRange(edit.caret, edit.caret))
+  void nextTick(() => query?.setSelectionRange(edit.caret, edit.caret))
 }
 
 const hintParts = computed(() => dockHint(cmd.value, settings.activeLeader, settings.activeKeys))
