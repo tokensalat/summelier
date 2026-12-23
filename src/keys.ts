@@ -53,6 +53,24 @@ export function finderKeyAction(press: KeyPress): FinderAction {
   return NONE
 }
 
+export type CompletionAction =
+  { type: 'none' } | { type: 'move'; dir: 1 | -1 } | { type: 'accept' } | { type: 'dismiss' }
+
+/**
+ * While name suggestions show: arrows move the choice, Tab accepts (the first when none is chosen),
+ * Enter accepts only a chosen one, Escape dismisses. Everything else keeps its usual meaning.
+ */
+export function completionKeyAction(press: KeyPress, hasChoice: boolean): CompletionAction {
+  if (press.isComposing) return NONE
+  if (press.key === 'Escape') return { type: 'dismiss' }
+  if (press.key === 'Tab') return plainPress(press) ? { type: 'accept' } : NONE
+  if (press.key === 'Enter') return hasChoice && plainPress(press) ? { type: 'accept' } : NONE
+  if (!plainPress(press)) return NONE
+  if (press.key === 'ArrowDown' || press.key === 'ArrowRight') return { type: 'move', dir: 1 }
+  if (press.key === 'ArrowUp' || press.key === 'ArrowLeft') return { type: 'move', dir: -1 }
+  return NONE
+}
+
 /** The newest `visible` matches from `skip` back, newest at the bottom, each with its index. */
 export function finderRows<T>(
   hits: readonly T[],

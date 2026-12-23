@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
+  completionKeyAction,
   editorKeyAction,
   finderKeyAction,
   finderRows,
@@ -147,4 +148,42 @@ test('finderRows keeps the selected match inside the window', () => {
 
 test('finderRows of no matches is empty', () => {
   assert.deepEqual(finderRows([], 0, 8), [])
+})
+
+test('arrows move the name suggestions, Right and Down forwards, Left and Up back', () => {
+  assert.deepEqual(completionKeyAction(press('ArrowDown'), false), { type: 'move', dir: 1 })
+  assert.deepEqual(completionKeyAction(press('ArrowRight'), true), { type: 'move', dir: 1 })
+  assert.deepEqual(completionKeyAction(press('ArrowUp'), false), { type: 'move', dir: -1 })
+  assert.deepEqual(completionKeyAction(press('ArrowLeft'), true), { type: 'move', dir: -1 })
+})
+
+test('a shifted arrow keeps its usual meaning, not the suggestion move', () => {
+  assert.deepEqual(completionKeyAction(press('ArrowUp', { shiftKey: true }), false), {
+    type: 'none',
+  })
+})
+
+test('Tab accepts a suggestion, Shift+Tab keeps moving focus', () => {
+  assert.deepEqual(completionKeyAction(press('Tab'), false), { type: 'accept' })
+  assert.deepEqual(completionKeyAction(press('Tab', { shiftKey: true }), false), { type: 'none' })
+})
+
+test('Enter accepts only a suggestion the user chose with the arrows', () => {
+  assert.deepEqual(completionKeyAction(press('Enter'), true), { type: 'accept' })
+  assert.deepEqual(completionKeyAction(press('Enter'), false), { type: 'none' })
+})
+
+test('Shift+Enter is a newline even with a suggestion chosen', () => {
+  assert.deepEqual(completionKeyAction(press('Enter', { shiftKey: true }), true), { type: 'none' })
+})
+
+test('Escape dismisses the suggestions', () => {
+  assert.deepEqual(completionKeyAction(press('Escape'), false), { type: 'dismiss' })
+})
+
+test('other keys, and keys during IME composition, are not suggestion keys', () => {
+  assert.deepEqual(completionKeyAction(press('a'), false), { type: 'none' })
+  assert.deepEqual(completionKeyAction(press('Tab', { isComposing: true }), false), {
+    type: 'none',
+  })
 })

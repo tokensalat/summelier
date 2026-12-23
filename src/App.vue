@@ -18,7 +18,15 @@ import {
   type PasteForm,
   type TextEdit,
 } from './recall'
-import { editorKeyAction, finderKeyAction, finderRows } from './keys'
+import { completionKeyAction, editorKeyAction, finderKeyAction, finderRows } from './keys'
+import {
+  acceptCompletion,
+  candidatesFor,
+  completionsFor,
+  identifierAt,
+  type Completion,
+  type Identifier,
+} from './completion'
 import { KEYROW, insertAtSelection, type MathKey } from './keyrow'
 import {
   COMMANDS,
@@ -227,15 +235,20 @@ watch(tab, () => {
 onMounted(() => {
   window.addEventListener('pointerdown', onWindowPointerDown)
   window.addEventListener('keydown', onWindowKeyDown)
+  document.addEventListener('selectionchange', trackCaret)
 })
 onUnmounted(() => {
   window.removeEventListener('pointerdown', onWindowPointerDown)
   window.removeEventListener('keydown', onWindowKeyDown)
+  document.removeEventListener('selectionchange', trackCaret)
   cancelLongPress()
 })
 
 function setCaret(position: number) {
-  void nextTick(() => field.value?.setSelectionRange(position, position))
+  void nextTick(() => {
+    field.value?.setSelectionRange(position, position)
+    trackCaret()
+  })
 }
 
 function caretToEnd() {
@@ -408,6 +421,7 @@ function typedLead(e: InputEvent, el: HTMLTextAreaElement): TextEdit | undefined
 // Enter submits, Shift+Enter inserts a newline, Up/Down browse history from the first/last line
 function onKey(e: KeyboardEvent) {
   if (cmd.value) return onCommandKey(e)
+  if (suggestions.value.length && onSuggestionKey(e)) return
   const el = e.currentTarget as HTMLTextAreaElement
   const action = editorKeyAction(e, {
     text: el.value,
@@ -439,6 +453,99 @@ function onSearchKey(e: KeyboardEvent) {
 }
 
 const onGraph = computed(() => tab.value === 'Graph')
+
+// name suggestions: the name that ends at the caret, while the input has focus and no other mode holds the keys
+const caret = ref({ start: 0, end: 0 })
+const focused = ref(false)
+const dismissedKey = ref('')
+const chosen = ref<number | null>(null)
+
+function trackCaret() {
+  const el = field.value
+  if (el) caret.value = { start: el.selectionStart, end: el.selectionEnd }
+}
+
+const spanKey = (span: Identifier) => `${span.start}:${span.word}`
+
+// Esc hides the list for this name only: a changed name, or another place, shows it again
+const typedName = computed(() => {
+  const { start, end } = caret.value
+  if (!focused.value || start !== end || cmd.value || search.value) return undefined
+  const span = identifierAt(input.value, start)
+  return span && spanKey(span) !== dismissedKey.value ? span : undefined
+})
+
+// units follow a number on the calculator; on the Graph tab they would not plot
+const candidates = computed(() => {
+  const all = candidatesFor(store.vars, Boolean(store.ans))
+  return onGraph.value ? all.filter((c) => c.kind !== 'unit') : all
+})
+
+const suggestions = computed(() => {
+  const span = typedName.value
+  return span ? completionsFor(span.word, candidates.value) : []
+})
+
+// a new name starts with no choice, so Enter submits again until an arrow picks one
+watch(
+  () => typedName.value && spanKey(typedName.value),
+  () => {
+    chosen.value = null
+  },
+)
+
+function onSuggestionKey(e: KeyboardEvent): boolean {
+  const action = completionKeyAction(e, chosen.value !== null)
+  if (action.type === 'none') return false
+  e.preventDefault()
+  if (action.type === 'move') moveChoice(action.dir)
+  else if (action.type === 'accept') acceptSuggestion(chosen.value ?? 0)
+  else dismissSuggestions()
+  return true
+}
+
+// the first move from no choice lands on the first chip (Down) or the last (Up)
+function moveChoice(dir: 1 | -1) {
+  const last = suggestions.value.length - 1
+  const from = chosen.value ?? (dir === 1 ? -1 : last + 1)
+  chosen.value = Math.min(Math.max(from + dir, 0), last)
+}
+
+function acceptSuggestion(index: number) {
+  const span = typedName.value
+  const picked = suggestions.value[index]
+  if (!span || !picked) return
+  const edit = acceptCompletion(input.value, span, picked)
+  input.value = edit.text
+  setCaret(edit.caret)
+  reset()
+  chosen.value = null
+}
+
+function dismissSuggestions() {
+  const span = typedName.value
+  if (span) dismissedKey.value = spanKey(span)
+  chosen.value = null
+}
+
+function suggestionLabel(suggestion: Completion) {
+  return suggestion.kind === 'function' ? `${suggestion.name}()` : suggestion.name
+}
+
+function onInput() {
+  reset()
+  trackCaret()
+}
+
+function onFocus() {
+  focused.value = true
+  trackCaret()
+}
+
+function onBlur() {
+  focused.value = false
+  cancelCommand()
+}
 
 function clear() {
   if (onGraph.value) graph.clear()
@@ -612,6 +719,7 @@ Variables:
 Keys:
   Enter             run (Shift+Enter: new line)
   Up / Down         browse earlier inputs
+  Tab               accept a name suggestion
   Keyboard: type {{ settings.activeLeader }}, then a
             command key (see Settings → Keyboard).</pre>
         <section class="changelog">
@@ -801,6 +909,22 @@ Keys:
           <small>{{ hits.length ? search.skip + 1 : 0 }}/{{ hits.length }}</small>
         </label>
       </div>
+      <div v-else-if="suggestions.length" class="finder">
+        <ul id="suggestions" role="listbox" aria-label="Name suggestions" class="chips">
+          <li
+            v-for="(s, i) in suggestions"
+            :id="`suggestion-${i}`"
+            :key="s.name"
+            role="option"
+            :aria-selected="i === chosen"
+            :class="{ on: i === chosen }"
+            @pointerdown.prevent
+            @click="acceptSuggestion(i)"
+          >
+            {{ suggestionLabel(s) }}
+          </li>
+        </ul>
+      </div>
 
       <div class="keyrow" role="toolbar" aria-label="Math keys">
         <!-- pointerdown.prevent keeps focus in the textarea, so a tap does not close the soft keyboard -->
@@ -852,10 +976,16 @@ Keys:
           autocorrect="off"
           spellcheck="false"
           enterkeyhint="go"
-          @input="reset"
+          aria-autocomplete="list"
+          :aria-controls="suggestions.length ? 'suggestions' : undefined"
+          :aria-activedescendant="chosen === null ? undefined : `suggestion-${chosen}`"
+          @input="onInput"
           @beforeinput="onBeforeInput"
           @keydown="onKey"
-          @blur="cancelCommand"
+          @keyup="trackCaret"
+          @click="trackCaret"
+          @focus="onFocus"
+          @blur="onBlur"
         />
         <button type="submit" aria-label="Enter" title="Enter (Shift+Enter for a new line)">
           ↵

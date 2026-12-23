@@ -735,6 +735,32 @@ nav button span {
   font-size: 1rem;
 }
 
+/* name suggestions sit in the finder's place above the input */
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  list-style: none;
+}
+
+.chips li {
+  padding: 0.2rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font:
+    0.95rem ui-monospace,
+    monospace;
+  cursor: pointer;
+}
+
+.chips li.on {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
 .graph {
   display: flex;
   flex: 1;
@@ -968,6 +994,12 @@ nav button span {
   .matches li {
     min-height: 2.75rem;
     align-items: center;
+  }
+
+  .chips li {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
   }
 
   /* 44px tap area: a transparent border adds the height; the start margin takes back one border, the entries keep their size.

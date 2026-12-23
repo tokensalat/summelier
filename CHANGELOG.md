@@ -1,3 +1,10 @@
+## Autocomplete names while typing (#23)
+
+- Type two letters of a name to see matching variables, functions, `ans`, `pi` and units as chips above the input.
+- Tap a chip or press Tab to insert it. A function goes in with its bracket, as in `sqrt(`.
+- Arrow keys pick a chip; then Enter inserts it instead of running the line. Esc hides the chips until the name changes.
+- Units are suggested on the calculator, not on the Graph tab.
+
 ## Reuse earlier results and inputs (#22)
 
 - `ans` stands for the last result, as in `sqrt(ans)`.
