@@ -398,3 +398,49 @@ test('a result math.js cannot write as an expression shows the input instead', (
   assert.equal(calculate('size([1,2;3,4])', {}).symbolic, 'size([[1, 2], [3, 4]])')
   assert.equal(calculate('lup([1,2;3,4])', {}).symbolic, 'lup([[1, 2], [3, 4]])')
 })
+
+test('a scaled quadratic keeps both roots and stores neither', () => {
+  const r = calculate('3*(x^2-1e6*x+1) = 0', {}, true)
+  assert.equal(countRoots(r.symbolic), 2)
+  assert.equal(r.define, undefined)
+})
+
+test('a quadratic with a large constant keeps both roots and stores neither', () => {
+  const r = calculate('x*(x-1e5) = 1', {}, true)
+  assert.equal(countRoots(r.symbolic), 2)
+  assert.equal(r.define, undefined)
+})
+
+test('a cubic with a large constant keeps all three roots and stores none', () => {
+  const r = calculate('(x^3+x-1e8)/2 = 0', {}, true)
+  assert.equal(countRoots(r.symbolic), 3)
+  assert.equal(r.define, undefined)
+})
+
+test('a tangent equal to a large value still has a root', () => {
+  const r = calculate('tan(x) = 1e10', {}, true)
+  assert.ok(r.symbolic.startsWith('x = '), r.symbolic)
+  assert.equal(r.define, undefined)
+})
+
+test('a root where a sub-expression is undefined is dropped', () => {
+  assert.throws(() => calculate('x+1/(x-2) = 2+1/(x-2)', {}), /Can't solve for x/)
+  assert.throws(() => calculate('x+log(x) = log(x)', {}), /Can't solve for x/)
+})
+
+test('a branch-sensitive power that math.js evaluates to another value rejects its root', () => {
+  assert.throws(() => calculate('1e9+x^(1/3) = 1e9-2', {}), /Can't solve for x/)
+  assert.throws(() => calculate('x*1e-13 = (-8)^(1/3)*1e-13', {}), /Can't solve for x/)
+})
+
+test('a result math.js cannot print as an expression keeps its numeric text', () => {
+  const r = calculate('size([1,2;3,4])', {})
+  assert.equal(r.numeric, '2,2')
+  assert.equal(r.symbolic, 'size([[1, 2], [3, 4]])')
+})
+
+test('an object result never shows as [object Object] in the symbolic form', () => {
+  const r = calculate('eigs([1,2;3,4])', {})
+  assert.ok(!r.symbolic.includes('[object'), r.symbolic)
+  assert.equal(r.symbolic, 'eigs([[1, 2], [3, 4]])')
+})

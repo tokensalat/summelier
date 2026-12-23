@@ -11,7 +11,6 @@ import {
   isFunctionAssignmentNode,
   isFunctionNode,
   isOperatorNode,
-  isParenthesisNode,
   isSymbolNode,
   isUnit,
   parse,
@@ -19,6 +18,7 @@ import {
   Unit,
   type FunctionAssignmentNode,
   type MathNode,
+  type MathNumericType,
   type MathType,
 } from 'mathjs'
 import { ReservedNameError, toMathJson } from './mathjson.ts'
@@ -139,10 +139,10 @@ function involvesUnits(node: MathNode): boolean {
   )
 }
 
-/** The value of a node math.js can evaluate on its own; undefined for free symbols or unknown functions. */
-function constantValue(node: MathNode): unknown {
+/** The value of a node math.js can evaluate, given `scope`; undefined for free symbols or unknown functions. */
+function constantValue(node: MathNode, scope: Record<string, MathType> = {}): unknown {
   try {
-    return node.evaluate()
+    return node.evaluate(scope)
   } catch {
     return undefined
   }
@@ -152,12 +152,12 @@ function constantValue(node: MathNode): unknown {
  * A non-integer power of a negative or complex base has several complex values, and math.js picks one.
  * Integer and half-integer powers keep Compute Engine's answer, which math.js agrees with.
  */
-function isComplexPower(n: MathNode): boolean {
+function isComplexPower(n: MathNode, scope: Record<string, MathType> = {}): boolean {
   if (!isOperatorNode(n) || n.fn !== 'pow') return false
   const [base, exponent] = n.args
-  const power = constantValue(exponent)
+  const power = constantValue(exponent, scope)
   if (typeof power !== 'number' || Number.isInteger(2 * power)) return false
-  const value = constantValue(base)
+  const value = constantValue(base, scope)
   return isComplex(value) || (typeof value === 'number' && value < 0)
 }
 
@@ -199,8 +199,8 @@ function describeWithMathJs(node: MathNode, inputTex: string): Result {
     return echo(node, inputTex)
   }
   const numeric = isUnit(value) ? value.format({ precision: 14 }) : String(value)
-  // results such as a decomposition print as objects, not as math.js syntax
-  if (!parses(numeric)) return echo(node, inputTex)
+  // an object or a list of lists prints as text math.js cannot read back, so the input stands in
+  if (!parses(numeric) || numeric.includes('[object ')) return { ...echo(node, inputTex), numeric }
   return {
     inputTex,
     numeric,
@@ -273,53 +273,43 @@ function defineFunction(name: string, params: string[], rhs: string, offset: num
 /** For a single symbol, `solve` returns its roots as a list. */
 const isRootList = (found: unknown): found is readonly Expression[] => Array.isArray(found)
 
-type Verdict = 'holds' | 'fails' | 'unknown'
-
-interface Solution {
-  root: Expression
-  /** the root as math.js sees it: a number, or a complex */
-  value: MathType
-  verdict: Verdict
-}
-
-/** Sides agree to this fraction of the largest term; below it, rounding noise such as sin(pi). */
-const RELATIVE_TOLERANCE = 1e-8
-const ROUNDING_NOISE = 1e-12
-
-/** |value| as a double. math.js returns a number only for numbers and complex values. */
+/** |value| as a double; math.js gives a number only for numbers and complex values. */
 function magnitude(value: MathType): number {
   const size = abs(value)
   if (typeof size !== 'number') throw new TypeError('not a number')
   return size
 }
 
-/** The operands of the sums and differences in a node, signs dropped: their sizes set the noise. */
-function addends(node: MathNode): MathNode[] {
-  if (isParenthesisNode(node)) return addends(node.content)
-  if (isOperatorNode(node) && (node.fn === 'add' || node.fn === 'subtract'))
-    return node.args.flatMap((arg) => addends(arg))
-  if (isOperatorNode(node) && node.fn === 'unaryMinus') return addends(node.args[0])
-  return [node]
+/** NaN or infinite. Lists and quantities are not judged here. */
+function isBroken(value: MathType): boolean {
+  const size = abs(value)
+  return typeof size === 'number' && !Number.isFinite(size)
+}
+
+/** Every node of a tree except function names, which are not values. */
+function subexpressions(node: MathNode): MathNode[] {
+  const nodes: MathNode[] = []
+  node.traverse((n, path) => {
+    if (path !== 'fn') nodes.push(n)
+  })
+  return nodes
 }
 
 /**
- * math.js decides whether `root` solves `l = r`. A side that is NaN (0/0) means it does not;
- * the sides must agree to a tolerance scaled by the largest term, since large terms that cancel
- * leave rounding noise. Anything math.js cannot evaluate, or a root too large for a double, is unknown.
+ * A root is refuted only where math.js shows it is no solution: a sub-expression is undefined there
+ * (a pole, 0/0, log(0)), or a branch-sensitive power differs from the other side. A root math.js
+ * cannot evaluate, or one too large for a double, is kept.
  */
-function verdictAt(l: MathNode, r: MathNode, v: string, root: MathType): Verdict {
+function refutedAt(l: MathNode, r: MathNode, v: string, root: MathType): boolean {
   try {
-    if (!Number.isFinite(magnitude(root))) return 'unknown'
-    const valueAt = (node: MathNode): MathType => node.evaluate({ [v]: root })
-    const sides = [valueAt(l), valueAt(r)]
-    const sizes = [...sides, ...[l, r].flatMap(addends).map(valueAt)].map(magnitude)
-    if (sizes.some(Number.isNaN)) return 'fails'
-    if (!sizes.every(Number.isFinite)) return 'unknown'
-    const gap = magnitude(subtract(sides[0], sides[1]))
-    const scale = Math.max(...sizes)
-    return gap <= ROUNDING_NOISE || gap <= RELATIVE_TOLERANCE * scale ? 'holds' : 'fails'
+    if (!Number.isFinite(magnitude(root))) return false
+    const scope = { [v]: root }
+    const nodes = [l, r].flatMap(subexpressions)
+    if (nodes.some((n) => isBroken(n.evaluate(scope)))) return true
+    const branchSensitive = nodes.some((n) => isComplexPower(n, scope))
+    return branchSensitive && equal(l.evaluate(scope), r.evaluate(scope)) !== true
   } catch {
-    return 'unknown'
+    return false
   }
 }
 
@@ -329,18 +319,14 @@ function numericValueOf(root: Expression): MathType {
   return im === 0 ? re : complex(re, im)
 }
 
-/** Roots of `l = r` for `v` that math.js does not refute; undefined when none remain or a free symbol is left. */
-function rootsOf(l: MathNode, r: MathNode, v: string): Solution[] | undefined {
+/** Roots of `l = r` for `v` that are not refuted; undefined when none remain or a free symbol is left. */
+function rootsOf(l: MathNode, r: MathNode, v: string): Expression[] | undefined {
   try {
     const found = ce
       .expr(['Equal', toMathJson(l), toMathJson(r)], { form: 'raw' })
       .canonical.solve(v)
     if (isRootList(found) && found.every((root) => root.unknowns.length === 0)) {
-      const solutions = found.map((root) => {
-        const value = numericValueOf(root)
-        return { root, value, verdict: verdictAt(l, r, v, value) }
-      })
-      const kept = solutions.filter((solution) => solution.verdict !== 'fails')
+      const kept = found.filter((root) => !refutedAt(l, r, v, numericValueOf(root)))
       if (kept.length) return kept
     }
   } catch (e) {
@@ -361,22 +347,27 @@ function callsPeriodic(...nodes: MathNode[]): boolean {
   return found
 }
 
-/**
- * math.js recomputes stored values later, so the root's text must read back as its value there.
- * A periodic equation has infinitely many roots, so its one principal root is not the answer.
- */
-function storable(l: MathNode, r: MathNode, solution: Solution): boolean {
-  return (
-    solution.verdict === 'holds' &&
-    !callsPeriodic(l, r) &&
-    readsBack(solution.root.toString(), solution.value)
-  )
-}
+/** Stored values reproduce both sides to this fraction, so rounding in the root does not block storing. */
+const STORE_TOLERANCE = 1e-9
 
-function readsBack(text: string, value: MathType): boolean {
+const isScalar = (value: unknown): value is MathNumericType =>
+  typeof value === 'number' || isComplex(value)
+
+/**
+ * A stored value replaces the unknown in later input, so the text must evaluate and reproduce both
+ * sides. A periodic equation has infinitely many roots, so its one principal root is not the answer.
+ */
+function storable(l: MathNode, r: MathNode, v: string, text: string): boolean {
+  if (callsPeriodic(l, r)) return false
   try {
-    const gap = magnitude(subtract(evaluate(text), value))
-    return gap <= RELATIVE_TOLERANCE * magnitude(value)
+    const value: unknown = evaluate(str(parse(text)))
+    if (!isScalar(value)) return false
+    const scope = { [v]: value }
+    const [left, right] = [l.evaluate(scope), r.evaluate(scope)]
+    if (!isScalar(left) || !isScalar(right)) return false
+    const gap = magnitude(subtract(left, right))
+    const scale = Math.max(1, magnitude(left), magnitude(right))
+    return Number.isFinite(gap) && gap <= STORE_TOLERANCE * scale
   } catch {
     return false
   }
@@ -397,14 +388,14 @@ function solve(lhs: string, rhs: string, offset: number, vars: Vars, store: bool
       'Define all but one first, e.g. y = 2, then solve again.',
     )
   const [v] = free
-  const solutions = rootsOf(l, r, v)
-  if (!solutions)
+  const roots = rootsOf(l, r, v)
+  if (!roots)
     throw fail(
       `Can't solve for ${v}`,
       `This equation can't be solved for ${v}. Try a simpler form, e.g. x^2 = 4 or 2x+1 = 7.`,
     )
-  const texts = solutions.map((solution) => solution.root.toString())
-  const tex = solutions.map((solution) => solution.root.latex)
+  const texts = roots.map((root) => root.toString())
+  const tex = roots.map((root) => root.latex)
   if (texts.length === 1)
     return {
       inputTex,
@@ -412,7 +403,7 @@ function solve(lhs: string, rhs: string, offset: number, vars: Vars, store: bool
       numeric: '',
       // a single root can also be stored as the unknown's value
       define:
-        store && storable(l, r, solutions[0]) ? { name: v, expr: str(parse(texts[0])) } : undefined,
+        store && storable(l, r, v, texts[0]) ? { name: v, expr: str(parse(texts[0])) } : undefined,
       symbolic: `${v} = ${texts[0]}`,
       symbolicTex: `${v} = ${tex[0]}`,
     }
