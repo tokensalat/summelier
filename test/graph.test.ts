@@ -194,3 +194,14 @@ test('a curve real only on a narrow band keeps its unit and has no slider', () =
   assert.deepEqual(c.free, [])
   assert.equal(c.at(3, {}), 1)
 })
+
+test('a stored function of t plots by its name', () => {
+  const c = plan('f', { f: 'f(t) = 2 * t + 1' })
+  assert.equal(c.at(2, {}), 5)
+})
+
+test('a stored function of t plots with its parameter as the variable', () => {
+  const c = plan('f', { f: 'f(t) = t ^ 2 + 1' })
+  assert.equal(c.x, 't')
+  assert.equal(c.at(3, {}), 10)
+})

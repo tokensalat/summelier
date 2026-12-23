@@ -1,3 +1,8 @@
+## Define functions of t, m, s and b (#27)
+
+- A function can take `t`, `m`, `s` or `b` as a parameter, as in `f(t)=2t+1`, `f(t)=t^2+1`, `f(t)=sin(t)`, `f(t)=e^(-t)` or `g(m,s)=m/s`. Its definition shows the formula without a made-up number, and calling it, as in `f(2)` or `g(6 m, 2 s)`, gives the value with its units.
+- A unit that is not a parameter keeps its unit, so `f(t)=t*5 cm` keeps `cm` and `f(x)=2b` is still 2 bits.
+
 ## Plot parameters such as b, m and s (#26)
 
 - On the Graph tab, a one-letter unit name such as `b`, `m` or `s` becomes a slider when the plot would otherwise draw nothing, so `x+b`, `m x+b` and `3t+1` plot. A stored value for the name still wins, and plots that already draw, such as `x m/cm`, are unchanged.

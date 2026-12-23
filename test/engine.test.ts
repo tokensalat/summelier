@@ -575,3 +575,110 @@ test('a free-variable result is stored as text only when it is short, however it
     }
   }
 })
+
+const storedFunction = (source: string, vars: Record<string, string> = {}) =>
+  calculate(source, vars).define!.expr
+
+test('a function of t is defined although t is a unit', () => {
+  const r = calculate('f(t)=2t+1', {})
+  assert.equal(r.kind, 'def')
+  assert.equal(r.define?.name, 'f')
+})
+
+test('functions of t with powers, sine and exponentials are defined', () => {
+  assert.equal(calculate('f(t)=t^2+1', {}).define?.name, 'f')
+  assert.equal(calculate('f(t)=sin(t)', {}).define?.name, 'f')
+  assert.equal(calculate('f(t)=e^(-t)', {}).define?.name, 'f')
+})
+
+test('a function of b is defined although b is a unit', () => {
+  assert.equal(calculate('f(b)=2b+1', {}).define?.name, 'f')
+})
+
+test('a definition shows its symbolic form and no numeric value', () => {
+  const r = calculate('f(t)=2t+1', {})
+  assert.equal(r.numeric, '')
+  assert.equal(r.symbolic, '2t + 1')
+  assert.ok(r.symbolicTex.includes('t'), r.symbolicTex)
+})
+
+test('a function of t gives its value when called', () => {
+  assert.equal(calculate('f(2)', { f: storedFunction('f(t)=2t+1') }).numeric, '5')
+})
+
+test('a function of t called with a unit argument keeps the unit', () => {
+  const vars = { g: storedFunction('g(m,s)=m/s') }
+  assert.equal(calculate('g(6 m, 2 s)', vars).numeric, '3 m / s')
+})
+
+test('a function body keeps a real unit next to its parameter', () => {
+  const vars = { f: storedFunction('f(t)=t*5 cm') }
+  assert.equal(vars.f, 'f(t) = t * (5 cm)')
+  assert.equal(calculate('f(2)', vars).numeric, '10 cm')
+})
+
+test('a unit that is not a parameter stays a unit in a function body', () => {
+  const vars = { f: storedFunction('f(x)=2 b') }
+  assert.equal(calculate('f(1)', vars).numeric, '2 b')
+})
+
+test('a call sets ans to its value', () => {
+  const r = calculate('f(2)', { f: storedFunction('f(t)=2t+1') })
+  assert.equal(r.ans, '5')
+})
+
+test('a stored function of t still works after it is saved and restored', () => {
+  const saved = JSON.parse(
+    JSON.stringify({ history: [], vars: { f: storedFunction('f(t)=2t+1') } }),
+  )
+  const { vars } = restore(saved)
+  assert.equal(calculate('f(2)', vars).numeric, '5')
+})
+
+test('an equation can solve for x through a function of t', () => {
+  assert.equal(calculate('f(x)+1 = 8', { f: storedFunction('f(t)=2t+1') }).symbolic, 'x = 3')
+})
+
+test('a function of t can be redefined with another parameter', () => {
+  const vars = { f: storedFunction('f(t)=2t+1') }
+  const redefined = { f: storedFunction('f(x)=7', vars) }
+  assert.equal(calculate('f(2)', redefined).numeric, '7')
+})
+
+test('a unit outside a function keeps its unit behaviour', () => {
+  assert.equal(calculate('2 t', {}).numeric, '2 t')
+  assert.throws(() => calculate('2t+1', {}))
+})
+
+test('a definition with a unit beside its parameter shows no numeric value', () => {
+  assert.equal(calculate('f(t)=t*5 cm', {}).numeric, '')
+  assert.equal(calculate('f(t)=2t', {}).numeric, '')
+})
+
+test('a parameterised body that needs math.js shows its input, not a CE-only form', () => {
+  const sources: [string, string][] = [
+    ['f(x)=[1,2,3][x]', 'x'],
+    ['f(x)=[x,1].^2', 'x'],
+    ['f(x)=x.*2 cm', 'x'],
+    ['f(x)=x>1 cm', 'x'],
+    ['f(x)=5 cm*Pi*x', 'x'],
+    ['f(t)=t*5 cm', 't'],
+    ['f(x)=60 km/x', 'x'],
+    ['f(x)=(-8)^(1/3)*x', 'x'],
+    ['f(x)=x*[1,2]*[3,4]', 'x'],
+    ['f(x)=x in cm', 'x'],
+  ]
+  for (const [source, param] of sources) {
+    const r = calculate(source, {})
+    assert.equal(r.define?.name, 'f', source)
+    assert.equal(r.numeric, '', source)
+    assert.ok(!/\\qty|UnitConvert|Error/.test(r.symbolicTex), `${source}: ${r.symbolicTex}`)
+    assert.ok(!/UnitConvert|Error/.test(r.symbolic), `${source}: ${r.symbolic}`)
+    assert.ok(r.symbolic.includes(param), `${source}: ${r.symbolic}`)
+  }
+})
+
+test('a parameter named like a constant is a symbol, not the constant', () => {
+  assert.equal(calculate('f(i)=2i+1', {}).symbolic, '2 i + 1')
+  assert.equal(calculate('f(e)=e^2', {}).symbolic, 'e ^ 2')
+})

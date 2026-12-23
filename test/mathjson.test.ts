@@ -219,3 +219,28 @@ test('operator names of the symbolic engine are plain symbols', () => {
   assert.equal(toJson('N'), 'N')
   assert.equal(toJson('t'), 't')
 })
+
+test('a name bound by a function parameter is a symbol, not a unit', () => {
+  assert.deepEqual(toMathJson(parse('2t+1'), new Set(['t'])), ['Add', ['Multiply', 2, 't'], 1])
+})
+
+test('a bound name does not turn a quotient into a Quantity', () => {
+  assert.deepEqual(toMathJson(parse('2 m/s'), new Set(['m'])), [
+    'Divide',
+    ['Multiply', 2, 'm'],
+    's',
+  ])
+})
+
+test('a real unit beside a bound name is still a Quantity', () => {
+  assert.deepEqual(toMathJson(parse('t*5 cm'), new Set(['t'])), [
+    'Multiply',
+    't',
+    ['Quantity', 5, 'cm'],
+  ])
+})
+
+test('a bound constant name is a symbol, not the constant', () => {
+  assert.deepEqual(toMathJson(parse('2i+1'), new Set(['i'])), ['Add', ['Multiply', 2, 'i'], 1])
+  assert.deepEqual(toMathJson(parse('e^2'), new Set(['e'])), ['Power', 'e', 2])
+})
