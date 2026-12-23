@@ -117,10 +117,6 @@ test('no star next to digits, brackets, operators or the ends of the text', () =
   assert.deepEqual(insertKey('', 0, 0, key('π')), { text: 'pi', caret: 2 })
 })
 
-test('a letter key before a digit name gets a star after it, so the name does not fuse', () => {
-  assert.deepEqual(insertKey('22', 0, 0, key('π')), { text: 'pi*22', caret: 2 })
-})
-
 test('a letter key before a digit gets a star after it', () => {
   assert.deepEqual(insertKey('2', 0, 0, key('x')), { text: 'x*2', caret: 1 })
   assert.deepEqual(insertKey('3', 0, 0, key('π')), { text: 'pi*3', caret: 2 })

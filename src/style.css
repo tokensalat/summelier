@@ -875,7 +875,7 @@ nav button span {
     touch-action: manipulation;
   }
 
-  /* variables (x, |x|, e) in italic so they stay apart from the × sign */
+  /* variables (x, |x|) in italic so they stay apart from the × sign */
   .keyrow button.italic {
     font-style: italic;
   }
