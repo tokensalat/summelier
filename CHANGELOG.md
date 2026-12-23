@@ -1,3 +1,8 @@
+## Stop phone keyboards from rewriting what you type (#18)
+
+- Autocorrect is now off in the expression field. In the history search and the Settings key fields, autocorrect and auto-capitalisation are off too, so `sin` or a command key letter is no longer capitalised or replaced.
+- The Enter key on the on-screen keyboard now reads Go.
+
 ## Make the key row easier to read and reach (#17)
 
 - The touch key row is now two rows that fit on screen down to 320 px wide, so no keys hide off the edge.
