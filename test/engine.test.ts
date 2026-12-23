@@ -444,3 +444,18 @@ test('an object result never shows as [object Object] in the symbolic form', () 
   assert.ok(!r.symbolic.includes('[object'), r.symbolic)
   assert.equal(r.symbolic, 'eigs([[1, 2], [3, 4]])')
 })
+
+test('a root behind a large constant is stored when it is the only root', () => {
+  assert.equal(calculate('x-299792458 = 0.1', {}, true).define?.name, 'x')
+  assert.equal(calculate('x/3-1e8 = 0.1', {}, true).define?.name, 'x')
+  assert.equal(calculate('x-1e8 = sqrt(2)', {}, true).define?.name, 'x')
+  assert.equal(calculate('1/(x-1) = 1e9', {}, true).define?.name, 'x')
+})
+
+test('a root that underflows to zero is shown, not refuted or stored', () => {
+  for (const input of ['log(x) = -800', 'x*e^800 = 1']) {
+    const r = calculate(input, {}, true)
+    assert.ok(r.symbolic.startsWith('x = '), `${input}: ${r.symbolic}`)
+    assert.equal(r.define, undefined, input)
+  }
+})

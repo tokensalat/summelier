@@ -300,10 +300,11 @@ function subexpressions(node: MathNode): MathNode[] {
  * (a pole, 0/0, log(0)), or a branch-sensitive power differs from the other side. A root math.js
  * cannot evaluate, or one too large for a double, is kept.
  */
-function refutedAt(l: MathNode, r: MathNode, v: string, root: MathType): boolean {
+function refutedAt(l: MathNode, r: MathNode, v: string, root: Expression): boolean {
   try {
-    if (!Number.isFinite(magnitude(root))) return false
-    const scope = { [v]: root }
+    const value = numericValueOf(root)
+    if (!isUsable(root, value)) return false
+    const scope = { [v]: value }
     const nodes = [l, r].flatMap(subexpressions)
     if (nodes.some((n) => isBroken(n.evaluate(scope)))) return true
     const branchSensitive = nodes.some((n) => isComplexPower(n, scope))
@@ -319,6 +320,12 @@ function numericValueOf(root: Expression): MathType {
   return im === 0 ? re : complex(re, im)
 }
 
+/** Finite, and zero only when the root is exactly zero: a tiny root can underflow to 0 in a double. */
+function isUsable(root: Expression, value: MathType): boolean {
+  const size = magnitude(value)
+  return Number.isFinite(size) && (size !== 0 || root.isSame(0) === true)
+}
+
 /** Roots of `l = r` for `v` that are not refuted; undefined when none remain or a free symbol is left. */
 function rootsOf(l: MathNode, r: MathNode, v: string): Expression[] | undefined {
   try {
@@ -326,7 +333,7 @@ function rootsOf(l: MathNode, r: MathNode, v: string): Expression[] | undefined 
       .expr(['Equal', toMathJson(l), toMathJson(r)], { form: 'raw' })
       .canonical.solve(v)
     if (isRootList(found) && found.every((root) => root.unknowns.length === 0)) {
-      const kept = found.filter((root) => !refutedAt(l, r, v, numericValueOf(root)))
+      const kept = found.filter((root) => !refutedAt(l, r, v, root))
       if (kept.length) return kept
     }
   } catch (e) {
@@ -347,27 +354,33 @@ function callsPeriodic(...nodes: MathNode[]): boolean {
   return found
 }
 
-/** Stored values reproduce both sides to this fraction, so rounding in the root does not block storing. */
-const STORE_TOLERANCE = 1e-9
+/** A stored text must match the root's own value to this fraction; a conjugate read back does not. */
+const RELATIVE_TOLERANCE = 1e-8
 
 const isScalar = (value: unknown): value is MathNumericType =>
   typeof value === 'number' || isComplex(value)
 
+const isFiniteScalar = (value: unknown): value is MathNumericType =>
+  isScalar(value) && Number.isFinite(magnitude(value))
+
+/** The two values differ by at most RELATIVE_TOLERANCE of the larger. */
+function agreesRelatively(a: MathType, b: MathType): boolean {
+  const gap = magnitude(subtract(a, b))
+  return gap <= RELATIVE_TOLERANCE * Math.max(magnitude(a), magnitude(b))
+}
+
 /**
- * A stored value replaces the unknown in later input, so the text must evaluate and reproduce both
- * sides. A periodic equation has infinitely many roots, so its one principal root is not the answer.
+ * A stored value replaces the unknown in later input, so its text must give the root's own value,
+ * and both sides must be finite there. A periodic equation has infinitely many roots, so its one
+ * principal root is not the answer.
  */
-function storable(l: MathNode, r: MathNode, v: string, text: string): boolean {
-  if (callsPeriodic(l, r)) return false
+function storable(l: MathNode, r: MathNode, v: string, root: Expression): boolean {
   try {
-    const value: unknown = evaluate(str(parse(text)))
-    if (!isScalar(value)) return false
+    if (callsPeriodic(l, r) || !isUsable(root, numericValueOf(root))) return false
+    const value: unknown = evaluate(str(parse(root.toString())))
+    if (!isFiniteScalar(value) || !agreesRelatively(value, numericValueOf(root))) return false
     const scope = { [v]: value }
-    const [left, right] = [l.evaluate(scope), r.evaluate(scope)]
-    if (!isScalar(left) || !isScalar(right)) return false
-    const gap = magnitude(subtract(left, right))
-    const scale = Math.max(1, magnitude(left), magnitude(right))
-    return Number.isFinite(gap) && gap <= STORE_TOLERANCE * scale
+    return isFiniteScalar(l.evaluate(scope)) && isFiniteScalar(r.evaluate(scope))
   } catch {
     return false
   }
@@ -403,7 +416,7 @@ function solve(lhs: string, rhs: string, offset: number, vars: Vars, store: bool
       numeric: '',
       // a single root can also be stored as the unknown's value
       define:
-        store && storable(l, r, v, texts[0]) ? { name: v, expr: str(parse(texts[0])) } : undefined,
+        store && storable(l, r, v, roots[0]) ? { name: v, expr: str(parse(texts[0])) } : undefined,
       symbolic: `${v} = ${texts[0]}`,
       symbolicTex: `${v} = ${tex[0]}`,
     }
