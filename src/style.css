@@ -627,6 +627,11 @@ nav button span {
   margin: 0;
   padding: 0;
   list-style: none;
+
+  /* the finder opens above the dock: cap it to the room left over, scroll the rest */
+  max-height: min(28rem, calc(var(--vh, 100vh) - 13.5rem));
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .matches li {
