@@ -35,7 +35,8 @@ body,
   height: 100%;
   max-width: 44rem;
   margin: 0 auto;
-  padding: 0.75rem;
+  padding: max(0.75rem, env(safe-area-inset-top)) max(0.75rem, env(safe-area-inset-right))
+    max(0.75rem, env(safe-area-inset-bottom)) max(0.75rem, env(safe-area-inset-left));
   box-sizing: border-box;
   gap: 0.75rem;
 }
@@ -938,7 +939,8 @@ nav button span {
 
 /* short viewport (soft keyboard, small landscape): give the history the room */
 :root[data-short] .calc {
-  padding: 0.375rem 0.5rem;
+  padding: max(0.375rem, env(safe-area-inset-top)) max(0.5rem, env(safe-area-inset-right))
+    max(0.375rem, env(safe-area-inset-bottom)) max(0.5rem, env(safe-area-inset-left));
   gap: 0.5rem;
 }
 

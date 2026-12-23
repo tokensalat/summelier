@@ -1,3 +1,8 @@
+## Fit notched phones and set the installed-app look (#19)
+
+- The page now extends to the screen edges and keeps its content clear of notches and the home indicator.
+- The installed app opens without browser chrome, and its title bar and splash screen use the app background instead of dark blue.
+
 ## Stop phone keyboards from rewriting what you type (#18)
 
 - Autocorrect is now off in the expression field. In the history search and the Settings key fields, autocorrect and auto-capitalisation are off too, so `sin` or a command key letter is no longer capitalised or replaced.
