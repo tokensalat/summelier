@@ -1,3 +1,9 @@
+## Fix wrong symbolic results (#21)
+
+- `solve` no longer offers a solution at which the equation is undefined, as in `(x-2)/(x-2) = x-1`.
+- Matrix and list arithmetic now shows the same result symbolically and numerically.
+- Fractional powers of negative numbers, such as `(-8)^(1/3)`, show the complex principal value in both places.
+
 ## Put + and − on the key row (#20)
 
 - The touch key row now has + and −, so you no longer switch keyboard layouts for them.

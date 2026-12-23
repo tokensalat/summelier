@@ -289,3 +289,173 @@ test('CE operator names stay free variables', () => {
   assert.doesNotThrow(() => calculate('Sum + 1', {}))
   assert.equal(calculate('D + D', {}).symbolic, '2D')
 })
+
+test('a root that leaves either side undefined is not a solution', () => {
+  assert.throws(() => calculate('(x-2)/(x-2) = x-1', {}), /Can't solve for x/)
+  assert.throws(() => calculate('(x-2)/(x-2) = x-1', {}, true), /Can't solve for x/)
+})
+
+test('an irrational root is still a solution and can be stored', () => {
+  assert.equal(calculate('x^2 = 2', {}).symbolic, 'x in {sqrt(2), -sqrt(2)}')
+  assert.deepEqual(calculate('x + sqrt(2) = 3', {}, true).define, {
+    name: 'x',
+    expr: '3 - (sqrt(2))',
+  })
+})
+
+test('a complex root is still a solution', () => {
+  assert.equal(calculate('x^2 = -4', {}).symbolic, 'x in {2i, -2i}')
+})
+
+test('approximate roots of a polynomial that equals zero are still solutions', () => {
+  assert.match(calculate('x^5 - x - 1 = 0', {}).symbolic, /^x in \{/)
+})
+
+test('a root that math.js evaluates to another value is not stored', () => {
+  assert.throws(() => calculate('x+0 = (-8)^(1/3)', {}, true), /Can't solve for x/)
+})
+
+test('lists are evaluated by math.js, not elementwise', () => {
+  assert.equal(calculate('[1,2]*[3,4]', {}).numeric, '11')
+  assert.equal(calculate('[1,2]*[3,4]', {}).symbolic, '11')
+  assert.equal(calculate('1/[1,2;3,4]', {}).numeric, '[[-2, 1], [1.5, -0.5]]')
+})
+
+test('a list held in a variable is evaluated by math.js too', () => {
+  assert.equal(calculate('x*y', { x: '[1,2]', y: '[3,4]' }).symbolic, '11')
+})
+
+test('free variables inside a list have no numeric value and do not throw', () => {
+  const r = calculate('[1,x]*2', {})
+  assert.equal(r.numeric, '')
+  assert.equal(r.symbolic, '[1, x] * 2')
+})
+
+test('a non-integer power of a negative number takes the math.js principal value', () => {
+  assert.equal(calculate('(-8)^(1/3)', {}).numeric, '1 + 1.732050807568877i')
+  assert.equal(calculate('(-8)^(1/3)', {}).symbolic, '1 + 1.732050807568877i')
+})
+
+test('a complex-valued power anywhere in the expression takes the math.js path', () => {
+  assert.equal(calculate('2 + (-8)^(1/3)', {}).symbolic, '3 + 1.732050807568877i')
+  assert.equal(calculate('y + 2', { y: '(-8)^(1/3)' }).symbolic, '3 + 1.732050807568877i')
+})
+
+test('ordinary powers and roots keep their symbolic form', () => {
+  assert.equal(calculate('8^(1/3)', {}).symbolic, '2')
+  assert.equal(calculate('sqrt(-4)', {}).symbolic, '2i')
+  assert.equal(calculate('x^(1/2)', {}).symbolic, 'sqrt(x)')
+  assert.equal(calculate('(-8)^2', {}).symbolic, '64')
+})
+
+const countRoots = (symbolic: string) => (symbolic.match(/,/g) ?? []).length + 1
+
+test('complex roots that math.js would read as conjugates still solve', () => {
+  assert.match(calculate('x*2 = sqrt(3)*i', {}).symbolic, /^x = /)
+  assert.match(calculate('x^2 = i', {}).symbolic, /^x in \{/)
+  assert.match(calculate('x/i = sqrt(2)/2', {}).symbolic, /^x = /)
+})
+
+test('a complex root is not stored when its text reads back as another value', () => {
+  assert.equal(calculate('x*2 = sqrt(3)*i', {}, true).define, undefined)
+})
+
+test('every root of an equation with large or cancelling terms is kept', () => {
+  assert.equal(countRoots(calculate('x^2-1e4*x+1 = 0', {}).symbolic), 2)
+  assert.equal(countRoots(calculate('x^2-1e8*x+1 = 0', {}).symbolic), 2)
+  assert.equal(countRoots(calculate('4.9*x^2+20000*x-1e7 = 0', {}).symbolic), 2)
+  assert.equal(countRoots(calculate('x^3+x = 1e8', {}).symbolic), 3)
+  assert.equal(countRoots(calculate('x^5 - x - 1 = 0', {}).symbolic), 5)
+})
+
+test('a root that math.js evaluates to a different value is rejected at any scale', () => {
+  assert.throws(() => calculate('x*1e-10 = (-8)^(1/3)*1e-10', {}), /Can't solve for x/)
+  assert.throws(() => calculate('x^(1/3) = -1e-10', {}, true), /Can't solve for x/)
+})
+
+test('a root too large for a double is shown but not stored', () => {
+  const r = calculate('log(x) = 1000', {}, true)
+  assert.ok(r.symbolic.startsWith('x = '), r.symbolic)
+  assert.equal(r.define, undefined)
+})
+
+test('a square root of a negative number inside a larger expression keeps Compute Engine form', () => {
+  assert.equal(calculate('(-4)^(1/2)*x', {}).symbolic, '2i * x')
+})
+
+test('functions math.js does not know keep the symbolic form', () => {
+  assert.equal(calculate('ln(2)^2', {}).symbolic, 'ln(2)^2')
+  assert.equal(calculate('y = ln(3)^2', {}).define?.name, 'y')
+  assert.equal(calculate('foo(2)^2+x', {}).symbolic, 'x + foo(2)^2')
+})
+
+test('an unknown function inside a list keeps the symbolic form and does not throw', () => {
+  assert.equal(calculate('ln([1,2])', {}).symbolic, 'ln([1, 2])')
+  assert.equal(calculate('[1,ln(2)]', {}).symbolic, '[1, ln(2)]')
+})
+
+test('a result math.js cannot write as an expression shows the input instead', () => {
+  assert.equal(calculate('size([1,2;3,4])', {}).symbolic, 'size([[1, 2], [3, 4]])')
+  assert.equal(calculate('lup([1,2;3,4])', {}).symbolic, 'lup([[1, 2], [3, 4]])')
+})
+
+test('a scaled quadratic keeps both roots and stores neither', () => {
+  const r = calculate('3*(x^2-1e6*x+1) = 0', {}, true)
+  assert.equal(countRoots(r.symbolic), 2)
+  assert.equal(r.define, undefined)
+})
+
+test('a quadratic with a large constant keeps both roots and stores neither', () => {
+  const r = calculate('x*(x-1e5) = 1', {}, true)
+  assert.equal(countRoots(r.symbolic), 2)
+  assert.equal(r.define, undefined)
+})
+
+test('a cubic with a large constant keeps all three roots and stores none', () => {
+  const r = calculate('(x^3+x-1e8)/2 = 0', {}, true)
+  assert.equal(countRoots(r.symbolic), 3)
+  assert.equal(r.define, undefined)
+})
+
+test('a tangent equal to a large value still has a root', () => {
+  const r = calculate('tan(x) = 1e10', {}, true)
+  assert.ok(r.symbolic.startsWith('x = '), r.symbolic)
+  assert.equal(r.define, undefined)
+})
+
+test('a root where a sub-expression is undefined is dropped', () => {
+  assert.throws(() => calculate('x+1/(x-2) = 2+1/(x-2)', {}), /Can't solve for x/)
+  assert.throws(() => calculate('x+log(x) = log(x)', {}), /Can't solve for x/)
+})
+
+test('a branch-sensitive power that math.js evaluates to another value rejects its root', () => {
+  assert.throws(() => calculate('1e9+x^(1/3) = 1e9-2', {}), /Can't solve for x/)
+  assert.throws(() => calculate('x*1e-13 = (-8)^(1/3)*1e-13', {}), /Can't solve for x/)
+})
+
+test('a result math.js cannot print as an expression keeps its numeric text', () => {
+  const r = calculate('size([1,2;3,4])', {})
+  assert.equal(r.numeric, '2,2')
+  assert.equal(r.symbolic, 'size([[1, 2], [3, 4]])')
+})
+
+test('an object result never shows as [object Object] in the symbolic form', () => {
+  const r = calculate('eigs([1,2;3,4])', {})
+  assert.ok(!r.symbolic.includes('[object'), r.symbolic)
+  assert.equal(r.symbolic, 'eigs([[1, 2], [3, 4]])')
+})
+
+test('a root behind a large constant is stored when it is the only root', () => {
+  assert.equal(calculate('x-299792458 = 0.1', {}, true).define?.name, 'x')
+  assert.equal(calculate('x/3-1e8 = 0.1', {}, true).define?.name, 'x')
+  assert.equal(calculate('x-1e8 = sqrt(2)', {}, true).define?.name, 'x')
+  assert.equal(calculate('1/(x-1) = 1e9', {}, true).define?.name, 'x')
+})
+
+test('a root that underflows to zero is shown, not refuted or stored', () => {
+  for (const input of ['log(x) = -800', 'x*e^800 = 1']) {
+    const r = calculate(input, {}, true)
+    assert.ok(r.symbolic.startsWith('x = '), `${input}: ${r.symbolic}`)
+    assert.equal(r.define, undefined, input)
+  }
+})

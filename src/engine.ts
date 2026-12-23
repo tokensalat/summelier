@@ -1,18 +1,25 @@
 import { ComputeEngine, type Expression } from '@cortex-js/compute-engine'
 import {
+  abs,
+  complex,
   ConstantNode,
   equal,
   evaluate,
   FunctionNode,
+  isArrayNode,
+  isComplex,
   isFunctionAssignmentNode,
   isFunctionNode,
   isOperatorNode,
   isSymbolNode,
   isUnit,
   parse,
+  subtract,
   Unit,
   type FunctionAssignmentNode,
   type MathNode,
+  type MathNumericType,
+  type MathType,
 } from 'mathjs'
 import { ReservedNameError, toMathJson } from './mathjson.ts'
 
@@ -114,15 +121,49 @@ export function unknowns(...nodes: MathNode[]): string[] {
   return [...names]
 }
 
-/** `in`/`to` parse to a `to` operator; a bare unit name is a symbol Unit.isValuelessUnit knows. */
-function involvesUnits(node: MathNode): boolean {
+function someNode(node: MathNode, test: (n: MathNode, path: string) => boolean): boolean {
   let found = false
   node.traverse((n, path) => {
-    if (isOperatorNode(n) && n.fn === 'to') found = true
-    if (isSymbolNode(n) && path !== 'fn' && Unit.isValuelessUnit(n.name)) found = true
+    if (test(n, path)) found = true
   })
   return found
 }
+
+/** `in`/`to` parse to a `to` operator; a bare unit name is a symbol Unit.isValuelessUnit knows. */
+function involvesUnits(node: MathNode): boolean {
+  return someNode(
+    node,
+    (n, path) =>
+      (isOperatorNode(n) && n.fn === 'to') ||
+      (isSymbolNode(n) && path !== 'fn' && Unit.isValuelessUnit(n.name)),
+  )
+}
+
+/** The value of a node math.js can evaluate, given `scope`; undefined for free symbols or unknown functions. */
+function constantValue(node: MathNode, scope: Record<string, MathType> = {}): unknown {
+  try {
+    return node.evaluate(scope)
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * A non-integer power of a negative or complex base has several complex values, and math.js picks one.
+ * Integer and half-integer powers keep Compute Engine's answer, which math.js agrees with.
+ */
+function isComplexPower(n: MathNode, scope: Record<string, MathType> = {}): boolean {
+  if (!isOperatorNode(n) || n.fn !== 'pow') return false
+  const [base, exponent] = n.args
+  const power = constantValue(exponent, scope)
+  if (typeof power !== 'number' || Number.isInteger(2 * power)) return false
+  const value = constantValue(base, scope)
+  return isComplex(value) || (typeof value === 'number' && value < 0)
+}
+
+/** math.js alone evaluates quantities, lists and complex powers; Compute Engine does not. */
+const needsMathJs = (node: MathNode) =>
+  involvesUnits(node) || someNode(node, (n) => isArrayNode(n) || isComplexPower(n))
 
 /** `min` is also a math.js function, so a unit name that collides with one is written as `unit("min")`. */
 function unitNamesAsCalls(node: MathNode): MathNode {
@@ -133,26 +174,33 @@ function unitNamesAsCalls(node: MathNode): MathNode {
   )
 }
 
-/** Quantities are evaluated by math.js alone, so their units survive. */
-function describeUnits(node: MathNode, inputTex: string): Result {
-  let numeric: string
+/** The input as written, for when math.js has no value to show. */
+function echo(node: MathNode, inputTex: string): Result {
+  const opts = { parenthesis: 'auto' } as const
+  return {
+    inputTex,
+    numeric: '',
+    symbolic: node.toString(opts),
+    symbolicTex: node.toTex(opts).trim(),
+  }
+}
+
+/** Evaluated by math.js alone, so units, list shapes and complex values survive. */
+function describeWithMathJs(node: MathNode, inputTex: string): Result {
+  let value: unknown
   try {
-    const value: unknown = unitNamesAsCalls(node).evaluate()
-    numeric = isUnit(value) ? value.format({ precision: 14 }) : String(value)
+    value = unitNamesAsCalls(node).evaluate()
   } catch (e) {
     const message = (e as Error).message
     if (message.startsWith('Units do not match'))
       throw fail(message, 'Both sides must measure the same thing, e.g. length with length.')
-    if (!message.startsWith('Undefined symbol')) throw e
-    // a free variable has no value yet; the symbolic form stands in for it
-    const opts = { parenthesis: 'auto' } as const
-    return {
-      inputTex,
-      numeric: '',
-      symbolic: node.toString(opts),
-      symbolicTex: node.toTex(opts).trim(),
-    }
+    // a free variable or unknown function has no value yet; the input stands in for it
+    if (!/^Undefined (symbol|function)/.test(message)) throw e
+    return echo(node, inputTex)
   }
+  const numeric = isUnit(value) ? value.format({ precision: 14 }) : String(value)
+  // an object or a list of lists prints as text math.js cannot read back, so the input stands in
+  if (!parses(numeric) || numeric.includes('[object ')) return { ...echo(node, inputTex), numeric }
   return {
     inputTex,
     numeric,
@@ -162,7 +210,7 @@ function describeUnits(node: MathNode, inputTex: string): Result {
 }
 
 function describe(node: MathNode, inputTex: string): Result {
-  if (involvesUnits(node)) return describeUnits(node, inputTex)
+  if (needsMathJs(node)) return describeWithMathJs(node, inputTex)
   let numeric = ''
   try {
     numeric = String(node.evaluate())
@@ -225,14 +273,69 @@ function defineFunction(name: string, params: string[], rhs: string, offset: num
 /** For a single symbol, `solve` returns its roots as a list. */
 const isRootList = (found: unknown): found is readonly Expression[] => Array.isArray(found)
 
-/** Roots of `l = r` for `v`; undefined when there are none, or when they still hold a free symbol. */
-function rootsOf(l: MathNode, r: MathNode, v: string): readonly Expression[] | undefined {
+/** |value| as a double; math.js gives a number only for numbers and complex values. */
+function magnitude(value: MathType): number {
+  const size = abs(value)
+  if (typeof size !== 'number') throw new TypeError('not a number')
+  return size
+}
+
+/** NaN or infinite. Lists and quantities are not judged here. */
+function isBroken(value: MathType): boolean {
+  const size = abs(value)
+  return typeof size === 'number' && !Number.isFinite(size)
+}
+
+/** Every node of a tree except function names, which are not values. */
+function subexpressions(node: MathNode): MathNode[] {
+  const nodes: MathNode[] = []
+  node.traverse((n, path) => {
+    if (path !== 'fn') nodes.push(n)
+  })
+  return nodes
+}
+
+/**
+ * A root is refuted only where math.js shows it is no solution: a sub-expression is undefined there
+ * (a pole, 0/0, log(0)), or a branch-sensitive power differs from the other side. A root math.js
+ * cannot evaluate, or one too large for a double, is kept.
+ */
+function refutedAt(l: MathNode, r: MathNode, v: string, root: Expression): boolean {
+  try {
+    const value = numericValueOf(root)
+    if (!isUsable(root, value)) return false
+    const scope = { [v]: value }
+    const nodes = [l, r].flatMap(subexpressions)
+    if (nodes.some((n) => isBroken(n.evaluate(scope)))) return true
+    const branchSensitive = nodes.some((n) => isComplexPower(n, scope))
+    return branchSensitive && equal(l.evaluate(scope), r.evaluate(scope)) !== true
+  } catch {
+    return false
+  }
+}
+
+/** Compute Engine's numeric value of a root, in the form math.js evaluates. */
+function numericValueOf(root: Expression): MathType {
+  const { re, im } = root.N()
+  return im === 0 ? re : complex(re, im)
+}
+
+/** Finite, and zero only when the root is exactly zero: a tiny root can underflow to 0 in a double. */
+function isUsable(root: Expression, value: MathType): boolean {
+  const size = magnitude(value)
+  return Number.isFinite(size) && (size !== 0 || root.isSame(0) === true)
+}
+
+/** Roots of `l = r` for `v` that are not refuted; undefined when none remain or a free symbol is left. */
+function rootsOf(l: MathNode, r: MathNode, v: string): Expression[] | undefined {
   try {
     const found = ce
       .expr(['Equal', toMathJson(l), toMathJson(r)], { form: 'raw' })
       .canonical.solve(v)
-    if (isRootList(found) && found.length && found.every((root) => root.unknowns.length === 0))
-      return found
+    if (isRootList(found) && found.every((root) => root.unknowns.length === 0)) {
+      const kept = found.filter((root) => !refutedAt(l, r, v, root))
+      if (kept.length) return kept
+    }
   } catch (e) {
     if (e instanceof ReservedNameError) throw e
     // Compute Engine throws on equations it cannot handle; the caller reports that
@@ -251,21 +354,36 @@ function callsPeriodic(...nodes: MathNode[]): boolean {
   return found
 }
 
-function evaluatesInMathJs(text: string): boolean {
-  try {
-    parse(text).evaluate()
-    return true
-  } catch {
-    return false
-  }
+/** A stored text must match the root's own value to this fraction; a conjugate read back does not. */
+const RELATIVE_TOLERANCE = 1e-8
+
+const isScalar = (value: unknown): value is MathNumericType =>
+  typeof value === 'number' || isComplex(value)
+
+const isFiniteScalar = (value: unknown): value is MathNumericType =>
+  isScalar(value) && Number.isFinite(magnitude(value))
+
+/** The two values differ by at most RELATIVE_TOLERANCE of the larger. */
+function agreesRelatively(a: MathType, b: MathType): boolean {
+  const gap = magnitude(subtract(a, b))
+  return gap <= RELATIVE_TOLERANCE * Math.max(magnitude(a), magnitude(b))
 }
 
 /**
- * math.js recomputes stored values later, so a root it cannot evaluate must not be stored.
- * A periodic equation has infinitely many roots, so its one principal root is not the answer.
+ * A stored value replaces the unknown in later input, so its text must give the root's own value,
+ * and both sides must be finite there. A periodic equation has infinitely many roots, so its one
+ * principal root is not the answer.
  */
-function storable(l: MathNode, r: MathNode, root: string): boolean {
-  return !callsPeriodic(l, r) && evaluatesInMathJs(root)
+function storable(l: MathNode, r: MathNode, v: string, root: Expression): boolean {
+  try {
+    if (callsPeriodic(l, r) || !isUsable(root, numericValueOf(root))) return false
+    const value: unknown = evaluate(str(parse(root.toString())))
+    if (!isFiniteScalar(value) || !agreesRelatively(value, numericValueOf(root))) return false
+    const scope = { [v]: value }
+    return isFiniteScalar(l.evaluate(scope)) && isFiniteScalar(r.evaluate(scope))
+  } catch {
+    return false
+  }
 }
 
 function solve(lhs: string, rhs: string, offset: number, vars: Vars, store: boolean): Result {
@@ -298,7 +416,7 @@ function solve(lhs: string, rhs: string, offset: number, vars: Vars, store: bool
       numeric: '',
       // a single root can also be stored as the unknown's value
       define:
-        store && storable(l, r, texts[0]) ? { name: v, expr: str(parse(texts[0])) } : undefined,
+        store && storable(l, r, v, roots[0]) ? { name: v, expr: str(parse(texts[0])) } : undefined,
       symbolic: `${v} = ${texts[0]}`,
       symbolicTex: `${v} = ${tex[0]}`,
     }
