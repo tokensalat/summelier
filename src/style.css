@@ -841,17 +841,15 @@ nav button span {
     min-height: 2.75rem;
   }
 
+  /* two fixed rows of seven: 7 * 44px + 6 * 4px gaps = 332px, fits a 360px phone */
   .keyrow {
-    display: flex;
+    display: grid;
+    grid-template-columns: repeat(7, minmax(44px, 1fr));
     gap: 0.25rem;
     margin-bottom: 0.5rem;
-    overflow-x: auto;
-    scrollbar-width: none;
-    touch-action: pan-x;
   }
 
   .keyrow button {
-    flex: none;
     min-width: 44px;
     min-height: 44px;
     padding: 0 0.6rem;
@@ -860,12 +858,19 @@ nav button span {
     background: var(--panel);
     color: var(--text);
     font: inherit;
-    font-size: 1.1rem;
+    font-family: Georgia, 'Times New Roman', serif;
+    font-size: 1.25rem;
+    line-height: 1;
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
     -webkit-touch-callout: none;
     user-select: none;
     touch-action: manipulation;
+  }
+
+  /* variables (x, |x|, e) in italic so they stay apart from the × sign */
+  .keyrow button.italic {
+    font-style: italic;
   }
 
   .keyrow button:active {
@@ -909,6 +914,11 @@ nav button span {
     min-height: 2.75rem;
   }
 
+  /* the two-row key row is 40px taller than the old strip: the finder gives that room back */
+  .matches {
+    max-height: min(28rem, calc(var(--vh, 100vh) - 16rem));
+  }
+
   .matches li {
     min-height: 2.75rem;
     align-items: center;
@@ -929,4 +939,8 @@ nav button span {
 
 :root[data-short] nav button {
   padding-block: 0.35rem;
+}
+
+:root[data-short] .keyrow {
+  margin-bottom: 0;
 }
