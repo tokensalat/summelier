@@ -188,3 +188,9 @@ test('a curve that draws only near zero keeps its unit and has no slider', () =>
   assert.deepEqual(c.free, [])
   assert.ok(Math.abs(c.at(0.001, {}) - Math.sqrt(0.99)) < 1e-12)
 })
+
+test('a curve real only on a narrow band keeps its unit and has no slider', () => {
+  const c = plan('sqrt(1-((x-3) m/cm)^2)', {})
+  assert.deepEqual(c.free, [])
+  assert.equal(c.at(3, {}), 1)
+})

@@ -1,4 +1,4 @@
-import { isFunctionNode, isSymbolNode, parse, Unit, type MathNode } from 'mathjs'
+import { isComplex, isFunctionNode, isSymbolNode, parse, Unit, type MathNode } from 'mathjs'
 import { expand, funcOf, unknowns, type Vars } from './engine.ts'
 
 export type Point = [number, number]
@@ -11,8 +11,8 @@ export interface Curve {
   at(x: number, params: Record<string, number>): number
 }
 
-/** x values at which a curve is tried, with every slider at 1, to see whether it draws anything. */
-const SAMPLES = [-100, -7.3, -2.1, -0.4, -0.01, -0.001, 0.001, 0.01, 0.7, 1.9, 4.6, 9.2, 100]
+/** x values at which a plot is tried, with every slider at 1, to see what kind of value it gives. */
+const SAMPLES = [-2.5, -0.5, 0.5, 2.5]
 
 /** A one-letter unit such as b (bit) or m (metre); e and i are not units. */
 const isUnitLetter = (name: string) => name.length === 1 && Unit.isValuelessUnit(name)
@@ -51,24 +51,45 @@ function namesInOrder(node: MathNode, wanted: ReadonlySet<string>): string[] {
   return names
 }
 
-const sliders = (names: string[]) => Object.fromEntries(names.map((name) => [name, 1]))
+/** A compiled plot: its variable, its sliders, and the code that evaluates it. */
+interface Model {
+  x: string
+  free: string[]
+  code: ReturnType<MathNode['compile']>
+}
 
-/** A curve over `names`: `variable` is the x, or the first name if it is absent; the rest are sliders. */
-function curveOf(node: MathNode, names: string[], variable: string): Curve {
+/** `variable` is the x when it is among `names`; otherwise the first name, or `variable` if there is none. */
+function modelOf(node: MathNode, names: string[], variable: string): Model {
   const x = names.includes(variable) ? variable : (names[0] ?? variable)
-  const free = names.filter((n) => n !== x)
-  const code = node.compile()
+  return { x, free: names.filter((n) => n !== x), code: node.compile() }
+}
+
+/** The value at `scope`; undefined when math.js throws on it. */
+function valueOf(model: Model, scope: Record<string, number>): unknown {
+  try {
+    return model.code.evaluate(scope)
+  } catch {
+    return undefined
+  }
+}
+
+/** A unit reading is kept when some sample is a number (NaN included) or complex; a Unit or a throw is not. */
+function readsAsNumbers(model: Model): boolean {
+  const sliders = Object.fromEntries(model.free.map((name) => [name, 1]))
+  return SAMPLES.some((v) => {
+    const y = valueOf(model, { ...sliders, [model.x]: v })
+    return typeof y === 'number' || isComplex(y)
+  })
+}
+
+function curveOf(model: Model): Curve {
   return {
-    x,
-    free,
+    x: model.x,
+    free: model.free,
     at(v, params) {
-      const own = Object.fromEntries(free.map((name) => [name, params[name]]))
-      try {
-        const y: unknown = code.evaluate({ ...own, [x]: v })
-        return typeof y === 'number' ? y : Number.NaN // complex results are simply not drawn
-      } catch {
-        return Number.NaN
-      }
+      const own = Object.fromEntries(model.free.map((name) => [name, params[name]]))
+      const y = valueOf(model, { ...own, [model.x]: v })
+      return typeof y === 'number' ? y : Number.NaN // complex results are simply not drawn
     },
   }
 }
@@ -88,12 +109,11 @@ export function plan(src: string, vars: Vars): Curve {
   // a stored x (x = 2+4) must not turn the plot into a constant
   const expanded = expand(node, Object.fromEntries(Object.entries(vars).filter(([k]) => k !== 'x')))
   const names = unknowns(expanded)
-  const curve = curveOf(expanded, names, variable)
-  const drawsSomething = SAMPLES.some((v) => Number.isFinite(curve.at(v, sliders(curve.free))))
-  if (drawsSomething) return curve
-  // nothing drawn: a unit letter the user typed was read as a unit, so it is a slider instead
+  const master = modelOf(expanded, names, variable)
+  if (readsAsNumbers(master)) return curveOf(master)
+  // no sample reads as a number: a unit letter the user typed was read as a unit, so it is a slider
   const wanted = new Set([...names, ...typedUnitLetters(node, vars)])
-  return curveOf(expanded, namesInOrder(expanded, wanted), variable)
+  return curveOf(modelOf(expanded, namesInOrder(expanded, wanted), variable))
 }
 
 /**
