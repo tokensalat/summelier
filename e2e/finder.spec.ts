@@ -10,9 +10,7 @@ async function boxOf(locator: Locator) {
   return box
 }
 
-test('the history finder stays inside a short viewport and every match can be tapped', async ({
-  page,
-}) => {
+async function openFinderWithHistory(page: Page) {
   await page.setViewportSize(SHORT_VIEWPORT)
   await page.goto('/')
   test.skip(
@@ -27,8 +25,15 @@ test('the history finder stays inside a short viewport and every match can be ta
   }
 
   await page.getByRole('button', { name: 'Search history' }).tap()
+  await expect(page.locator('.finder')).toBeVisible()
+}
+
+test('the history finder stays inside a short viewport and every match can be tapped', async ({
+  page,
+}) => {
+  await openFinderWithHistory(page)
+  const field = page.getByLabel('Expression')
   const finder = page.locator('.finder')
-  await expect(finder).toBeVisible()
 
   const finderBox = await boxOf(finder)
   expect(finderBox.y, 'finder top stays in the viewport').toBeGreaterThanOrEqual(0)
@@ -75,21 +80,7 @@ async function expectSelectedRowInsideList(page: Page) {
 test('the selected match scrolls into view when the finder opens and as the selection moves', async ({
   page,
 }) => {
-  await page.setViewportSize(SHORT_VIEWPORT)
-  await page.goto('/')
-  test.skip(
-    !(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)),
-    'coarse pointers only',
-  )
-
-  const field = page.getByLabel('Expression')
-  for (let n = 1; n <= HISTORY_SIZE; n++) {
-    await field.fill(`${n}+${n}`)
-    await field.press('Enter')
-  }
-
-  await page.getByRole('button', { name: 'Search history' }).tap()
-  await expect(page.locator('.finder')).toBeVisible()
+  await openFinderWithHistory(page)
   await expectSelectedRowInsideList(page)
 
   const search = page.getByRole('textbox', { name: 'Search history' })

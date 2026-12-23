@@ -30,6 +30,7 @@ import changelogRaw from '../CHANGELOG.md?raw'
 import { useCalcStore } from './stores/calc'
 import { useGraphStore } from './stores/graph'
 import { useSettingsStore } from './stores/settings'
+import { watchSelectedInView } from './selected'
 
 const logo = `${import.meta.env.BASE_URL}favicon.svg`
 const REPO = 'https://github.com/tokensalat/summelier'
@@ -76,14 +77,7 @@ const { step, reset, search, hits, openSearch, closeSearch, moveSearch, acceptSe
 const VISIBLE = 8
 const rows = computed(() => finderRows(hits.value, search.value?.skip ?? 0, VISIBLE))
 
-// the list is capped on short screens, so the selected match is scrolled into its box as it opens or moves
-const matchList = useTemplateRef('matchList')
-watch(
-  () => [rows.value, search.value?.skip],
-  () =>
-    matchList.value?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' }),
-  { flush: 'post' },
-)
+watchSelectedInView(useTemplateRef('matchList'), () => [rows.value, search.value?.skip])
 
 function pick(i: number) {
   acceptSearch(i)
