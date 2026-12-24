@@ -17,6 +17,11 @@ interface Stroke {
   style: string
   points: Point[]
 }
+/** A marker dot: a filled circle, in the colour it was filled with. */
+interface Dot {
+  style: string
+  centre: Point
+}
 
 /**
  * A 2D context that records what is drawn, since happy-dom has no canvas to draw on.
@@ -25,6 +30,7 @@ interface Stroke {
 function recordingContext() {
   const labels: string[] = []
   const strokes: Stroke[] = []
+  const dots: Dot[] = []
   let path: Point[] = []
   const context = {
     font: '',
@@ -40,9 +46,11 @@ function recordingContext() {
     moveTo: (x: number, y: number) => path.push([x, y]),
     lineTo: (x: number, y: number) => path.push([x, y]),
     stroke: () => strokes.push({ style: context.strokeStyle, points: [...path] }),
+    arc: (x: number, y: number) => dots.push({ style: context.fillStyle, centre: [x, y] }),
+    fill: () => {},
     fillText: (text: string) => labels.push(text),
   }
-  return { context, labels, strokes }
+  return { context, labels, strokes, dots }
 }
 
 /** Reports the element's size once as soon as it is observed, as a browser does on first layout. */
@@ -97,12 +105,13 @@ describe('Graph tab', () => {
   async function drawnBy(action: () => Promise<unknown>) {
     drawing.labels.length = 0
     drawing.strokes.length = 0
+    drawing.dots.length = 0
     await action()
     await flushPromises()
     const curve = drawing.strokes
       .filter((stroke) => stroke.style === CURVE_COLOUR)
       .flatMap((stroke) => stroke.points)
-    return { labels: [...drawing.labels], curve }
+    return { labels: [...drawing.labels], curve, dots: [...drawing.dots] }
   }
 
   const zoomButton = (label: string) => app.wrapper.get(`button[aria-label="${label}"]`)
@@ -430,6 +439,229 @@ describe('Graph tab', () => {
       const drawn = await drawnBy(async () => pointer('pointermove', 1, 300, 10))
 
       expect(drawn.labels).toEqual([])
+    })
+  })
+
+  describe('trace', () => {
+    // with f(x) = x^2 the curve passes through (1, 1), which is screen (240, 110)
+    const ON_CURVE: Point = [240, 110]
+    const FAR_AWAY: Point = [240, 200]
+    const readout = () => app.wrapper.find('.graph > .plot > .trace')
+    const readoutText = () => readText(readout().element)
+    const tap = ([x, y]: Point) => {
+      pointer('pointerdown', 1, x, y)
+      pointer('pointerup', 1, x, y)
+    }
+    const press = (key: string) => pressKey(canvas(), { key })
+
+    it('a tap near a curve places a marker on it, with a readout of x, y and slope', async () => {
+      await enterOnGraph('f(x) = x^2')
+
+      await drawnBy(async () => tap(ON_CURVE))
+
+      expect(readoutText()).toBe('f: x = 1, y = 1, slope = 2')
+      expect(readout().attributes('aria-live')).toBe('polite')
+      expect(readout().find('button, a, input').exists()).toBe(false)
+    })
+
+    it('the marker is a dot in the curve colour on the curve', async () => {
+      await enterOnGraph('f(x) = x^2')
+
+      const drawn = await drawnBy(async () => tap(ON_CURVE))
+
+      expect(drawn.dots).toEqual([{ style: CURVE_COLOUR, centre: ON_CURVE }])
+    })
+
+    it('a tap far from every curve places no marker', async () => {
+      await enterOnGraph('f(x) = x^2')
+
+      tap(FAR_AWAY)
+      await flushPromises()
+
+      expect(readout().exists()).toBe(false)
+    })
+
+    it('a tap on empty space dismisses the marker', async () => {
+      await enterOnGraph('f(x) = x^2')
+      tap(ON_CURVE)
+      await flushPromises()
+
+      tap(FAR_AWAY)
+      await flushPromises()
+
+      expect(readout().exists()).toBe(false)
+    })
+
+    it('a press that moves past a tap pans the view and places no marker', async () => {
+      await enterOnGraph('f(x) = x^2')
+
+      pointer('pointerdown', 1, 240, 110)
+      pointer('pointermove', 1, 260, 110)
+      pointer('pointerup', 1, 260, 110)
+      await flushPromises()
+
+      expect(readout().exists()).toBe(false)
+    })
+
+    it('a tap that ends a pinch places no marker', async () => {
+      await enterOnGraph('f(x) = x^2')
+
+      pointer('pointerdown', 1, 240, 110)
+      pointer('pointerdown', 2, 300, 300)
+      pointer('pointerup', 1, 240, 110)
+      pointer('pointerup', 2, 300, 300)
+      await flushPromises()
+
+      expect(readout().exists()).toBe(false)
+    })
+
+    it('a drag that starts on the marker slides it along the curve', async () => {
+      await enterOnGraph('f(x) = x^2')
+      tap(ON_CURVE)
+      await flushPromises()
+
+      pointer('pointerdown', 1, 240, 110)
+      pointer('pointermove', 1, 280, 110)
+      pointer('pointerup', 1, 280, 110)
+      await flushPromises()
+
+      expect(readoutText()).toBe('f: x = 2, y = 4, slope = 4')
+    })
+
+    it('a drag that starts away from the marker pans and leaves the marker', async () => {
+      await enterOnGraph('f(x) = x^2')
+      tap(ON_CURVE)
+      await flushPromises()
+
+      pointer('pointerdown', 1, 100, 250)
+      pointer('pointermove', 1, 180, 250)
+      pointer('pointerup', 1, 180, 250)
+      await flushPromises()
+
+      expect(readoutText()).toBe('f: x = 1, y = 1, slope = 2')
+    })
+
+    it('the marker follows slider changes', async () => {
+      await enterOnGraph('a*x^2')
+      tap(ON_CURVE)
+      await flushPromises()
+
+      await app.wrapper.get('.slider input').setValue(3)
+      await flushPromises()
+
+      expect(readoutText()).toBe('a*x^2: x = 1, y = 3, slope = 6')
+    })
+
+    it('zoom keeps the marker at its x, and its dot moves to the curve', async () => {
+      await enterOnGraph('f(x) = x^2')
+      tap(ON_CURVE)
+      await flushPromises()
+
+      const drawn = await drawnBy(() => zoomButton('Zoom in').trigger('click'))
+
+      // zoomed 1.5x about the centre (200, 150): x = 1 is now screen 260 and y = 1 is screen 90
+      expect(readoutText()).toBe('f: x = 1, y = 1, slope = 2')
+      expect(drawn.dots).toEqual([{ style: CURVE_COLOUR, centre: [260, 90] }])
+    })
+
+    it('removing the marked curve removes the marker and does not move it to the next curve', async () => {
+      await enterOnGraph('f(x) = x^2')
+      await enterOnGraph('g(x) = 2x')
+      tap(ON_CURVE)
+      await flushPromises()
+
+      await app.wrapper.get('button[aria-label="Remove f"]').trigger('click')
+      const drawn = await drawnBy(async () => {})
+
+      expect(readout().exists()).toBe(false)
+      expect(drawn.dots).toEqual([])
+    })
+
+    it('Enter starts a marker at the view centre on the first curve', async () => {
+      await enterOnGraph('f(x) = x^2')
+
+      press('Enter')
+      await flushPromises()
+
+      expect(readoutText()).toBe('f: x = 0, y = 0, slope = 0')
+    })
+
+    it('the arrow keys move the marker a few pixels, and Escape removes it', async () => {
+      await enterOnGraph('f(x) = x^2')
+      press('Enter')
+      await flushPromises()
+
+      press('ArrowRight')
+      await flushPromises()
+      expect(readoutText()).toBe('f: x = 0.1, y = 0.01, slope = 0.2')
+
+      press('Escape')
+      await flushPromises()
+      expect(readout().exists()).toBe(false)
+    })
+
+    it('the arrow keys and Escape do nothing without a marker', async () => {
+      await enterOnGraph('f(x) = x^2')
+
+      press('ArrowLeft')
+      press('Escape')
+      await flushPromises()
+
+      expect(readout().exists()).toBe(false)
+    })
+
+    it('the canvas can take the keyboard focus', () => {
+      expect(canvas().getAttribute('tabindex')).toBe('0')
+    })
+
+    it('a marker in the top of the canvas, under the readout, marks the readout low', async () => {
+      await enterOnGraph('f(x) = x^2')
+
+      // x = 1.5 is y = 2.25, which is screen y 60: up where the readout sits
+      tap([260, 60])
+      await flushPromises()
+
+      expect(readout().classes()).toContain('low')
+    })
+
+    it('a marker lower on the canvas leaves the readout where it is', async () => {
+      await enterOnGraph('f(x) = x^2')
+
+      tap(ON_CURVE)
+      await flushPromises()
+
+      expect(readout().classes()).not.toContain('low')
+    })
+
+    it('a tap lands on the curve at the pixel tapped, even with a 1px canvas border', async () => {
+      await enterOnGraph('f(x) = x^2')
+      // the border-box starts one pixel before the content, so the content's (240, 110) is client (241, 111)
+      Object.defineProperty(HTMLCanvasElement.prototype, 'clientLeft', {
+        configurable: true,
+        get: () => 1,
+      })
+      Object.defineProperty(HTMLCanvasElement.prototype, 'clientTop', {
+        configurable: true,
+        get: () => 1,
+      })
+      try {
+        const drawn = await drawnBy(async () => tap([241, 111]))
+
+        expect(drawn.dots).toEqual([{ style: CURVE_COLOUR, centre: ON_CURVE }])
+        expect(readoutText()).toBe('f: x = 1, y = 1, slope = 2')
+      } finally {
+        Reflect.deleteProperty(HTMLCanvasElement.prototype, 'clientLeft')
+        Reflect.deleteProperty(HTMLCanvasElement.prototype, 'clientTop')
+      }
+    })
+
+    it('where y is undefined the readout shows undefined and there is no dot', async () => {
+      await enterOnGraph('1/x')
+
+      const drawn = await drawnBy(async () => press('Enter'))
+
+      expect(readoutText()).toBe('1/x: x = 0, y = undefined')
+      expect(drawn.dots).toEqual([])
     })
   })
 })

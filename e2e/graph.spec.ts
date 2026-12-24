@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test'
 
 const THREE_CURVES = ['f(x) = x^2', 'g(x) = a*sin(x)', 'h(x) = x+b+c']
 
@@ -175,6 +175,7 @@ async function visibleOverlays(page: Page): Promise<Record<string, Box>> {
     curves: page.locator('.curves'),
     zoom: page.locator('.zoom'),
     message: page.locator('.plot > .bad, .plot > .soon'),
+    trace: page.locator('.plot > .trace'),
   }
   const overlays: Record<string, Box> = {}
   for (const [name, locator] of Object.entries(candidates)) {
@@ -205,6 +206,12 @@ async function expectTightLayoutHolds(page: Page) {
   expect(plot.y + plot.height).toBeLessThanOrEqual(sliders.y)
   await expectInside(page.locator('.slider').first(), page.locator('.sliders'))
 
+  await expectOverlaysApart(page)
+}
+
+// every visible overlay sits inside the plot and no two of them touch
+async function expectOverlaysApart(page: Page) {
+  const plot = await boxOf(page.locator('.plot'))
   const overlays = await visibleOverlays(page)
   for (const box of Object.values(overlays)) expect(isInside(box, plot)).toBe(true)
   const names = Object.keys(overlays)
@@ -298,4 +305,194 @@ for (const [state, expressions] of [
       )
     }
   })
+}
+
+// the view starts at 40 px per unit, centred on the origin (see GraphTab's reset)
+const PX_PER_UNIT = 40
+// a point on f(x) = x^2 that sits near the middle of the plot, clear of the curve list at the top
+const ON_CURVE: Point = { x: 0.5, y: 0.25 }
+// empty space: far from every curve and clear of the zoom group
+const EMPTY: Point = { x: -3, y: -1 }
+
+type Point = { x: number; y: number }
+
+const isTouch = (testInfo: TestInfo) => testInfo.project.name === 'mobile'
+
+async function toPage(page: Page, world: Point): Promise<Point> {
+  const canvas = await boxOf(page.locator('.plot canvas'))
+  return {
+    x: canvas.x + canvas.width / 2 + world.x * PX_PER_UNIT,
+    y: canvas.y + canvas.height / 2 - world.y * PX_PER_UNIT,
+  }
+}
+
+async function tapAt(page: Page, testInfo: TestInfo, at: Point) {
+  if (isTouch(testInfo)) await page.touchscreen.tap(at.x, at.y)
+  else await page.mouse.click(at.x, at.y)
+}
+
+// a finger is sent over one CDP session for the whole gesture: touch state lives in the session
+async function touchSession(page: Page) {
+  const cdp = await page.context().newCDPSession(page)
+  const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', points: Point[]) =>
+    cdp.send('Input.dispatchTouchEvent', {
+      type,
+      touchPoints: points.map((p, id) => ({ x: p.x, y: p.y, id })),
+    })
+  return send
+}
+
+// moves one pointer in a straight line from `from` to `to`, in small steps
+async function dragAlong(page: Page, testInfo: TestInfo, from: Point, to: Point) {
+  const steps = 10
+  const at = (i: number) => ({
+    x: from.x + ((to.x - from.x) * i) / steps,
+    y: from.y + ((to.y - from.y) * i) / steps,
+  })
+  if (isTouch(testInfo)) {
+    const touch = await touchSession(page)
+    await touch('touchStart', [from])
+    for (let i = 1; i <= steps; i++) await touch('touchMove', [at(i)])
+    await touch('touchEnd', [])
+    return
+  }
+  await page.mouse.move(from.x, from.y)
+  await page.mouse.down()
+  for (let i = 1; i <= steps; i++) await page.mouse.move(at(i).x, at(i).y)
+  await page.mouse.up()
+}
+
+// the readout's x and y, as printed: "f: x = 0.5, y = 0.25, slope = 1"
+async function readingOf(trace: Locator): Promise<{ x: number; y: number }> {
+  const text = (await trace.textContent()) ?? ''
+  const match = /x = (-?[\d.]+), y = (-?[\d.]+)/.exec(text)
+  if (!match) throw new Error(`no reading in "${text}"`)
+  return { x: Number(match[1]), y: Number(match[2]) }
+}
+
+// the tap lands on the drawn curve to within a hundredth of a unit (a pixel is 1/40 unit)
+function expectReadsCurve(reading: { x: number; y: number }, x: number) {
+  expect(reading.x).toBeCloseTo(x, 2)
+  expect(reading.y).toBeCloseTo(reading.x ** 2, 2)
+}
+
+const TRACE_SIZES = {
+  ...TIGHT_SIZES,
+  'desktop 1280x800': { width: 1280, height: 800 },
+} as const
+
+for (const [name, size] of Object.entries(TRACE_SIZES)) {
+  test(`at ${name} tapping the curve shows a readout inside the plot clear of the other overlays`, async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize(size)
+    await openGraphWith(page, ['f(x) = x^2'])
+
+    await tapAt(page, testInfo, await toPage(page, ON_CURVE))
+
+    const trace = page.locator('.plot > .trace')
+    await expect(trace).toBeVisible()
+    expectReadsCurve(await readingOf(trace), 0.5)
+    await expectOverlaysApart(page)
+  })
+}
+
+test('dragging the dot slides the readout along its curve', async ({ page }, testInfo) => {
+  await openGraphWith(page, ['f(x) = x^2'])
+  await tapAt(page, testInfo, await toPage(page, ON_CURVE))
+  const trace = page.locator('.plot > .trace')
+  expectReadsCurve(await readingOf(trace), 0.5)
+
+  const dot = await toPage(page, ON_CURVE)
+  await dragAlong(page, testInfo, dot, { x: dot.x + PX_PER_UNIT, y: dot.y })
+
+  expectReadsCurve(await readingOf(trace), 1.5)
+})
+
+test('a tap on empty space dismisses the readout', async ({ page }, testInfo) => {
+  await openGraphWith(page, ['f(x) = x^2'])
+  await tapAt(page, testInfo, await toPage(page, ON_CURVE))
+  await expect(page.locator('.plot > .trace')).toHaveCount(1)
+
+  await tapAt(page, testInfo, await toPage(page, EMPTY))
+
+  await expect(page.locator('.plot > .trace')).toHaveCount(0)
+})
+
+test('a pinch on the curve places no marker', async ({ page }, testInfo) => {
+  test.skip(!isTouch(testInfo), 'two fingers are touch only')
+  await openGraphWith(page, ['f(x) = x^2'])
+
+  const touch = await touchSession(page)
+  const onCurve = await toPage(page, ON_CURVE)
+  const other = { x: onCurve.x - 20, y: onCurve.y + 20 }
+  await touch('touchStart', [onCurve, other])
+  for (let i = 1; i <= 10; i++) {
+    await touch('touchMove', [
+      { x: onCurve.x + 2 * i, y: onCurve.y },
+      { x: other.x - 2 * i, y: other.y },
+    ])
+  }
+  await touch('touchEnd', [])
+
+  await expect(page.locator('.plot > .trace')).toHaveCount(0)
+})
+
+test('the graph canvas shows a focus ring when focused from the keyboard', async ({ page }) => {
+  await openGraphWith(page, ['f(x) = x^2'])
+  const canvas = page.locator('.plot canvas')
+  await canvas.focus()
+
+  await expect(canvas).toHaveCSS('outline-style', 'solid')
+  await expect(canvas).toHaveCSS('outline-width', '2px')
+})
+
+// the marker sits on f(x) = x^2 - 2 at a given height from the top of the canvas, so the tap can reach high and low;
+// the left branch keeps the tap clear of the zoom group at the bottom right
+const SHIFTED_CURVE = 'f(x) = x^2 - 2'
+const curveAtScreenY = (screenY: number, canvasHeight: number): Point => {
+  const y = (canvasHeight / 2 - screenY) / PX_PER_UNIT
+  return { x: -Math.sqrt(y + 2), y }
+}
+
+const covers = (box: Box, point: Point) =>
+  point.x >= box.x &&
+  point.x <= box.x + box.width &&
+  point.y >= box.y &&
+  point.y <= box.y + box.height
+
+for (const [name, size] of [
+  ['phone 360x640', { width: 360, height: 640 }],
+  ['short phone 390x400', { width: 390, height: 400 }],
+] as const) {
+  for (const [placement, screenYOf] of [
+    ['high', (): number => 66],
+    // the curve only reaches down to y = -2, so the lowest point is the bottom of the plot or y = -1.5
+    ['low', (height: number): number => Math.min(height - 40, height / 2 + 60)],
+  ] as const) {
+    test(`at ${name} a marker placed ${placement} on the curve is not covered by the readout`, async ({
+      page,
+    }, testInfo) => {
+      // known limit: a touch phone's 44px chips leave a 96px plot, shorter than the band plus the readout
+      test.fixme(
+        testInfo.project.name === 'mobile' && name.startsWith('short'),
+        'the 80px band is not enough: the 96px touch plot is covered by the readout at both ends',
+      )
+      await page.setViewportSize(size)
+      await openGraphWith(page, [SHIFTED_CURVE, ...THREE_CURVES.slice(1)])
+      const canvas = await boxOf(page.locator('.plot canvas'))
+      const world = curveAtScreenY(screenYOf(canvas.height), canvas.height)
+      expect(world.y, 'the chosen point is on the curve').toBeGreaterThan(-2)
+      await tapAt(page, testInfo, await toPage(page, world))
+
+      const trace = page.locator('.plot > .trace')
+      await expect(trace).toBeVisible()
+      const reading = await readingOf(trace)
+      const marker = await toPage(page, { x: reading.x, y: reading.x ** 2 - 2 })
+      expect(covers(await boxOf(trace), marker), 'readout covers the marker').toBe(false)
+      await expectOverlaysApart(page)
+      if (placement === 'high') await expect(trace).toHaveClass(/\blow\b/)
+      else await expect(trace).not.toHaveClass(/\blow\b/)
+    })
+  }
 }

@@ -1,3 +1,10 @@
+## Trace curves on the graph (#30)
+
+- Tap a curve on the Graph tab to put a dot on it at the tapped x, with a readout of the curve, x, y and slope. A tap within about 22 px of a curve picks the nearest one; a tap on empty space clears the marker.
+- Drag the dot to slide it along its curve. Dragging anywhere else still moves the view.
+- With a keyboard, focus the graph: Enter puts a marker at the centre of the view, Left and Right move it, and Escape clears it.
+- The marker follows the sliders, zoom and pan, and disappears when its curve is removed.
+
 ## See results while you type (#29)
 
 - On the Calc tab, a faint result shows under the entries while you type, once typing pauses for a moment, so `2+3` shows `5` before you press Enter.

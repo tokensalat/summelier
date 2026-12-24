@@ -1,8 +1,17 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, useTemplateRef, watch, watchEffect } from 'vue'
-import { niceStep, plan, trace, type Curve } from './graph'
+import { computed, onMounted, reactive, ref, useTemplateRef, watch, watchEffect } from 'vue'
+import {
+  nearestCurve,
+  niceStep,
+  plan,
+  slopeAt,
+  trace,
+  traceReadout,
+  type Curve,
+  type Sampler,
+} from './graph'
 import { useCalcStore } from './stores/calc'
-import { useGraphStore } from './stores/graph'
+import { useGraphStore, type Plotted } from './stores/graph'
 
 const store = useCalcStore()
 const graph = useGraphStore()
@@ -28,6 +37,14 @@ const sliders = computed(() => [...new Set(curves.value.flatMap((c) => c.curve?.
 
 const reset = () => Object.assign(view, { cx: 0, cy: 0, s: 40 })
 
+// how close, in CSS pixels, a tap or a press on the marker must be to count
+const TAP_REACH = 22
+// how far a press may wander and still be a tap
+const TAP_SLOP = 6
+// how far an arrow key moves the marker, in CSS pixels
+const KEY_STEP = 4
+const KEY_DIRECTION: Readonly<Record<string, number>> = { ArrowLeft: -1, ArrowRight: 1 }
+
 function zoom(factor: number, px = size.w / 2, py = size.h / 2) {
   // keep the world point under (px, py) fixed
   const wx = view.cx + (px - size.w / 2) / view.s
@@ -37,6 +54,42 @@ function zoom(factor: number, px = size.w / 2, py = size.h / 2) {
   view.cy = wy + (py - size.h / 2) / view.s
 }
 
+/** The marker: a curve (by its entry, so removing another curve cannot move it) and an x. */
+const probe = ref<{ entry: Plotted; x: number }>()
+const samplerOf = (f: Curve | undefined): Sampler | undefined => f && ((x) => f.at(x, params))
+
+// the readout sits in the top of the canvas; a dot above this line would be under it
+const READOUT_BAND = 80
+
+const toScreen = (x: number, y: number) => ({
+  x: size.w / 2 + (x - view.cx) * view.s,
+  y: size.h / 2 - (y - view.cy) * view.s,
+})
+const toWorld = (p: { x: number; y: number }) => ({
+  x: view.cx + (p.x - size.w / 2) / view.s,
+  y: view.cy - (p.y - size.h / 2) / view.s,
+})
+
+const marker = computed(() => {
+  if (!probe.value) return undefined
+  const index = graph.curves.indexOf(probe.value.entry)
+  const plotted = index < 0 ? undefined : curves.value[index]
+  const f = plotted?.curve
+  if (!plotted || !f) return undefined
+  const x = probe.value.x
+  const sample: Sampler = (v) => f.at(v, params)
+  const height = sample(x)
+  const y = Number.isFinite(height) ? height : undefined
+  const readout = traceReadout({ name: plotted.src, x, y, slope: slopeAt(sample, x) }, 1 / view.s)
+  const low = y !== undefined && toScreen(x, y).y < READOUT_BAND
+  return { x, y, color: plotted.color, readout, low }
+})
+
+// a curve that is removed, or can no longer be planned, takes its marker with it
+watch(marker, (now) => {
+  if (!now) probe.value = undefined
+})
+
 const pointers = new Map<number, { x: number; y: number }>()
 const spread = () => {
   const [a, b] = [...pointers.values()]
@@ -44,12 +97,39 @@ const spread = () => {
 }
 const at = (e: PointerEvent) => {
   const r = canvas.value!.getBoundingClientRect()
-  return { x: e.clientX - r.left, y: e.clientY - r.top }
+  // the rect is the border box; the canvas drawn inside starts past its border
+  const canvasEl = canvas.value!
+  return {
+    x: e.clientX - r.left - canvasEl.clientLeft,
+    y: e.clientY - r.top - canvasEl.clientTop,
+  }
+}
+
+/** One press with a single finger, from the moment it lands until it is released. */
+interface Press {
+  start: { x: number; y: number }
+  travel: number
+  pinched: boolean
+  onMarker: boolean
+}
+let press: Press | undefined
+
+function onMarker(p: { x: number; y: number }) {
+  const dot = marker.value
+  if (dot?.y === undefined) return false
+  const centre = toScreen(dot.x, dot.y)
+  return Math.hypot(p.x - centre.x, p.y - centre.y) <= TAP_REACH
 }
 
 function down(e: PointerEvent) {
   canvas.value!.setPointerCapture(e.pointerId)
-  pointers.set(e.pointerId, at(e))
+  const p = at(e)
+  pointers.set(e.pointerId, p)
+  if (pointers.size > 1) {
+    if (press) press.pinched = true
+    return
+  }
+  press = { start: p, travel: 0, pinched: false, onMarker: onMarker(p) }
 }
 
 function move(e: PointerEvent) {
@@ -64,14 +144,65 @@ function move(e: PointerEvent) {
       y: 0,
     })
     zoom(spread() / before, mid.x, mid.y)
-  } else {
+    return
+  }
+  if (press) {
+    press.travel = Math.max(press.travel, Math.hypot(p.x - press.start.x, p.y - press.start.y))
+  }
+  if (press?.onMarker) moveProbeTo(toWorld(p).x)
+  else {
     view.cx -= (p.x - old.x) / view.s
     view.cy += (p.y - old.y) / view.s
-    pointers.set(e.pointerId, p)
   }
+  pointers.set(e.pointerId, p)
 }
 
-const up = (e: PointerEvent) => pointers.delete(e.pointerId)
+function release(e: PointerEvent) {
+  pointers.delete(e.pointerId)
+  if (pointers.size === 0) press = undefined
+}
+
+function up(e: PointerEvent) {
+  const last = pointers.size === 1 && pointers.has(e.pointerId)
+  if (last && press && isTap(press)) placeProbe(press.start)
+  release(e)
+}
+
+const isTap = (p: Press) => !p.pinched && !p.onMarker && p.travel <= TAP_SLOP
+
+/** Marks the curve nearest the tap at the tapped x; a tap with no curve near it clears the marker. */
+function placeProbe(p: { x: number; y: number }) {
+  const world = toWorld(p)
+  const index = nearestCurve(
+    [world.x, world.y],
+    curves.value.map((c) => samplerOf(c.curve)),
+    TAP_REACH / view.s,
+  )
+  probe.value = index === undefined ? undefined : { entry: graph.curves[index], x: world.x }
+}
+
+function moveProbeTo(x: number) {
+  if (probe.value) probe.value = { ...probe.value, x }
+}
+
+/** Left and Right slide the marker; Escape removes it; Enter puts one at the view centre. */
+function key(e: KeyboardEvent) {
+  const current = marker.value
+  if (!current) {
+    if (e.key === 'Enter') startProbe()
+    return
+  }
+  if (e.key === 'Escape') probe.value = undefined
+  const direction = KEY_DIRECTION[e.key]
+  if (!direction) return
+  e.preventDefault()
+  moveProbeTo(current.x + (direction * KEY_STEP) / view.s)
+}
+
+function startProbe() {
+  const index = curves.value.findIndex((c) => c.curve)
+  if (index >= 0) probe.value = { entry: graph.curves[index], x: view.cx }
+}
 
 function wheel(e: WheelEvent) {
   const p = { x: e.offsetX, y: e.offsetY }
@@ -141,6 +272,15 @@ function draw() {
       g.stroke()
     }
   }
+
+  // the marker's dot; nothing is drawn where the curve has no y
+  const dot = marker.value
+  if (dot?.y !== undefined) {
+    g.fillStyle = dot.color
+    g.beginPath()
+    g.arc(px(dot.x), py(dot.y), 5, 0, 2 * Math.PI)
+    g.fill()
+  }
 }
 
 onMounted(() => {
@@ -182,15 +322,20 @@ watchEffect(() => sliders.value.forEach((n) => (params[n] ??= 1)))
     <div class="plot">
       <canvas
         ref="canvas"
+        tabindex="0"
         aria-label="Graph"
         @pointerdown="down"
         @pointermove="move"
         @pointerup="up"
-        @pointercancel="up"
+        @pointercancel="release"
         @wheel.prevent="wheel"
+        @keydown="key"
       />
       <p v-if="graph.error" class="bad">{{ graph.error }}</p>
       <p v-else-if="!curves.length" class="soon">Type f(x) = x^2 or a*x^2 below and press Enter.</p>
+      <p v-if="marker" class="trace" :class="{ low: marker.low }" aria-live="polite">
+        {{ marker.readout }}
+      </p>
       <ul ref="curveRow" class="curves">
         <li v-for="(c, i) in curves" :key="i">
           <span class="dot" :style="{ background: c.color }" />

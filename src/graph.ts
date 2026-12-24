@@ -143,3 +143,74 @@ export function niceStep(min: number) {
   const p = 10 ** Math.floor(Math.log10(min))
   return [1, 2, 5, 10].map((m) => m * p).find((s) => s >= min)!
 }
+
+/** The y at an x, NaN or infinite where the curve is not drawn. */
+export type Sampler = (x: number) => number
+
+/** Relative step for a slope: small enough to be a tangent, large enough to avoid rounding noise. */
+const SLOPE_STEP = 1e-6
+/** How far apart the slopes on either side of a point may be, relative to their size, and still be one slope. */
+const SLOPE_AGREEMENT = 1e-3
+
+/**
+ * dy/dx at x, from the points either side; undefined where the curve is not drawn on one side,
+ * or where the two sides disagree (a corner such as abs at 0).
+ */
+export function slopeAt(at: Sampler, x: number): number | undefined {
+  const h = SLOPE_STEP * (1 + Math.abs(x))
+  const [before, here, after] = [at(x - h), at(x), at(x + h)]
+  if (![before, here, after].every(Number.isFinite)) return undefined
+  const back = (here - before) / h
+  const forward = (after - here) / h
+  const scale = Math.max(1, Math.abs(back), Math.abs(forward))
+  if (Math.abs(back - forward) > SLOPE_AGREEMENT * scale) return undefined
+  return (back + forward) / 2
+}
+
+/** Points sampled across `reach` either side of the point's x, closest first. */
+const REACH_SAMPLES = 64
+
+/** The closest distance from `[px, py]` to the drawn curve, looking only within `reach` either side. */
+function distanceTo([px, py]: Point, at: Sampler, reach: number): number {
+  let nearest = Number.POSITIVE_INFINITY
+  for (let k = 0; k <= REACH_SAMPLES; k++) {
+    const x = px - reach + (2 * reach * k) / REACH_SAMPLES
+    const y = at(x)
+    if (Number.isFinite(y)) nearest = Math.min(nearest, Math.hypot(x - px, y - py))
+  }
+  return nearest
+}
+
+/** Index of the curve drawn closest to `point` within `reach` (in the same units); the first wins a tie. */
+export function nearestCurve(
+  point: Point,
+  samplers: readonly (Sampler | undefined)[],
+  reach: number,
+): number | undefined {
+  let best: number | undefined
+  let bestDistance = reach
+  samplers.forEach((at, index) => {
+    const distance = at ? distanceTo(point, at, reach) : Number.POSITIVE_INFINITY
+    if (distance < bestDistance) {
+      best = index
+      bestDistance = distance
+    }
+  })
+  return best
+}
+
+export interface Reading {
+  name: string
+  x: number
+  y: number | undefined
+  slope: number | undefined
+}
+
+/** One reading as text; `unitsPerPixel` sets the decimals, so a zoomed-in view shows more of them. */
+export function traceReadout(reading: Reading, unitsPerPixel: number): string {
+  const digits = Math.max(0, Math.ceil(-Math.log10(unitsPerPixel)) + 1)
+  const shown = (value: number) => String(Number(value.toFixed(digits)))
+  const y = reading.y === undefined ? 'undefined' : shown(reading.y)
+  const slope = reading.slope === undefined ? '' : `, slope = ${shown(reading.slope)}`
+  return `${reading.name}: x = ${shown(reading.x)}, y = ${y}${slope}`
+}

@@ -886,6 +886,36 @@ nav button span {
   border-radius: var(--radius);
 }
 
+/* a keyboard focus rings the canvas outside its border; the ink colour keeps the ring visible on the panel */
+.plot canvas:focus-visible {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: 2px;
+}
+
+/* the readout sits under the curve row, clear of the zoom group and the bottom-left message; the marker's curve is still visible beside it */
+.graph > .plot > .trace {
+  position: absolute;
+  top: 2.4rem;
+  left: 0.4rem;
+  z-index: 1;
+  box-sizing: border-box;
+  max-width: calc(100% - 6rem);
+  margin: 0;
+  padding: 0.2rem 0.5rem;
+  border-radius: var(--radius);
+  background: var(--panel);
+  font-family: ui-monospace, monospace;
+  font-size: 0.8rem;
+  pointer-events: none;
+}
+
+/* a marker in the top band (see READOUT_BAND in GraphTab) would sit under the readout, so the readout drops to the bottom left */
+.graph > .plot > .trace.low {
+  top: auto;
+  bottom: 0.4rem;
+  max-width: calc(100% - 12rem);
+}
+
 /* small buttons in the bottom-right corner, lifted clear of the x-axis labels along the bottom edge */
 .zoom {
   position: absolute;
@@ -1097,6 +1127,11 @@ nav button span {
 
   .sliders {
     --slider-row: 2.75rem;
+  }
+
+  /* the 44px curve chips make the curve row taller, so the readout drops below it */
+  .graph > .plot > .trace {
+    top: 3.6rem;
   }
 
   /* the finder sits above the dock (hint, key rows, prompt): 16.25rem of room keeps its top edge on screen from 480px tall */

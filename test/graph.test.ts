@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { niceStep, plan, trace } from '../src/graph.ts'
+import {
+  nearestCurve,
+  niceStep,
+  plan,
+  slopeAt,
+  trace,
+  traceReadout,
+  type Sampler,
+} from '../src/graph.ts'
 
 test('free names other than x become sliders', () => {
   const c = plan('a*x^2 + w', {})
@@ -204,4 +212,72 @@ test('a stored function of t plots with its parameter as the variable', () => {
   const c = plan('f', { f: 'f(t) = t ^ 2 + 1' })
   assert.equal(c.x, 't')
   assert.equal(c.at(3, {}), 10)
+})
+
+/** The y of an expression with no sliders, as a sampler over x. */
+function sampler(src: string): Sampler {
+  const curve = plan(src, {})
+  return (x) => curve.at(x, {})
+}
+
+test('slope of a line is its gradient, and of a curve is its tangent', () => {
+  const line = sampler('2x+1')
+  assert.ok(Math.abs(slopeAt(line, 3)! - 2) < 1e-6)
+  const parabola = sampler('x^2')
+  assert.ok(Math.abs(slopeAt(parabola, 3)! - 6) < 1e-6)
+})
+
+test('slope is undefined at a square-root edge, where one side is not drawn', () => {
+  const root = sampler('sqrt(x)')
+  assert.equal(slopeAt(root, 0), undefined)
+  assert.ok(Math.abs(slopeAt(root, 4)! - 0.25) < 1e-6)
+})
+
+test('slope is undefined at the corner of abs, where the two sides disagree', () => {
+  const corner = sampler('abs(x)')
+  assert.equal(slopeAt(corner, 0), undefined)
+  assert.ok(Math.abs(slopeAt(corner, 2)! - 1) < 1e-6)
+})
+
+test('slope is undefined where 1/x is undefined, and -1/4 at x = 2', () => {
+  const inv = sampler('1/x')
+  assert.equal(slopeAt(inv, 0), undefined)
+  assert.ok(Math.abs(slopeAt(inv, 2)! + 0.25) < 1e-6)
+})
+
+test('the nearest curve within reach is the one with the closest point', () => {
+  const samplers = [sampler('x+3'), sampler('x')]
+  assert.equal(nearestCurve([0, 0.4], samplers, 1), 1)
+  assert.equal(nearestCurve([0, 2.4], samplers, 1), 0)
+})
+
+test('no curve is nearest when every curve is out of reach or undrawn', () => {
+  assert.equal(nearestCurve([0, 5], [sampler('x')], 1), undefined)
+  assert.equal(nearestCurve([0, 0], [undefined], 1), undefined)
+  assert.equal(nearestCurve([0, 0], [], 1), undefined)
+})
+
+test('a curve that is undefined near the point is skipped for the next one', () => {
+  assert.equal(nearestCurve([0, 0], [sampler('1/x'), sampler('x')], 1), 1)
+})
+
+test('a reading is name, x, y and slope, rounded to the precision the zoom shows', () => {
+  const reading = { name: 'f', x: 1.23456, y: 2, slope: 3.14159 }
+  assert.equal(traceReadout(reading, 0.025), 'f: x = 1.235, y = 2, slope = 3.142')
+  assert.equal(traceReadout(reading, 0.001), 'f: x = 1.2346, y = 2, slope = 3.1416')
+})
+
+test('the slope is left out of a reading when it is undefined, and y shows undefined', () => {
+  assert.equal(
+    traceReadout({ name: 'g', x: 0, y: undefined, slope: undefined }, 1),
+    'g: x = 0, y = undefined',
+  )
+  assert.equal(traceReadout({ name: 'g', x: 0, y: 1, slope: undefined }, 1), 'g: x = 0, y = 1')
+})
+
+test('a reading rounds to a whole number when zoomed far out', () => {
+  assert.equal(
+    traceReadout({ name: 'h', x: 1234.5, y: 0.4, slope: 0 }, 100),
+    'h: x = 1235, y = 0, slope = 0',
+  )
 })
