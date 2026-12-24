@@ -149,55 +149,77 @@ export type Sampler = (x: number) => number
 
 /** Relative step for a slope: small enough to be a tangent, large enough to avoid rounding noise. */
 const SLOPE_STEP = 1e-6
-/** How far apart the slopes on either side of a point may be, relative to their size, and still be one slope. */
-const SLOPE_AGREEMENT = 1e-3
-/** Slopes smaller than this are compared against it, so a turning point (slope 0) is not a corner. */
-const SLOPE_FLOOR = 1e-2
+/** A gap between the two sides' slopes this small is rounding noise, not a corner. */
+const GAP_NOISE = 1e-9
+
+/** The slopes just before and just after x, from steps of `h`; undefined where the curve is not drawn. */
+function sideSlopes(at: Sampler, x: number, h: number) {
+  const [before, here, after] = [at(x - h), at(x), at(x + h)]
+  if (![before, here, after].every(Number.isFinite)) return undefined
+  return { back: (here - before) / h, forward: (after - here) / h }
+}
 
 /**
- * dy/dx at x, from the points either side; undefined where the curve is not drawn on one side,
- * or where the two sides disagree (a corner such as abs at 0).
+ * dy/dx at x, the mean of the slopes either side; undefined where the curve is not drawn on one side,
+ * or at a corner: a gap between the sides that does not shrink as the step does (abs at 0).
  */
 export function slopeAt(at: Sampler, x: number): number | undefined {
   const h = SLOPE_STEP * (1 + Math.abs(x))
-  const [before, here, after] = [at(x - h), at(x), at(x + h)]
-  if (![before, here, after].every(Number.isFinite)) return undefined
-  const back = (here - before) / h
-  const forward = (after - here) / h
-  const scale = Math.max(Math.abs(back), Math.abs(forward), SLOPE_FLOOR)
-  if (Math.abs(back - forward) > SLOPE_AGREEMENT * scale) return undefined
-  return (back + forward) / 2
+  const coarse = sideSlopes(at, x, h)
+  const fine = sideSlopes(at, x, h / 10)
+  if (!coarse || !fine) return undefined
+  const gap = Math.abs(coarse.back - coarse.forward)
+  const fineGap = Math.abs(fine.back - fine.forward)
+  if (gap > GAP_NOISE && fineGap > gap / 2) return undefined
+  return (coarse.back + coarse.forward) / 2
 }
 
-/** Samples across `reach` either side of the point's x. */
+/** Samples across `reach` either side of a tap; the drawn polyline is split where `trace` splits it. */
 const REACH_SAMPLES = 64
 
-/** The sample of the curve nearest `[px, py]`: its x and distance; infinite when nothing is drawn in reach. */
-function closestSample([px, py]: Point, at: Sampler, reach: number) {
-  let closest = { x: px, distance: Number.POSITIVE_INFINITY }
-  for (let k = 0; k <= REACH_SAMPLES; k++) {
-    const x = px - reach + (2 * reach * k) / REACH_SAMPLES
-    const y = at(x)
-    const distance = Math.hypot(x - px, y - py)
-    if (Number.isFinite(y) && distance < closest.distance) closest = { x, distance }
+/** The distance from `point` to the segment `a`–`b`, and the x of the nearest point on it. */
+function nearestOnSegment([px, py]: Point, [ax, ay]: Point, [bx, by]: Point) {
+  const [dx, dy] = [bx - ax, by - ay]
+  const lengthSquared = dx * dx + dy * dy
+  const along = lengthSquared === 0 ? 0 : ((px - ax) * dx + (py - ay) * dy) / lengthSquared
+  const t = Math.min(1, Math.max(0, along))
+  const [x, y] = [ax + t * dx, ay + t * dy]
+  return { x, distance: Math.hypot(x - px, y - py) }
+}
+
+/** The nearest point of the drawn curve to `point` within `reach`, measured to its segments. */
+function closestOnCurve(point: Point, at: Sampler, view: NearView) {
+  let closest = { x: point[0], distance: Number.POSITIVE_INFINITY }
+  const [x0, x1] = [point[0] - view.reach, point[0] + view.reach]
+  for (const line of trace(at, x0, x1, REACH_SAMPLES, view.span)) {
+    for (let i = 1; i < line.length; i++) {
+      const hit = nearestOnSegment(point, line[i - 1], line[i])
+      if (hit.distance < closest.distance) closest = hit
+    }
   }
   return closest
 }
 
+/** How far a tap reaches, and how tall the visible view is (a jump taller than this breaks a curve). */
+export interface NearView {
+  reach: number
+  span: number
+}
+
 /**
- * The curve drawn closest to `point` within `reach` (in the same units), its index and the x of the
- * nearest point on it; the first curve wins a tie.
+ * The curve drawn closest to `point` within `view.reach` (in the same units), its index and the x of
+ * the nearest point on it; the first curve wins a tie.
  */
 export function nearestCurve(
   point: Point,
   samplers: readonly (Sampler | undefined)[],
-  reach: number,
+  view: NearView,
 ): { index: number; x: number } | undefined {
   let best: { index: number; x: number; distance: number } | undefined
   samplers.forEach((at, index) => {
     if (!at) return
-    const hit = closestSample(point, at, reach)
-    if (hit.distance < (best?.distance ?? reach)) best = { index, ...hit }
+    const hit = closestOnCurve(point, at, view)
+    if (hit.distance < (best?.distance ?? view.reach)) best = { index, ...hit }
   })
   return best && { index: best.index, x: best.x }
 }
@@ -209,19 +231,33 @@ export interface Reading {
   slope: number | undefined
 }
 
-/** Decimals to show a value to `SIGNIFICANT` digits, but never fewer than the zoom shows. */
+/** A value this small, in pixels of the view, is rounding noise and reads as zero. */
+const NOISE_PIXELS = 1e-3
 const SIGNIFICANT = 3
-function decimalsFor(value: number, unitsPerPixel: number): number {
-  const byZoom = Math.max(0, Math.ceil(-Math.log10(unitsPerPixel)) + 1)
-  if (value === 0) return byZoom
-  const bySignificance = Math.max(0, SIGNIFICANT - 1 - Math.floor(Math.log10(Math.abs(value))))
-  return Math.max(byZoom, bySignificance)
+/** toFixed takes at most 100; far beyond the zoom no more than this many decimals is ever shown. */
+const MAX_DECIMALS = 20
+
+/** The decimals one screen pixel of the view calls for. */
+const zoomDecimals = (unitsPerPixel: number) =>
+  Math.max(0, Math.ceil(-Math.log10(unitsPerPixel)) + 1)
+
+/** The decimals that keep a value to SIGNIFICANT digits. */
+function significantDecimals(value: number): number {
+  if (value === 0) return 0
+  return Math.max(0, SIGNIFICANT - 1 - Math.floor(Math.log10(Math.abs(value))))
 }
 
-/** One reading as text; `unitsPerPixel` sets the decimals, so a zoomed-in view shows more of them. */
+const fixed = (value: number, decimals: number) =>
+  String(Number(value.toFixed(Math.min(MAX_DECIMALS, decimals))))
+
+/** One reading as text: x to the zoom's decimals; y and slope to significant digits, or 0 as noise. */
 export function traceReadout(reading: Reading, unitsPerPixel: number): string {
-  const shown = (value: number) => String(Number(value.toFixed(decimalsFor(value, unitsPerPixel))))
-  const y = reading.y === undefined ? 'undefined' : shown(reading.y)
-  const slope = reading.slope === undefined ? '' : `, slope = ${shown(reading.slope)}`
-  return `${reading.name}: x = ${shown(reading.x)}, y = ${y}${slope}`
+  const shownX = fixed(reading.x, zoomDecimals(unitsPerPixel))
+  const shownValue = (value: number) =>
+    Math.abs(value) < unitsPerPixel * NOISE_PIXELS
+      ? '0'
+      : fixed(value, Math.max(zoomDecimals(unitsPerPixel), significantDecimals(value)))
+  const y = reading.y === undefined ? 'undefined' : shownValue(reading.y)
+  const slope = reading.slope === undefined ? '' : `, slope = ${shownValue(reading.slope)}`
+  return `${reading.name}: x = ${shownX}, y = ${y}${slope}`
 }

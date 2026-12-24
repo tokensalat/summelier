@@ -92,16 +92,27 @@ describe('Graph tab', () => {
   const press = (init: KeyboardEventInit & { key: string }) => pressKey(textarea(app.wrapper), init)
   // a stubbed layout size of an element, put back after each test
   const restores: (() => void)[] = []
-  function stubOffset(name: 'offsetHeight' | 'offsetTop', value: number) {
+  function stubOffset(name: 'offsetHeight' | 'offsetTop', read: (el: HTMLElement) => number) {
     const original = Object.getOwnPropertyDescriptor(HTMLElement.prototype, name)
-    Object.defineProperty(HTMLElement.prototype, name, { configurable: true, get: () => value })
+    Object.defineProperty(HTMLElement.prototype, name, {
+      configurable: true,
+      get(this: HTMLElement) {
+        return read(this)
+      },
+    })
     restores.push(() =>
       original
         ? Object.defineProperty(HTMLElement.prototype, name, original)
         : Reflect.deleteProperty(HTMLElement.prototype, name),
     )
   }
-  afterEach(() => restores.splice(0).forEach((restore) => restore()))
+  // undo the stubs last-in first, so each restores the one it replaced
+  afterEach(() =>
+    restores
+      .splice(0)
+      .reverse()
+      .forEach((restore) => restore()),
+  )
   const dotCentre = (drawn: { dots: Dot[] }) => drawn.dots[0]?.centre
 
   async function openGraph() {
@@ -629,7 +640,7 @@ describe('Graph tab', () => {
 
     it('a marker in the top of the canvas, under the readout, marks the readout low', async () => {
       await enterOnGraph('f(x) = x^2')
-      stubOffset('offsetHeight', 80)
+      stubOffset('offsetHeight', () => 80)
 
       // x = 1.5 is y = 2.25, which is screen y 60: up where the readout sits
       tap([260, 60])
@@ -640,7 +651,7 @@ describe('Graph tab', () => {
 
     it("a marker below the readout's measured bottom leaves the readout where it is", async () => {
       await enterOnGraph('f(x) = x^2')
-      stubOffset('offsetHeight', 40)
+      stubOffset('offsetHeight', () => 40)
 
       tap([260, 60])
       await flushPromises()
@@ -777,7 +788,7 @@ describe('Graph tab', () => {
 
     it('the readout is measured from the layout, not fixed', async () => {
       await enterOnGraph('f(x) = x^2')
-      stubOffset('offsetHeight', 80)
+      stubOffset('offsetHeight', () => 80)
 
       tap([260, 60])
       await flushPromises()
@@ -813,6 +824,47 @@ describe('Graph tab', () => {
       const [x] = dotCentre(drawn)!
       expect(x).toBeGreaterThanOrEqual(0)
       expect(x).toBeLessThanOrEqual(400)
+    })
+
+    it('a tap 8 px beside a steep curve hits it', async () => {
+      await enterOnGraph('100*x')
+
+      // at y = 0 the curve 100x is at x = 0, so screen x 208 is 8 px beside it
+      tap([208, 150])
+      await flushPromises()
+
+      expect(readout().exists()).toBe(true)
+    })
+
+    it('a readout with no height keeps the last measured band', async () => {
+      await enterOnGraph('f(x) = x^2')
+      stubOffset('offsetHeight', () => 80)
+      tap(ON_CURVE)
+      await flushPromises()
+
+      // a top-placed readout that has no height is measured as zero; the band must not go with it
+      stubOffset('offsetHeight', () => 0)
+      tap([248, 92])
+      await flushPromises()
+      tap([260, 60])
+      await flushPromises()
+
+      expect(readout().classes()).toContain('low')
+    })
+
+    it('the readout is measured only while it sits at the top', async () => {
+      await enterOnGraph('f(x) = x^2')
+      // at the top the readout is 80 px tall; moved to the bottom it would be 30
+      stubOffset('offsetHeight', (el) => (el.classList.contains('low') ? 30 : 80))
+      tap(ON_CURVE)
+      await flushPromises()
+      tap([260, 60])
+      await flushPromises()
+
+      tap([257, 70])
+      await flushPromises()
+
+      expect(readout().classes()).toContain('low')
     })
   })
 })

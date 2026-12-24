@@ -86,11 +86,13 @@ const marker = computed(() => {
   return { x, y, color: plotted.color, readout, low }
 })
 
+// measured only at the top, where the readout is laid out; a readout that is hidden keeps the last value
 watch(
   () => marker.value?.readout,
   () => {
     const el = readoutEl.value
-    readoutBottom.value = el ? el.offsetTop + el.offsetHeight : 0
+    if (!el || marker.value?.low || el.offsetHeight === 0) return
+    readoutBottom.value = el.offsetTop + el.offsetHeight
   },
   { flush: 'post' },
 )
@@ -198,7 +200,10 @@ function placeProbe(p: { x: number; y: number }) {
   const hit = nearestCurve(
     [world.x, world.y],
     curves.value.map((c) => samplerOf(c.curve)),
-    TAP_REACH / view.s,
+    {
+      reach: TAP_REACH / view.s,
+      span: size.h / view.s,
+    },
   )
   probe.value = hit && { entry: graph.curves[hit.index], x: hit.x }
 }

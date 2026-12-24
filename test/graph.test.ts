@@ -214,6 +214,9 @@ test('a stored function of t plots with its parameter as the variable', () => {
   assert.equal(c.at(3, {}), 10)
 })
 
+/** Reach of one world unit and a tall enough view, for the nearest-curve tests. */
+const NEAR = { reach: 1, span: 100 }
+
 /** The y of an expression with no sliders, as a sampler over x. */
 function sampler(src: string): Sampler {
   const curve = plan(src, {})
@@ -247,18 +250,18 @@ test('slope is undefined where 1/x is undefined, and -1/4 at x = 2', () => {
 
 test('the nearest curve within reach is the one with the closest point', () => {
   const samplers = [sampler('x+3'), sampler('x')]
-  assert.equal(nearestCurve([0, 0.4], samplers, 1)?.index, 1)
-  assert.equal(nearestCurve([0, 2.4], samplers, 1)?.index, 0)
+  assert.equal(nearestCurve([0, 0.4], samplers, NEAR)?.index, 1)
+  assert.equal(nearestCurve([0, 2.4], samplers, NEAR)?.index, 0)
 })
 
 test('no curve is nearest when every curve is out of reach or undrawn', () => {
-  assert.equal(nearestCurve([0, 5], [sampler('x')], 1), undefined)
-  assert.equal(nearestCurve([0, 0], [undefined], 1), undefined)
-  assert.equal(nearestCurve([0, 0], [], 1), undefined)
+  assert.equal(nearestCurve([0, 5], [sampler('x')], NEAR), undefined)
+  assert.equal(nearestCurve([0, 0], [undefined], NEAR), undefined)
+  assert.equal(nearestCurve([0, 0], [], NEAR), undefined)
 })
 
 test('a curve that is undefined near the point is skipped for the next one', () => {
-  assert.equal(nearestCurve([0, 0], [sampler('1/x'), sampler('x')], 1)?.index, 1)
+  assert.equal(nearestCurve([0, 0], [sampler('1/x'), sampler('x')], NEAR)?.index, 1)
 })
 
 test('a reading is name, x, y and slope, rounded to the precision the zoom shows', () => {
@@ -283,12 +286,12 @@ test('a reading rounds to whole numbers when zoomed far out, but keeps a small v
 })
 
 test('the marker goes to the x where the curve is closest to the tap, not the tapped x', () => {
-  const hit = nearestCurve([1, 1.2], [sampler('x')], 1)
+  const hit = nearestCurve([1, 1.2], [sampler('x')], NEAR)
   assert.ok(hit && Math.abs(hit.x - 1.1) < 0.05)
 })
 
 test('near an asymptote the nearest point is on the steep branch, not at the tapped x', () => {
-  const hit = nearestCurve([1.5, 10], [sampler('tan(x)')], 1)
+  const hit = nearestCurve([1.5, 10], [sampler('tan(x)')], NEAR)
   assert.ok(hit && Math.abs(hit.x - Math.atan(10)) < 0.05)
 })
 
@@ -300,9 +303,35 @@ test('an abs corner with a tiny slope is still a corner, not a flat line', () =>
   assert.equal(slopeAt(sampler('abs(x)/3000'), 0), undefined)
 })
 
-test('a tiny slope or value keeps significant digits even when zoomed out', () => {
+test('a tiny slope or value keeps significant digits when the zoom shows it', () => {
   const reading = { name: 'k', x: 1, y: 1 / 3000, slope: 1 / 3000 }
-  assert.equal(traceReadout(reading, 100), 'k: x = 1, y = 0.000333, slope = 0.000333')
+  assert.equal(traceReadout(reading, 100), 'k: x = 1, y = 0, slope = 0')
+  assert.equal(traceReadout(reading, 0.025), 'k: x = 1, y = 0.000333, slope = 0.000333')
   const small = { name: 'm', x: 1, y: 0.0004, slope: 0.0004 }
   assert.equal(traceReadout(small, 0.025), 'm: x = 1, y = 0.0004, slope = 0.0004')
+})
+
+test('a steep curve is hit by a tap beside it, measured to its segments', () => {
+  const hit = nearestCurve([0.2, 0], [sampler('100*x')], { reach: 1, span: 50 })
+  assert.equal(hit?.index, 0)
+  assert.ok(Math.abs(hit.x) < 0.03)
+})
+
+test('a segment across a pole is not a curve, so a tap at the pole finds nothing', () => {
+  assert.equal(nearestCurve([0, 0], [sampler('1/x')], { reach: 1, span: 10 }), undefined)
+})
+
+test('the turning point of a parabola with a steep slope is smooth, with slope zero', () => {
+  assert.ok(Math.abs(slopeAt(sampler('10*x^2'), 0)!) < 1e-6)
+  assert.ok(Math.abs(slopeAt(sampler('cos(4*x)'), 0)!) < 1e-6)
+})
+
+test('noise far below the view scale reads as zero, and x keeps the zoom decimals only', () => {
+  const noise = { name: 'f', x: 2.78e-17, y: -1.89e-15, slope: -1.89e-15 }
+  assert.equal(traceReadout(noise, 0.025), 'f: x = 0, y = 0, slope = 0')
+})
+
+test('a tiny value far outside the zoom does not throw', () => {
+  const tiny = { name: 'f', x: 1e-300, y: 1e-250, slope: 1e-250 }
+  assert.doesNotThrow(() => traceReadout(tiny, 1e-300))
 })
