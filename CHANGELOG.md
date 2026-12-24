@@ -1,3 +1,9 @@
+## See results while you type (#29)
+
+- On the Calc tab, a faint result shows under the entries while you type, once typing pauses for a moment, so `2+3` shows `5` before you press Enter.
+- Nothing shows for an incomplete or invalid input, for an equation or a definition, or when the result would only repeat what you typed.
+- The preview changes nothing: history, variables, `ans` and saved state stay as they were, and Enter works as before.
+
 ## More room for the graph (#28)
 
 - The graph fills the panel, and the page no longer scrolls inside it.

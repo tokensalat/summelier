@@ -139,6 +139,32 @@ nav button[aria-selected='true'] {
   color: var(--dim);
 }
 
+/* the live preview of the input: the last child of the screen, a faint result stuck to its bottom edge.
+   Opaque, so the history scrolls under it without showing through */
+.preview {
+  position: sticky;
+  bottom: -1rem;
+  flex: none;
+  margin: 0 -1rem;
+  padding: 0.25rem 1rem;
+  background: var(--panel);
+  color: var(--dim);
+  font-size: 1.15em;
+  text-align: right;
+  white-space: nowrap;
+  overflow-x: auto;
+}
+
+.preview .katex-display {
+  margin: 0;
+  text-align: right;
+}
+
+:root[data-short] .preview {
+  font-size: 1em;
+  padding-block: 0.125rem;
+}
+
 .soon {
   color: var(--dim);
   text-align: center;
