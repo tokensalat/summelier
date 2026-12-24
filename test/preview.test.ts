@@ -95,3 +95,17 @@ test('a call to a random function shows nothing, since each preview would differ
   assert.equal(preview('pickRandom([1, 2])', {}), null)
   assert.equal(preview('2*random()', {}), null)
 })
+
+test('a result that contains an error shows nothing', () => {
+  assert.equal(preview('x(x+1)', {}), null)
+})
+
+test('a result that only echoes an unknown unit shows nothing', () => {
+  assert.equal(preview('60 mp', {}), null)
+  assert.equal(preview('20 de', {}), null)
+  assert.equal(preview('100 usd', {}), null)
+})
+
+test('a result that only drops outer brackets shows nothing', () => {
+  assert.equal(preview('(x+1)', {}), null)
+})

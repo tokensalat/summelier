@@ -567,6 +567,8 @@ function dispatch(input: string, vars: Vars, storeSolutions: boolean): Result {
  * Syntax errors carry `pos`, the 0-based index in `input` where parsing failed.
  */
 export function calculate(input: string, vars: Vars, storeSolutions = false): Result {
+  // a scope per input: a name typed as a function here must not stay one for the next input
+  ce.pushScope()
   try {
     return dispatch(input, vars, storeSolutions)
   } catch (e) {
@@ -577,6 +579,8 @@ export function calculate(input: string, vars: Vars, storeSolutions = false): Re
     throw Object.assign(new Error((e as Error).message.replace(/ \(char \d+\)$/, '')), {
       pos: char - 1,
     })
+  } finally {
+    ce.popScope()
   }
 }
 

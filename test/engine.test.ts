@@ -682,3 +682,13 @@ test('a parameter named like a constant is a symbol, not the constant', () => {
   assert.equal(calculate('f(i)=2i+1', {}).symbolic, '2 i + 1')
   assert.equal(calculate('f(e)=e^2', {}).symbolic, 'e ^ 2')
 })
+
+test('a product that reads a name as a function does not stop the name solving later', () => {
+  calculate('zed(3+2)', {})
+  assert.match(calculate('zed^2=4', {}).symbolic, /2/)
+})
+
+test('a name typed as a function in a product still solves in a later equation', () => {
+  calculate('zed(zed+1)', {})
+  assert.match(calculate('zed^2+zed=6', {}).symbolic, /2/)
+})

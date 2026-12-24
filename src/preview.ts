@@ -23,7 +23,7 @@ export function preview(input: string, vars: Vars): Preview | null {
   } catch {
     return null // an incomplete or invalid input is not an error to show while typing
   }
-  if (isFunction(result.numeric) || isString(result.symbolic)) return null
+  if (isFunction(result.numeric) || isString(result.symbolic) || hasError(result)) return null
   const shown = result.numeric || result.symbolic
   if (squash(shown) === squash(input)) return null
   return result.numeric ? { text: result.numeric } : { tex: result.symbolicTex }
@@ -33,5 +33,9 @@ export function preview(input: string, vars: Vars): Preview | null {
 const isFunction = (text: string) => text.startsWith('function ')
 // a name that is not defined reads as a string, as in "sq"
 const isString = (text: string) => text.startsWith('"')
-// `10 km/h` and `10km/h` say the same, so a result that differs only by spaces or * adds nothing
-const squash = (text: string) => text.replace(/[\s*]/g, '')
+// Compute Engine writes a failed step as Error(...): nothing to show
+const hasError = (result: { numeric: string; symbolic: string }) =>
+  result.numeric.includes('Error(') || result.symbolic.includes('Error(')
+// `10 km/h` and `10km/h` say the same, so a result that differs only by spaces, * or brackets adds
+// nothing; a unit not yet known comes back quoted, as in `60 * "mp"`, which also adds nothing
+const squash = (text: string) => text.replace(/[\s*()"]/g, '')
