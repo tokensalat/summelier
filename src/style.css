@@ -988,10 +988,19 @@ nav button span {
 .plot .point-x input {
   flex: none;
   box-sizing: border-box;
-  width: 3rem;
+  width: 5rem;
   padding: 0.05rem 0.2rem;
   font-family: inherit;
   font-size: 0.7rem;
+}
+
+/* the field grows to its value, so -12.345 is never cut; the fixed width above is the fallback */
+@supports (field-sizing: content) {
+  .plot .point-x input {
+    width: auto;
+    min-width: 3.5rem;
+    field-sizing: content;
+  }
 }
 
 /* the values are never cut: the card widens to fit them, up to the plot's width */
@@ -1274,22 +1283,25 @@ nav button span {
     --slider-row: 2.75rem;
   }
 
-  /* the visual stays small; a transparent pseudo-element grows the tap area to 44px */
-  .point-x::before,
+  /* the visual stays small; a transparent pseudo-element grows the tap area to 44px.
+     The × area grows rightwards only: a leftward area would reach the input and take its taps */
+  .point-x::before {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 0;
+    right: 0;
+    height: 2.75rem;
+    transform: translateY(-50%);
+  }
+
   .point-remove::before {
     content: '';
     position: absolute;
     top: 50%;
-    left: 50%;
+    left: 0;
     width: 2.75rem;
     height: 2.75rem;
-    transform: translate(-50%, -50%);
-  }
-
-  .point-x::before {
-    left: 0;
-    right: 0;
-    width: auto;
     transform: translateY(-50%);
   }
 
