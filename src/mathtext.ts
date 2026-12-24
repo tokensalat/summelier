@@ -104,6 +104,12 @@ function sumOf(pieces: readonly Piece[]): string {
     .join('')
 }
 
+/** The pieces of every argument, or undefined when one of them has no text. */
+function piecesOf(args: readonly unknown[]): Piece[] | undefined {
+  const pieces = args.map((arg) => pieceOf(arg))
+  return pieces.every((piece): piece is Piece => piece !== undefined) ? pieces : undefined
+}
+
 function operatorOf(head: string, args: readonly unknown[]): Piece | undefined {
   if (head === 'Multiply') return product(args)
   const [a, b] = args
@@ -111,10 +117,12 @@ function operatorOf(head: string, args: readonly unknown[]): Piece | undefined {
     case 'Complex':
       return complexOf(a, b)
     case 'Add': {
-      const pieces = args.map((arg) => pieceOf(arg))
-      return pieces.every((piece): piece is Piece => piece !== undefined)
-        ? { text: sumOf(pieces), binds: SUM }
-        : undefined
+      const pieces = piecesOf(args)
+      return pieces && { text: sumOf(pieces), binds: SUM }
+    }
+    case 'List': {
+      const pieces = piecesOf(args)
+      return pieces && { text: `[${pieces.map((piece) => piece.text).join(', ')}]`, binds: ATOM }
     }
     case 'Subtract': {
       const left = grouped(a, SUM)

@@ -1,13 +1,23 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { nextTick } from 'vue'
+import { createPinia, setActivePinia } from 'pinia'
 import fc from 'fast-check'
-import { calculate, isConstant } from '../src/engine.ts'
-import { evaluate } from '../src/math.ts'
+import { calculate, isConstant, unknowns } from '../src/engine.ts'
+import { preview } from '../src/preview.ts'
+import { equal, evaluate, isComplex, isMatrix, isUnit, parse } from '../src/math.ts'
 import { hasEngineValue } from '../src/mathjson.ts'
 import { parsesTex } from '../src/tex.ts'
+import { useCalcStore } from '../src/stores/calc.ts'
 
 // one fixed seed for every property, so CI generates the same inputs on every run
 const SEED = 20261224
+
+// a value is the expected one to this fraction of it, or to a tiny absolute floor where it is zero
+const RELATIVE_TOLERANCE = 1e-9
+const ABSOLUTE_FLOOR = 1e-12
+const agrees = (actual: number, expected: number, tolerance = RELATIVE_TOLERANCE) =>
+  Math.abs(actual - expected) <= tolerance * Math.abs(expected) + ABSOLUTE_FLOOR
 
 // words the input reads as a keyword, a constant, a function or a unit are not unknown names
 const KEYWORDS = new Set(['ans', 'in', 'to', 'mod', 'and', 'or', 'xor', 'not'])
@@ -67,7 +77,7 @@ test('a result has the same value as its input at every sample of the names', ()
       const actual = evaluate(symbolic, SAMPLES) as unknown
       assert.equal(typeof actual, 'number', `${input} -> ${symbolic}`)
       assert.ok(
-        Math.abs((actual as number) - (expected as number)) <= 1e-9 * Math.abs(expected as number),
+        agrees(actual as number, expected as number),
         `${input} -> ${symbolic}: ${actual} != ${expected}`,
       )
     }),
@@ -85,5 +95,278 @@ test('an ordinary name gets no unit hint, alone or beside a number', () => {
       assert.equal(calculate(`${k} ${name}`, {}).hint, undefined, `${k} ${name}`)
     }),
     { seed: SEED },
+  )
+})
+
+// an error the app makes on purpose carries a hint, or the position of a syntax error
+const isAppError = (error: unknown) => error instanceof Error && ('hint' in error || 'pos' in error)
+
+const UNITS = ['@m', '@s', '@h', '@b', '@B', 'cm', 'km', 'bit', 'byte']
+const NUMBER = fc.integer({ min: 1, max: 99 }).map(String)
+const unitTerm = fc.tuple(NUMBER, fc.constantFrom(...UNITS)).map(([k, unit]) => `${k} ${unit}`)
+
+// an expression built from the atoms it is given, with brackets, the four operators, powers and roots
+const expressionOf = (atom: fc.Arbitrary<string>) =>
+  fc.letrec<{ expr: string }>((tie) => ({
+    expr: fc.oneof(
+      { maxDepth: 3 },
+      atom,
+      tie('expr').map((a) => `(${a})`),
+      fc
+        .tuple(tie('expr'), fc.constantFrom('+', '-', '*', '/'), tie('expr'))
+        .map(([a, op, b]) => `${a} ${op} ${b}`),
+      fc.tuple(tie('expr'), fc.constantFrom('2', '3')).map(([a, p]) => `(${a})^${p}`),
+      tie('expr').map((a) => `sqrt(${a})`),
+    ),
+  })).expr
+
+// a matrix holds numbers, names and expressions of them, never another matrix
+const matrixOf = (cell: fc.Arbitrary<string>) =>
+  fc.tuple(cell, cell, cell, cell).map(([a, b, c, d]) => `[${a}, ${b}; ${c}, ${d}]`)
+
+const scalar = expressionOf(fc.oneof(NUMBER, unitTerm, unknownWord, fc.constantFrom('x', 'pi')))
+const operand = fc.oneof(scalar, matrixOf(scalar))
+
+// the calculus commands take no units, so their runs compute a result rather than refuse the units
+const UNIT_FREE_ATOM = fc.oneof(NUMBER, unknownWord, fc.constantFrom('x', 'pi'))
+const calculusOperand = fc.oneof(
+  expressionOf(UNIT_FREE_ATOM),
+  matrixOf(expressionOf(UNIT_FREE_ATOM)),
+)
+
+const definition = fc.tuple(unknownWord, operand).map(([name, expr]) => `${name} = ${expr}`)
+
+// one statement of every kind the input takes: an expression, a definition, an equation, a command, a conversion
+const statement: fc.Arbitrary<string> = fc.oneof(
+  operand,
+  definition,
+  fc.tuple(operand, operand).map(([lhs, rhs]) => `${lhs} = ${rhs}`),
+  calculusOperand.map((expr) => `diff(${expr}, x)`),
+  calculusOperand.map((expr) => `integrate(${expr}, x)`),
+  calculusOperand.map((expr) => `limit(${expr}, x, 0)`),
+  calculusOperand.map((expr) => `solve(${expr} = 0, x)`),
+  fc.tuple(operand, fc.constantFrom(...UNITS)).map(([expr, unit]) => `${expr} in ${unit}`),
+)
+
+// every error calculate and preview throw is one the app made: it has a hint or a syntax position
+test('arbitrary text and generated inputs only throw errors the app made', () => {
+  fc.assert(
+    fc.property(fc.oneof(fc.string({ maxLength: 24 }), statement), (input) => {
+      for (const run of [() => calculate(input, {}), () => preview(input, {})]) {
+        try {
+          run()
+        } catch (error) {
+          assert.ok(isAppError(error), `${JSON.stringify(input)}: ${String(error)}`)
+        }
+      }
+    }),
+    { seed: SEED, numRuns: 300 },
+  )
+})
+
+// the result of an input, or undefined when the input fails
+const resultOf = (input: string) => {
+  try {
+    return calculate(input, {})
+  } catch {
+    return undefined
+  }
+}
+
+// a matrix as its rows, so two matrices compare item by item
+// what math.js evaluates to: a number, a unit, a matrix or a list
+type Value = Parameters<typeof equal>[0]
+
+const itemsOf = (value: Value): Value => (isMatrix(value) ? value.toArray() : value)
+
+// the same shape and, item by item, the same value; a matrix never holds a matrix, so one level is enough
+const sameItems = (value: Value, expected: Value): boolean => {
+  const [a, b] = [itemsOf(value), itemsOf(expected)]
+  if (Array.isArray(a) || Array.isArray(b))
+    return (
+      Array.isArray(a) &&
+      Array.isArray(b) &&
+      a.length === b.length &&
+      a.every((item, index) => sameItems(item, b[index]))
+    )
+  if (typeof a === 'number' && typeof b === 'number') return agrees(a, b)
+  if (isComplex(a) && isComplex(b)) return agrees(a.re, b.re) && agrees(a.im, b.im)
+  // a unit with a complex value is compared by its value, since rounding can leave a tiny real part
+  if (isUnit(a) && isUnit(b) && a.equalBase(b) && a.value !== null && b.value !== null)
+    return sameItems(a.value, b.value)
+  return equal(a, b) === true
+}
+
+// the same meaning: the same text, or the same value at sample values of its names, so units that
+// differ only in prefix (1100 cm and 11 @m) and sqrt(sqrt(aa)) and aa^(1/4) match
+const samplesOf = (...texts: string[]) =>
+  Object.fromEntries(
+    unknowns(...texts.map((text) => parse(text))).map((name, index) => [name, 1.5 + index]),
+  )
+
+// a unit added to a number has no value at the sample values, so its meaning cannot be compared
+const hasValueAtSamples = (text: string) => {
+  try {
+    evaluate(text, samplesOf(text))
+    return true
+  } catch {
+    return false
+  }
+}
+
+const meansSame = (text: string, other: string) => {
+  if (text === other) return true
+  const scope = samplesOf(text, other)
+  try {
+    return sameItems(evaluate(text, scope), evaluate(other, scope))
+  } catch {
+    return false
+  }
+}
+
+// a solution set such as x in {2, -2} is not read back yet: its braces are not input syntax
+test('a result typed back means the same, units included', () => {
+  let checked = 0
+  fc.assert(
+    fc.property(statement, (input) => {
+      const first = resultOf(input)
+      if (!first || first.kind === 'eq') return
+      checked++
+      const again = calculate(first.symbolic, {})
+      assert.ok(
+        meansSame(first.symbolic, again.symbolic),
+        `${input} -> ${first.symbolic} -> ${again.symbolic}`,
+      )
+    }),
+    { seed: SEED, numRuns: 300 },
+  )
+  assert.ok(checked >= 150, `only ${checked} of 300 runs had a result to read back`)
+})
+
+// a plain expression, read back, means what it meant as typed
+test('a plain expression typed back means the same as its input', () => {
+  let checked = 0
+  fc.assert(
+    fc.property(operand, (input) => {
+      const first = resultOf(input)
+      if (!first || !hasValueAtSamples(input)) return
+      checked++
+      const again = calculate(first.symbolic, {})
+      assert.ok(
+        meansSame(input, again.symbolic),
+        `${input} -> ${first.symbolic} -> ${again.symbolic}`,
+      )
+    }),
+    { seed: SEED, numRuns: 300 },
+  )
+  assert.ok(checked >= 150, `only ${checked} of 300 runs had a value to compare`)
+})
+
+// a unit is upright and a variable italic in the typeset input and result alike
+const UNIT_NAMES = UNITS.map((unit) => unit.replace(/^@/, ''))
+const unitWord = fc.constantFrom(...UNITS)
+// the Greek letters a name can be that the engine does not already define; omicron is typeset as o
+const GREEK = [
+  'alpha',
+  'beta',
+  'delta',
+  'epsilon',
+  'eta',
+  'theta',
+  'iota',
+  'kappa',
+  'lambda',
+  'mu',
+  'nu',
+  'xi',
+  'rho',
+  'sigma',
+  'upsilon',
+  'chi',
+  'omega',
+]
+// a Greek name is its letter, and oo is infinity; any other name is italic
+const variableTerm = fc.oneof(
+  unknownWord.filter((word) => !UNIT_NAMES.includes(word)),
+  fc.constantFrom(...GREEK, 'oo'),
+)
+const typesetOf = (name: string) => {
+  if (name === 'oo') return '\\infty'
+  return GREEK.includes(name) ? `\\${name}` : `\\mathit{${name}}`
+}
+
+test('an upright unit in typeset output is a unit and an italic name is a variable', () => {
+  fc.assert(
+    fc.property(NUMBER, unitWord, variableTerm, (k, unit, name) => {
+      const { inputTex, symbolicTex } = calculate(`${k} ${unit} * ${name}`, {})
+      const unitName = unit.replace(/^@/, '')
+      for (const tex of [inputTex, symbolicTex]) {
+        assert.ok(tex.includes(`\\mathrm{${unitName}}`), tex)
+        assert.ok(!tex.includes(`\\mathit{${unitName}}`), tex)
+        assert.ok(tex.includes(typesetOf(name)), tex)
+        assert.ok(!tex.includes(`\\mathrm{${name}}`), tex)
+      }
+    }),
+    { seed: SEED, numRuns: 200 },
+  )
+})
+
+// the state the store saves at the current version, as the store reads it back
+test('saving and restoring the calculator state changes nothing', async () => {
+  await fc.assert(
+    fc.asyncProperty(
+      fc.array(fc.oneof(statement, definition, definition), { minLength: 1, maxLength: 4 }),
+      async (statements) => {
+        const saved = new Map<string, string>()
+        Object.assign(globalThis, {
+          localStorage: {
+            getItem: (key: string) => saved.get(key) ?? null,
+            setItem: (key: string, value: string) => saved.set(key, value),
+          },
+        })
+        setActivePinia(createPinia())
+        const before = useCalcStore()
+        before.evaluate(statements.join('; '))
+        await nextTick()
+        setActivePinia(createPinia())
+        const after = useCalcStore()
+        const plain = (value: unknown) => JSON.parse(JSON.stringify(value))
+        assert.deepEqual(plain(after.history), plain(before.history))
+        assert.deepEqual(plain(after.vars), plain(before.vars))
+        assert.equal(after.ans, before.ans)
+      },
+    ),
+    { seed: SEED, numRuns: 50 },
+  )
+})
+
+// functions whose antiderivative the engine finds in closed form
+const POLYNOMIAL = fc
+  .tuple(fc.integer({ min: 1, max: 5 }), fc.integer({ min: 0, max: 3 }))
+  .map(([k, power]) => `${k}*x^${power}`)
+const WAVE = fc
+  .tuple(fc.integer({ min: 1, max: 4 }), fc.constantFrom('sin', 'cos', 'exp'))
+  .map(([k, fn]) => `${fn}(${k}*x)`)
+const integrand = fc.oneof(
+  POLYNOMIAL,
+  WAVE,
+  fc.tuple(POLYNOMIAL, WAVE).map(([p, w]) => `${p} + ${w}`),
+)
+
+test('differentiating an integral gives back the integrand at sample points', () => {
+  fc.assert(
+    fc.property(integrand, (f) => {
+      const antiderivative = calculate(`integrate(${f}, x)`, {}).symbolic
+      const derivative = calculate(`diff(${antiderivative}, x)`, {}).symbolic
+      for (const x of [0.31, -0.57, 1.13, -1.77]) {
+        const expected = evaluate(f, { x }) as number
+        const actual = evaluate(derivative, { x }) as number
+        assert.ok(
+          agrees(actual, expected, 1e-6),
+          `${f} -> ${antiderivative} -> ${derivative} at ${x}: ${actual} != ${expected}`,
+        )
+      }
+    }),
+    { seed: SEED, numRuns: 100 },
   )
 })
