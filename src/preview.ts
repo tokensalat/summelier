@@ -48,11 +48,11 @@ function typesetOnly(input: string): Preview | null {
   }
 }
 
-// an `=` still waiting for its right side shows the left side typeset, then ` = ` and an empty box
+// an `=` still waiting for its right side typesets as if a value stood there, then shows an empty box
 function typesetWhileTyping(input: string): string {
-  const [left, right] = input.split(EQ)
-  const awaitingRight = right !== undefined && !right.trim() && left.trim()
-  return awaitingRight ? `${typesetInput(left).trim()} = \\square` : typesetInput(input)
+  const sides = input.split(EQ)
+  const awaitingRight = sides.length === 2 && sides[0].trim() && !sides[1].trim()
+  return awaitingRight ? typesetInput(`${input}0`).replace(/0$/, '\\square') : typesetInput(input)
 }
 
 /** The result of an expression: its value and exact form, or only its typeset input when the result repeats it. */

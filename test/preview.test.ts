@@ -96,7 +96,7 @@ test('a trailing equals sign shows the typeset left side, the equals sign and an
     ['a=', 'a = \\square'],
     ['a = ', 'a = \\square'],
     ['x^2 =', '{ x}^{2} = \\square'],
-    ['f(x) =', `${typesetInput('f(x)')} = \\square`],
+    ['f(x) =', 'f(x) = \\square'],
   ]) {
     assert.deepEqual(
       preview(input, {}),
@@ -107,8 +107,30 @@ test('a trailing equals sign shows the typeset left side, the equals sign and an
 })
 
 test('an input with no left side, a second equals sign, or a comparison shows nothing', () => {
-  for (const input of ['=', 'a ==', 'a !=', 'a <=', 'a >=', 'a = b =', '(1+ =', '1; a=']) {
+  for (const input of [
+    '=',
+    'a ==',
+    'a !=',
+    'a <=',
+    'a >=',
+    'a = b =',
+    'a = =',
+    'a= =1',
+    '(1+ =',
+    '1; a=',
+  ]) {
     assert.equal(preview(input, {}), null, input)
+  }
+})
+
+test('a trailing equals sign shows the left side as it looks with a right side, then an empty box', () => {
+  assert.equal(preview('f(x) =', {})?.inputTex, 'f(x) = \\square')
+  for (const left of ['pi', 'x_1', '[1, 2]']) {
+    assert.equal(
+      preview(`${left}=`, {})?.inputTex,
+      typesetInput(`${left} =1`).replace(/1$/, '\\square'),
+      left,
+    )
   }
 })
 
