@@ -1,3 +1,8 @@
+## Smaller formulas in the history (#49)
+
+- Formulas in the history, typed input and results alike, are smaller, so they sit with the rest of the panel instead of dominating it.
+- On touch screens, history rows are shorter: each row's tap area is 44px tall without the extra space it had before, so more of the history fits on screen and the rows still do not overlap.
+
 ## Echoed results keep their brackets (#48)
 
 - An echoed result keeps the brackets its grouping needs: `x / 1 / (2 @m)` stays `x / 1 / (2 @m)` instead of `x / 1 / 2 @m`, which read back as `x / (1 / 2 @m)`.

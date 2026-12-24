@@ -17,7 +17,7 @@ const MATRIX_INDEX = 4
 // the 1px border of a coarse-pointer tap area and the entry's own rule are the only slack allowed
 const PIXEL_SLACK = 1
 const ENTRY_CHROME_PX = 18
-const MIN_INPUT_FONT_PX = 24
+const MIN_INPUT_FONT_PX = 19
 
 async function boxOf(locator: Locator) {
   const found = await locator.boundingBox()
