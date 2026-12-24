@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { calculate } from '../src/engine.ts'
+import { calculate, typesetInput } from '../src/engine.ts'
 import { preview } from '../src/preview.ts'
 
 test('an empty input shows nothing', () => {
@@ -88,8 +88,32 @@ test('an equation calculate cannot solve still shows its typeset input', () => {
 })
 
 test('an equation with nothing on one side shows nothing', () => {
-  assert.equal(preview('x^2 =', {}), null)
   assert.equal(preview('= 4', {}), null)
+})
+
+test('a trailing equals sign shows the typeset left side, the equals sign and an empty box, with no result', () => {
+  for (const [input, inputTex] of [
+    ['a=', 'a = \\square'],
+    ['a = ', 'a = \\square'],
+    ['x^2 =', '{ x}^{2} = \\square'],
+    ['f(x) =', `${typesetInput('f(x)')} = \\square`],
+  ]) {
+    assert.deepEqual(
+      preview(input, {}),
+      { inputTex, numeric: '', symbolic: '', symbolicTex: '' },
+      input,
+    )
+  }
+})
+
+test('an input with no left side, a second equals sign, or a comparison shows nothing', () => {
+  for (const input of ['=', 'a ==', 'a !=', 'a <=', 'a >=', 'a = b =', '(1+ =', '1; a=']) {
+    assert.equal(preview(input, {}), null, input)
+  }
+})
+
+test('a trailing equals sign on an input over 200 characters shows nothing', () => {
+  assert.equal(preview(`${'1+'.repeat(100)}1=`, {}), null)
 })
 
 test('an incomplete expression shows nothing', () => {

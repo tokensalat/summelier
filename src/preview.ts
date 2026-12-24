@@ -1,5 +1,6 @@
 import { Unit } from 'mathjs'
 import {
+  EQ,
   calculate,
   hasEquation,
   splitStatements,
@@ -41,10 +42,17 @@ export function preview(input: string, vars: Vars): Preview | null {
 /** An equation or a random call is typeset but never solved or evaluated while typing. */
 function typesetOnly(input: string): Preview | null {
   try {
-    return { inputTex: typesetInput(input), ...NO_RESULT }
+    return { inputTex: typesetWhileTyping(input), ...NO_RESULT }
   } catch {
     return null // an incomplete input is not an error to show while typing
   }
+}
+
+// an `=` still waiting for its right side shows the left side typeset, then ` = ` and an empty box
+function typesetWhileTyping(input: string): string {
+  const [left, right] = input.split(EQ)
+  const awaitingRight = right !== undefined && !right.trim() && left.trim()
+  return awaitingRight ? `${typesetInput(left).trim()} = \\square` : typesetInput(input)
 }
 
 /** The result of an expression: its value and exact form, or only its typeset input when the result repeats it. */
