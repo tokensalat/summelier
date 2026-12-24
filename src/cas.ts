@@ -1,5 +1,12 @@
 import { ComputeEngine, type Expression, type MathJsonExpression } from '@cortex-js/compute-engine'
-import { FunctionNode, isFunctionNode, isOperatorNode, isSymbolNode, type MathNode } from 'mathjs'
+import {
+  FunctionNode,
+  isConstantNode,
+  isFunctionNode,
+  isOperatorNode,
+  isSymbolNode,
+  type MathNode,
+} from 'mathjs'
 import { mathText } from './mathtext.ts'
 import { integral } from './quadrature.ts'
 import { ReservedNameError, toMathJson } from './mathjson.ts'
@@ -188,11 +195,9 @@ export interface Exact {
 /** The sample values a result with parameters is checked at, by the order of the names. */
 export const PARAMETER_VALUES = [0.7, -1.3, 0.4, -1.9]
 /** Points where an antiderivative is compared with its integrand; a point where either is undefined is skipped. */
-// the far points reach the domains of functions such as sqrt(x-10) or ln(x-100); a point outside a domain is skipped
-const CHECK_POINTS = [
-  0.31, -0.57, 1.13, -1.77, 2.39, -0.43, 0.87, 1.41, 10.3, 11.9, 105.2, 150.4, 250.3, 300.7, -10.7,
-  -12.6, -105.2, -121.8,
-]
+const CHECK_POINTS = [0.31, -0.57, 1.13, -1.77, 2.39, -0.43, 0.87, 1.41]
+// offsets from a constant of the integrand, so the points land just inside a shifted domain such as sqrt(x-1000)
+const CONSTANT_OFFSETS = [0.31, 1.13, 2.39, 0.57, 1.77]
 const MIN_CHECKS = 3
 const SLOPE_TOLERANCE = 1e-7
 const VALUE_TOLERANCE = 1e-6
@@ -322,6 +327,21 @@ function agrees(a: number, b: number, tolerance: number): boolean {
 }
 
 /** The derivative of an antiderivative matches the integrand at every point both are defined. */
+function checkPointsFor(expr: MathNode): number[] {
+  const anchors = constantsIn(expr).flatMap((c) => [c, -c])
+  const around = anchors.flatMap((a) => CONSTANT_OFFSETS.flatMap((o) => [a + o, a - o]))
+  return [...CHECK_POINTS, ...around]
+}
+
+/** The nonzero numbers written in an expression. */
+function constantsIn(expr: MathNode): number[] {
+  const values: number[] = []
+  expr.traverse((n) => {
+    if (isConstantNode(n) && typeof n.value === 'number' && n.value !== 0) values.push(n.value)
+  })
+  return values
+}
+
 function antiderivativeHolds(
   antiderivative: Expression,
   problem: Problem,
@@ -331,7 +351,7 @@ function antiderivativeHolds(
   if (!slope) return false
   const integrand = evaluatorOf(problem.expr)
   let checked = 0
-  for (const x of CHECK_POINTS) {
+  for (const x of checkPointsFor(problem.expr)) {
     const values = { ...samples, [problem.variable]: x }
     const want = integrand(values)
     const got = realValue(slope, values)

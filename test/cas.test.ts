@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { evaluate } from 'mathjs'
 import { calculate, typesetInput } from '../src/engine.ts'
 
 const failure = (input: string, vars: Record<string, string> = {}) => {
@@ -327,4 +328,28 @@ test('a string after the command makes it not stand alone', () => {
 
 test('a trailing comment after the command is still allowed', () => {
   assert.equal(calculate('diff(x^2) # the derivative', {}).symbolic, '2x')
+})
+
+const between = (input: string, from: number, to: number) => {
+  const { symbolic } = calculate(input, {})
+  return evaluate(symbolic, { x: to }) - evaluate(symbolic, { x: from })
+}
+
+test('an antiderivative with a shifted domain is checked, so sqrt(x-1000) gives its value', () => {
+  // the integral of sqrt(u) from 1 to 2 with u = x - 1000
+  assert.ok(Math.abs(between('integrate(sqrt(x-1000), x)', 1001, 1002) - 1.2189514164974602) < 1e-6)
+})
+
+test('an antiderivative with a shifted domain is checked, so ln(x-5000) gives its value', () => {
+  // the integral of ln(u) from 1 to 2 with u = x - 5000
+  assert.ok(
+    Math.abs(between('integrate(ln(x-5000), x)', 5001, 5002) - (2 * Math.log(2) - 1)) < 1e-6,
+  )
+})
+
+test('an antiderivative with a shifted domain on the left is checked, so sqrt(-x-1000) gives its value', () => {
+  // the integral of sqrt(-x-1000) from -1002 to -1001, the same as sqrt(u) from 1 to 2
+  assert.ok(
+    Math.abs(between('integrate(sqrt(-x-1000), x)', -1002, -1001) - 1.2189514164974602) < 1e-6,
+  )
 })
