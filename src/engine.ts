@@ -456,7 +456,7 @@ const headText = (name: string, params: readonly string[]) => `${name}(${params.
 /** A lone name, bracketed or not, that is a user function: a calculation shows it rather than uses it. */
 const isFunctionName = (node: MathNode, vars: Vars) => {
   const bare = withoutParentheses(node)
-  return isSymbolNode(bare) && funcOf(vars, bare.name) !== undefined
+  return isSymbolNode(bare) && funcOf(vars, bare.name) !== undefined && !isValueName(bare.name)
 }
 
 /** The function a left side defines, `f(x)`, unless it calls a built-in such as `sqrt(x)`. */

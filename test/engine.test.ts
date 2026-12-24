@@ -234,6 +234,18 @@ test('a bare function name is not an answer, so ans keeps the last value', () =>
   assert.equal(calculate('(f)', { f: 'f(x) = x^2' }).ans, undefined)
 })
 
+test('a constant name keeps ans when a user function has the same name', () => {
+  const { ans } = calculate('pi', { pi: 'pi(x) = x^2' })
+  assert.ok(ans !== undefined)
+  assert.equal(Number(evaluate(ans)), Math.PI)
+})
+
+test('a unit name keeps ans when a user function has the same name', () => {
+  const { ans } = calculate('cm', { cm: 'cm(x) = x*2' })
+  assert.ok(ans !== undefined)
+  assert.equal(calculate('ans', withAns({}, ans)).numeric, calculate('cm', {}).numeric)
+})
+
 test('parentheses around a bare function name read as the bare name', () => {
   const vars = { f: 'f(x) = x^2' }
   assert.doesNotThrow(() => calculate('(f)', vars))
