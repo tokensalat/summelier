@@ -1,3 +1,9 @@
+## Tangent at the selected point (#43)
+
+- A selected point on the Graph tab has its curve's tangent drawn through it: a dashed line in the curve's colour, across the whole plot.
+- The tangent follows the point as it is tapped, dragged, moved with the arrow keys or typed in, and as the view is panned or zoomed; it goes when the point is removed.
+- No tangent is drawn where the curve has no slope, such as the corner of `abs(x)` or a jump in `floor(x)`.
+
 ## Plot a command result (#42)
 
 - A result of `diff`, `integrate`, `limit` or `solve` has a Plot button beside it on the Calc tab.

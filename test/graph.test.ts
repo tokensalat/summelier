@@ -17,6 +17,8 @@ import {
   slopeAt,
   snapToStep,
   stepBeyond,
+  tangentDashOffset,
+  tangentEnds,
   trace,
   traceFields,
   traceReadout,
@@ -263,6 +265,102 @@ test('slope is undefined where 1/x is undefined, and -1/4 at x = 2', () => {
   assert.ok(Math.abs(slopeAt(inv, 2)! + 0.25) < 1e-6)
 })
 
+test('slope is undefined at the step of floor, and zero between the steps', () => {
+  const steps = sampler('floor(x)')
+  assert.equal(slopeAt(steps, 1), undefined)
+  assert.equal(slopeAt(steps, 1.5), 0)
+})
+
+test('slope of a smooth curve with a large offset is defined and exact at every x tried', () => {
+  const cases: [string, (x: number) => number][] = [
+    ['x/3+1000', () => 1 / 3],
+    ['0.1x+20', () => 0.1],
+    ['sin(x)+100', (x) => Math.cos(x)],
+  ]
+  for (const [src, slopeOf] of cases) {
+    const at = sampler(src)
+    for (let i = -134; i <= 134; i++) {
+      const x = i * 0.37
+      const slope = slopeAt(at, x)
+      assert.ok(slope !== undefined, `${src} has no slope at ${x}`)
+      assert.ok(Math.abs(slope - slopeOf(x)) < 1e-6, `${src} at ${x} has slope ${slope}`)
+    }
+  }
+})
+
+test('slope is undefined at a vertical jump whose two sides agree, as sign and cbrt have at 0', () => {
+  assert.equal(slopeAt(sampler('sign(x)'), 0), undefined)
+  assert.equal(slopeAt(sampler('cbrt(x)'), 0), undefined)
+})
+
+test('slope is undefined just past the pole of 1/x, where the steps disagree in sign', () => {
+  assert.equal(slopeAt(sampler('1/x'), 1e-6), undefined)
+})
+
+test('the corner of abs and the step of floor stay undefined far from zero, under a large offset', () => {
+  assert.equal(slopeAt(sampler('abs(x)+1000'), 0), undefined)
+  assert.equal(slopeAt(sampler('floor(x)+1000'), 1), undefined)
+})
+
+test('slope of x*abs(x) at its turning point is zero, not undefined', () => {
+  assert.ok(Math.abs(slopeAt(sampler('x*abs(x)'), 0)!) < 1e-5)
+})
+
+const BOX = { width: 100, height: 80 }
+
+test('a tangent of slope zero is a horizontal line through its point', () => {
+  const [a, b] = tangentEnds([50, 40], 0, BOX)!
+  assert.equal(a[1], 40)
+  assert.equal(b[1], 40)
+  assert.ok(a[0] < b[0])
+})
+
+test('a tangent of slope 1 rises to the right on screen, so it runs up and right', () => {
+  const [a, b] = tangentEnds([50, 40], 1, BOX)!
+  assert.ok(Math.abs(a[0] - 50 + (a[1] - 40)) < 1e-9)
+  assert.ok(Math.abs(b[0] - 50 + (b[1] - 40)) < 1e-9)
+  assert.ok(b[0] > a[0] && b[1] < a[1])
+})
+
+test('a tangent of slope -1 falls to the right on screen', () => {
+  const [a, b] = tangentEnds([50, 40], -1, BOX)!
+  assert.ok(Math.abs(a[1] - 40 - (a[0] - 50)) < 1e-9)
+  assert.ok(b[0] > a[0] && b[1] > a[1])
+})
+
+test('a tangent from an anchor far off the plot is clipped to the plot', () => {
+  // y = 70 + 1e-5 x, so the line enters the plot at x = 0 and leaves it at x = 100
+  const [a, b] = tangentEnds([-5e6, 20], -1e-5, BOX)!
+  assert.ok(Math.abs(a[0]) < 1e-6 && Math.abs(b[0] - 100) < 1e-6)
+  assert.ok(Math.abs(a[1] - 70) < 1e-6 && Math.abs(b[1] - 70.001) < 1e-6)
+})
+
+test('a tangent whose line misses the plot has no ends to draw', () => {
+  assert.equal(tangentEnds([-5e6, 40], 1, BOX), undefined)
+})
+
+test('a steep tangent stays finite and runs straight up the point, across the whole plot', () => {
+  const [a, b] = tangentEnds([50, 40], 1e300, BOX)!
+  assert.ok([a, b].every(([x, y]) => Number.isFinite(x) && Number.isFinite(y)))
+  assert.ok(Math.abs(a[0] - 50) < 1e-9 && Math.abs(b[0] - 50) < 1e-9)
+  assert.deepEqual(
+    [a[1], b[1]].sort((p, q) => p - q),
+    [0, 80],
+  )
+})
+
+test('the dash offset is the anchor position along the drawn line, so dashes stay on the point', () => {
+  const ends = tangentEnds([50, 40], 0, BOX)!
+  assert.equal(tangentDashOffset([50, 40], ends), -50)
+  assert.equal(tangentDashOffset([-30, 40], ends), 30)
+})
+
+test('no tangent where the slope is undefined or not finite', () => {
+  assert.equal(tangentEnds([50, 40], undefined, BOX), undefined)
+  assert.equal(tangentEnds([50, 40], Number.POSITIVE_INFINITY, BOX), undefined)
+  assert.equal(tangentEnds([50, 40], Number.NaN, BOX), undefined)
+})
+
 test('the nearest curve within reach is the one with the closest point', () => {
   const samplers = [sampler('x+3'), sampler('x')]
   assert.equal(nearestCurve([0, 0.4], samplers, NEAR)?.index, 1)
@@ -320,7 +418,7 @@ test('an abs corner with a tiny slope is still a corner, not a flat line', () =>
 
 test('a tiny slope or value keeps significant digits when the zoom shows it', () => {
   const reading = { name: 'k', x: 1, y: 1 / 3000, slope: 1 / 3000 }
-  assert.equal(traceReadout(reading, 100), 'k: x = 1, y = 0, slope = 0')
+  assert.equal(traceReadout(reading, 100), 'k: x = 1, y = 0, slope = 0.000333')
   assert.equal(traceReadout(reading, 0.025), 'k: x = 1, y = 0.000333, slope = 0.000333')
   const small = { name: 'm', x: 1, y: 0.0004, slope: 0.0004 }
   assert.equal(traceReadout(small, 0.025), 'm: x = 1, y = 0.0004, slope = 0.0004')
@@ -343,7 +441,12 @@ test('the turning point of a parabola with a steep slope is smooth, with slope z
 
 test('noise far below the view scale reads as zero, and x keeps the zoom decimals only', () => {
   const noise = { name: 'f', x: 2.78e-17, y: -1.89e-15, slope: -1.89e-15 }
-  assert.equal(traceReadout(noise, 0.025), 'f: x = 0, y = 0, slope = 0')
+  assert.equal(traceReadout(noise, 0.025), 'f: x = 0, y = 0, slope = -1.89e-15')
+})
+
+test('a slope is shown at a zoom far out, where a pixel is too coarse to show its y', () => {
+  const reading = { name: 'f', x: 0, y: 0, slope: 0.03 }
+  assert.equal(traceReadout(reading, 50), 'f: x = 0, y = 0, slope = 0.03')
 })
 
 test('a tiny value far outside the zoom does not throw', () => {

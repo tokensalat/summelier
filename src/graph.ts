@@ -216,29 +216,89 @@ export type Sampler = (x: number) => number
 
 /** Relative step for a slope: small enough to be a tangent, large enough to avoid rounding noise. */
 const SLOPE_STEP = 1e-6
-/** A gap between the two sides' slopes this small is rounding noise, not a corner. */
-const GAP_NOISE = 1e-9
+
+/** The slopes either side of a point at one step, and the largest sample they were taken from. */
+interface SideSlopes {
+  back: number
+  forward: number
+  peak: number
+}
 
 /** The slopes just before and just after x, from steps of `h`; undefined where the curve is not drawn. */
-function sideSlopes(at: Sampler, x: number, h: number) {
-  const [before, here, after] = [at(x - h), at(x), at(x + h)]
-  if (![before, here, after].every(Number.isFinite)) return undefined
-  return { back: (here - before) / h, forward: (after - here) / h }
+function sideSlopes(at: Sampler, x: number, h: number): SideSlopes | undefined {
+  const samples = [at(x - h), at(x), at(x + h)]
+  if (!samples.every(Number.isFinite)) return undefined
+  const [before, here, after] = samples
+  return {
+    back: (here - before) / h,
+    forward: (after - here) / h,
+    peak: Math.max(...samples.map(Math.abs)),
+  }
 }
+
+const meanSlope = (sides: SideSlopes) => (sides.back + sides.forward) / 2
 
 /**
  * dy/dx at x, the mean of the slopes either side; undefined where the curve is not drawn on one side,
- * or at a corner: a gap between the sides that does not shrink as the step does (abs at 0).
+ * at a corner (a gap between the sides that does not shrink as the step does, abs at 0), or at a jump
+ * or pole (the slope grows as the step shrinks, or flips sign, as sign at 0 and 1/x just past its pole).
  */
 export function slopeAt(at: Sampler, x: number): number | undefined {
   const h = SLOPE_STEP * (1 + Math.abs(x))
   const coarse = sideSlopes(at, x, h)
   const fine = sideSlopes(at, x, h / 10)
   if (!coarse || !fine) return undefined
+  // a rounding error in a slope, magnified by the fine step's division
+  const noise = (4 * Number.EPSILON * Math.max(coarse.peak, fine.peak)) / (h / 10)
   const gap = Math.abs(coarse.back - coarse.forward)
   const fineGap = Math.abs(fine.back - fine.forward)
-  if (gap > GAP_NOISE && fineGap > gap / 2) return undefined
-  return (coarse.back + coarse.forward) / 2
+  if (gap > noise && fineGap > gap / 2) return undefined
+  const [coarseMean, fineMean] = [meanSlope(coarse), meanSlope(fine)]
+  const steeper = Math.abs(fineMean) > 2 * Math.abs(coarseMean) + noise
+  const reversed =
+    Math.sign(fineMean) !== Math.sign(coarseMean) && Math.abs(fineMean - coarseMean) > noise
+  if (steeper || reversed) return undefined
+  return coarseMean
+}
+
+/**
+ * The part of the tangent through `anchor` that lies inside `box`, as two screen-pixel ends, so the
+ * line drawn is never longer than the plot. Screen y points down, so a positive slope rises to the right.
+ * Undefined when the slope is undefined or not finite, or when the tangent misses the plot.
+ */
+export function tangentEnds(
+  anchor: Point,
+  slope: number | undefined,
+  box: Box,
+): [Point, Point] | undefined {
+  if (slope === undefined || !Number.isFinite(slope)) return undefined
+  const length = Math.hypot(1, slope)
+  const direction: Point = [1 / length, -slope / length]
+  const [xs, ys] = [
+    axisSpan(anchor[0], direction[0], box.width),
+    axisSpan(anchor[1], direction[1], box.height),
+  ]
+  const [from, to] = [Math.max(xs[0], ys[0]), Math.min(xs[1], ys[1])]
+  if (from >= to) return undefined
+  const at = (t: number): Point => [anchor[0] + t * direction[0], anchor[1] + t * direction[1]]
+  return [at(from), at(to)]
+}
+
+/** The steps t along a line that keep `from + t * step` within [0, size]; nothing when the line is off it. */
+function axisSpan(from: number, step: number, size: number): [number, number] {
+  if (step === 0) return from >= 0 && from <= size ? [-Infinity, Infinity] : [Infinity, -Infinity]
+  const [enter, leave] = [-from / step, (size - from) / step]
+  return [Math.min(enter, leave), Math.max(enter, leave)]
+}
+
+/**
+ * The dash offset that keeps the dashes of a tangent fixed on its anchor, as the clipped ends move with the
+ * plot: the anchor's distance along the line from its start, negated.
+ */
+export function tangentDashOffset(anchor: Point, [start, end]: [Point, Point]): number {
+  const [dx, dy] = [end[0] - start[0], end[1] - start[1]]
+  const along = ((anchor[0] - start[0]) * dx + (anchor[1] - start[1]) * dy) / Math.hypot(dx, dy)
+  return -along
 }
 
 /** Samples across `reach` either side of a tap; the drawn polyline is split where `trace` splits it. */
@@ -317,18 +377,22 @@ function significantDecimals(value: number): number {
 const fixed = (value: number, decimals: number) =>
   String(Number(value.toFixed(Math.min(MAX_DECIMALS, decimals))))
 
-/** A y or a slope as text: to significant digits, or 0 when it is rounding noise at this zoom. */
+/** A y as text: to significant digits, or 0 when it is rounding noise at this zoom. */
 function shownValue(value: number, unitsPerPixel: number): string {
   if (Math.abs(value) < unitsPerPixel * NOISE_PIXELS) return '0'
   return fixed(value, Math.max(zoomDecimals(unitsPerPixel), significantDecimals(value)))
 }
 
-/** The texts of a reading: x to the zoom's decimals; y and slope as shownValue; slope undefined where there is none. */
+/** A slope as text: to the zoom's decimals or significant digits, never zeroed, since a gentle slope is still a slope. */
+const shownSlope = (value: number, unitsPerPixel: number) =>
+  fixed(value, Math.max(zoomDecimals(unitsPerPixel), significantDecimals(value)))
+
+/** The texts of a reading: x to the zoom's decimals; y as shownValue; slope as shownSlope, undefined where there is none. */
 export function traceFields(reading: Reading, unitsPerPixel: number) {
   return {
     x: fixed(reading.x, zoomDecimals(unitsPerPixel)),
     y: reading.y === undefined ? 'undefined' : shownValue(reading.y, unitsPerPixel),
-    slope: reading.slope === undefined ? undefined : shownValue(reading.slope, unitsPerPixel),
+    slope: reading.slope === undefined ? undefined : shownSlope(reading.slope, unitsPerPixel),
   }
 }
 
