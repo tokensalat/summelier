@@ -24,6 +24,7 @@ export const {
   isSymbolNode,
   isUnit,
   OperatorNode,
+  ParenthesisNode,
   parse,
   subtract,
   SymbolNode,

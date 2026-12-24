@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { nextTick } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 import fc from 'fast-check'
-import { calculate, isConstant, unknowns } from '../src/engine.ts'
+import { calculate, isConstant, sameGrouping, unknowns } from '../src/engine.ts'
 import { preview } from '../src/preview.ts'
 import { equal, evaluate, isComplex, isMatrix, isUnit, parse } from '../src/math.ts'
 import { hasEngineValue } from '../src/mathjson.ts'
@@ -260,6 +260,76 @@ test('a plain expression typed back means the same as its input', () => {
     { seed: SEED, numRuns: 300 },
   )
   assert.ok(checked >= 150, `only ${checked} of 300 runs had a value to compare`)
+})
+
+// nested implicit products, divisions and sums of names, numbers and unit terms, with brackets where typed
+const nestedProduct = fc.letrec<{ expr: string }>((tie) => ({
+  expr: fc.oneof(
+    { maxDepth: 4 },
+    fc.oneof(unknownWord, NUMBER, unitTerm),
+    fc.tuple(tie('expr'), tie('expr')).map(([a, b]) => `(${a}) (${b})`),
+    fc.tuple(tie('expr'), tie('expr')).map(([a, b]) => `(${a}) / (${b})`),
+    fc.tuple(tie('expr'), tie('expr')).map(([a, b]) => `${a} / (${b})`),
+    fc.tuple(tie('expr'), tie('expr')).map(([a, b]) => `(${a}) + (${b})`),
+  ),
+})).expr
+
+// a result of a nested product reads back as the same result, or the input's own error is not hidden
+test('a nested implicit product or division reads back as the same result', () => {
+  let checked = 0
+  fc.assert(
+    fc.property(nestedProduct, (input) => {
+      const first = resultOf(input)
+      if (!first) return
+      checked++
+      const again = calculate(first.symbolic, {})
+      if (!hasValueAtSamples(input)) return
+      assert.ok(
+        meansSame(input, again.symbolic),
+        `${input} -> ${first.symbolic} -> ${again.symbolic}`,
+      )
+    }),
+    { seed: SEED, numRuns: 300 },
+  )
+  assert.ok(checked >= 100, `only ${checked} of 300 runs had a result to read back`)
+})
+
+// minus, powers, factorials, matrices and conversions nested in products, quotients and sums
+const groupedInput = fc.letrec<{ expr: string }>((tie) => ({
+  expr: fc.oneof(
+    { maxDepth: 4 },
+    fc.oneof(NUMBER, unknownWord, unitTerm),
+    tie('expr').map((a) => `(${a})`),
+    fc
+      .tuple(tie('expr'), fc.constantFrom('+', '-', '*', '/'), tie('expr'))
+      .map(([a, op, b]) => `${a} ${op} ${b}`),
+    fc.tuple(tie('expr'), tie('expr')).map(([a, b]) => `${a} ${b}`),
+    fc.tuple(tie('expr'), fc.constantFrom('2', '3')).map(([a, p]) => `(${a})^${p}`),
+    tie('expr').map((a) => `-(${a})`),
+    tie('expr').map((a) => `(${a})!`),
+    fc.tuple(tie('expr'), tie('expr')).map(([a, b]) => `[${a}, ${b}; 1, 2]`),
+    fc.tuple(tie('expr'), fc.constantFrom('@m', 'cm')).map(([a, unit]) => `(${a}) to ${unit}`),
+  ),
+})).expr
+
+// math.js alone evaluates units, lists and conversions, so only those inputs are echoed as typed; a unit
+// name before a bracket is a call to math.js, which the symbolic engine reads instead
+const USES_MATH_JS = /@|\[|\bto\b|\b(?:cm|km|bit|byte)\b(?!\s*\()/
+
+// an echoed result groups its operands as its input does, and its tex is typeset as the text reads
+test('an echoed result groups as its input does, and its tex parses', () => {
+  let checked = 0
+  fc.assert(
+    fc.property(groupedInput, (input) => {
+      const first = resultOf(input)
+      if (!first || first.numeric !== '' || !USES_MATH_JS.test(input)) return
+      checked++
+      assert.ok(sameGrouping(parse(input), parse(first.symbolic)), `${input} -> ${first.symbolic}`)
+      assert.ok(parsesTex(first.symbolicTex), `${input}: ${first.symbolicTex}`)
+    }),
+    { seed: SEED, numRuns: 300 },
+  )
+  assert.ok(checked >= 60, `only ${checked} of 300 runs were echoed`)
 })
 
 // a unit is upright and a variable italic in the typeset input and result alike

@@ -17,6 +17,7 @@ import {
   isSymbolNode,
   isSingleLetterUnit,
   OperatorNode,
+  ParenthesisNode,
   parse,
   SymbolNode,
   subtract,
@@ -29,6 +30,9 @@ import type {
   MathNode,
   MathNumericType,
   MathType,
+  OperatorNode as OperatorNodeType,
+  OperatorNodeFn,
+  OperatorNodeOp,
   UnitPrefix,
 } from 'mathjs'
 import {
@@ -144,6 +148,15 @@ function reserveAns(name: string) {
     throw fail('"ans" is reserved for the last result', 'Use it in an expression, e.g. ans*2.')
 }
 
+// the brackets round a value put in for a name or parameter, which the echo leaves out where the text reads back
+const substitutions = new WeakSet<MathNode>()
+
+function substitution(text: string): MathNode {
+  const node = parse(`(${text})`)
+  substitutions.add(node)
+  return node
+}
+
 export function expand(node: MathNode, vars: Vars): MathNode {
   return node.transform((n, path) => {
     if (isFunctionNode(n)) {
@@ -157,14 +170,14 @@ export function expand(node: MathNode, vars: Vars): MathNode {
         const args = n.args.map((a) => expand(a, vars))
         const body = f.expr.transform((m, p) => {
           const i = isSymbolNode(m) && p !== 'fn' ? f.params.indexOf(m.name) : -1
-          return i < 0 ? m : parse(`(${str(args[i])})`)
+          return i < 0 ? m : substitution(str(args[i]))
         })
         return expand(body, vars)
       }
     }
     if (isSymbolNode(n) && path !== 'fn' && n.name === ANS) readAns(vars)
     return isSymbolNode(n) && path !== 'fn' && Object.hasOwn(vars, n.name) && !funcOf(vars, n.name)
-      ? parse(`(${vars[n.name]})`)
+      ? substitution(vars[n.name])
       : n
   })
 }
@@ -249,17 +262,90 @@ function unitNamesAsCalls(node: MathNode): MathNode {
   )
 }
 
+/** The structure a tree leaves once its brackets and implicit-product flag are dropped: only its grouping. */
+function groupingOf(node: MathNode): unknown {
+  if (isParenthesisNode(node)) return groupingOf(node.content)
+  if (isOperatorNode(node)) return { fn: node.fn, args: node.args.map(groupingOf) }
+  if (isFunctionNode(node)) return { fn: node.fn.name, args: node.args.map(groupingOf) }
+  if (isSymbolNode(node)) return { name: node.name }
+  if (isConstantNode(node)) return { value: node.value }
+  if (isArrayNode(node)) return { items: node.items.map(groupingOf) }
+  return { text: node.toString() }
+}
+
+/** Two trees that group their operands alike, whatever brackets or implicit-product flags they carry. */
+export const sameGrouping = (a: MathNode, b: MathNode): boolean =>
+  JSON.stringify(groupingOf(a)) === JSON.stringify(groupingOf(b))
+
+// with implicit products hidden, math.js writes a name before a bracket as a call, as in aa(75), so SHOWN writes *
+const HIDDEN = { parenthesis: 'keep', implicit: 'hide' } as const
+const SHOWN = { parenthesis: 'keep', implicit: 'show' } as const
+
+/** Whether `text`, read back by the checked parser, groups as `node` does. */
+function readsBack(text: string, node: MathNode): boolean {
+  try {
+    return sameGrouping(parseAt(text), node)
+  } catch {
+    return false
+  }
+}
+
+// the operands an operator takes brackets round, tried in turn: the right one, the left one, then both
+const BRACKETINGS: readonly (readonly number[])[] = [[1], [0], [0, 1]]
+
+function withBrackets(
+  operator: OperatorNodeType<OperatorNodeOp, OperatorNodeFn>,
+  indices: readonly number[],
+): OperatorNodeType<OperatorNodeOp, OperatorNodeFn> {
+  const args = operator.args.map((arg, index) =>
+    indices.includes(index) ? new ParenthesisNode(arg) : arg,
+  )
+  return new OperatorNode(operator.op, operator.fn, args, operator.implicit)
+}
+
 /**
- * The input as written, for when math.js has no value to show. Its substituted values are bracketed,
- * so the tex is typeset as auto, which leaves those brackets out.
+ * `node` with brackets round each operand its operator would regroup in text, and no other. Operands
+ * are settled first, so each operator is checked with its operands as they will read.
  */
+function bracketedOperands(node: MathNode): MathNode {
+  const inner = node.map(bracketedOperands)
+  if (!isOperatorNode(inner) || readsBack(inner.toString(SHOWN), inner)) return inner
+  for (const indices of BRACKETINGS) {
+    const candidate = withBrackets(inner, indices)
+    if (readsBack(candidate.toString(SHOWN), inner)) return candidate
+  }
+  return inner
+}
+
+/** `node` without the brackets substitution put round its values. */
+function unbracketSubstitutions(node: MathNode): MathNode {
+  if (isParenthesisNode(node) && substitutions.has(node))
+    return unbracketSubstitutions(node.content)
+  return node.map(unbracketSubstitutions)
+}
+
+/**
+ * The text for `node`. Substituted values go without brackets where the text reads back; otherwise
+ * math.js's own text is kept wherever it reads back, then * shows the products, then brackets do.
+ */
+function echoText(node: MathNode): string {
+  const unbracketed = unbracketSubstitutions(node).toString(HIDDEN)
+  if (readsBack(unbracketed, node)) return unbracketed
+  const hidden = node.toString(HIDDEN)
+  if (readsBack(hidden, node)) return hidden
+  const shown = node.toString(SHOWN)
+  if (readsBack(shown, node)) return shown
+  return bracketedOperands(node).toString(SHOWN)
+}
+
+/** The input as written, for when math.js has no value to show. Its tex is the text's own grouping. */
 function echo(node: MathNode, inputTex: string, bound: Bound): Result {
-  const opts = { parenthesis: 'auto' } as const
+  const symbolic = echoText(node)
   return {
     inputTex,
     numeric: '',
-    symbolic: node.toString(opts),
-    symbolicTex: typeset(node, unknownNamesOf(node, bound), 'auto').trim(),
+    symbolic,
+    symbolicTex: typeset(parseAt(symbolic), unknownNamesOf(node, bound)).trim(),
   }
 }
 

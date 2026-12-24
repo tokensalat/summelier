@@ -373,6 +373,69 @@ test('an implicit product keeps the brackets around a substituted factor', () =>
   assert.equal(r.symbolicTex.replace(/\s/g, ''), '2\\left(3\\right)\\,\\mathrm{km}\\,y')
 })
 
+test('a divisor that is an implicit product keeps its brackets in the echo', () => {
+  const r = calculate('x / 1 / (2 @m)', {})
+  assert.equal(r.symbolic, 'x / 1 / (2 @m)')
+  assert.equal(calculate(r.symbolic, {}).symbolic, r.symbolic)
+})
+
+test('a lone implicit product echoes without brackets', () => {
+  assert.equal(calculate('2 @m + aa', {}).symbolic, '2 @m + aa')
+})
+
+test('a sum inside a sum keeps its brackets in the echo, so it reads back as typed', () => {
+  const r = calculate('(1 @m)^2 + (1 @m + aa)', {})
+  assert.equal(r.symbolic, '(1 @m) ^ 2 + (1 @m + aa)')
+  assert.ok(parsesTex(r.symbolicTex), r.symbolicTex)
+  assert.equal(calculate(r.symbolic, {}).symbolic, r.symbolic)
+})
+
+// brackets the input has are echoed as typed wherever math.js's text reads back with the same grouping
+test('an echo keeps the brackets as typed', () => {
+  const echoes: [string, string][] = [
+    ['2 (-x) @m', '2 (-x) @m'],
+    ['(1 @m)^2 + (1 @m - aa)', '(1 @m) ^ 2 + (1 @m - aa)'],
+    ['(x^y) (z+@m)', '(x ^ y) (z + @m)'],
+    ['(-x) (y+@m)', '(-x) (y + @m)'],
+    ['(x) ((y+@m)^2)', '(x) ((y + @m) ^ 2)'],
+    ['(x) ([y,1])', '(x) ([y, 1])'],
+    ['(x cm to @m) + (1 @m + aa)', '(x cm to @m) + (1 @m + aa)'],
+    ['(x > x) > (cm - 1)', '(x > x) > (cm - 1)'],
+  ]
+  for (const [input, symbolic] of echoes)
+    assert.equal(calculate(input, {}).symbolic, symbolic, input)
+})
+
+test('an echo adds no brackets where the input has none and the text reads back', () => {
+  for (const input of ['x / 2 @m', '2 / yy @m', 'cm x!', '2 @m'])
+    assert.equal(calculate(input, {}).symbolic, input, input)
+})
+
+test('a name before a number in a product is echoed with * so it does not read as a call', () => {
+  const r = calculate('aa 75 @m', {})
+  assert.equal(r.symbolic, 'aa * 75 * @m')
+  assert.equal(calculate(r.symbolic, {}).symbolic, r.symbolic)
+})
+
+test('a product nested on the right is bracketed in the echo so it keeps its grouping', () => {
+  const r = calculate('2 * yy 98 @m', {})
+  assert.equal(r.symbolic, '2 * (yy * 98 * @m)')
+  assert.equal(calculate(r.symbolic, {}).symbolic, r.symbolic)
+})
+
+test('the tex of an echo groups as its text does', () => {
+  const tex = (input: string) => calculate(input, {}).symbolicTex.replace(/\s/g, '')
+  assert.equal(
+    tex('(x) (y cm to @m)'),
+    '\\left(x\\right)\\,\\left(y\\,\\mathrm{cm}\\rightarrow\\mathrm{m}\\right)',
+  )
+  assert.equal(
+    tex('(x cm to @m) + (1 @m + aa)'),
+    '\\left(x\\,\\mathrm{cm}\\rightarrow\\mathrm{m}\\right)+\\left(1\\,\\mathrm{m}+\\mathit{aa}\\right)',
+  )
+  assert.equal(tex('2 (-x) @m'), '2\\left(-x\\right)\\,\\mathrm{m}')
+})
+
 test('a stored root must evaluate in math.js, since later input is computed there', () => {
   const r = calculate('x+2 = log(3)', {}, true)
   assert.equal(r.define, undefined)

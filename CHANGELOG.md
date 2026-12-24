@@ -1,3 +1,10 @@
+## Echoed results keep their brackets (#48)
+
+- An echoed result keeps the brackets its grouping needs: `x / 1 / (2 @m)` stays `x / 1 / (2 @m)` instead of `x / 1 / 2 @m`, which read back as `x / (1 / 2 @m)`.
+- A sum in a sum keeps its brackets: `(1 @m)^2 + (1 @m + aa)` is echoed as typed, and no longer echoes as a sum that is refused with `Units do not match` when read back.
+- A name before a number in a product is written with `*`, as in `aa 75 @m` echoed as `aa * 75 * @m`, since a name before a number reads as a function call.
+- `2 @m` alone is still written `2 @m`.
+
 ## Clearer errors (#47)
 
 - A refused input says what is wrong and what to write: text and `true`/`false` are not values (write a number, name or unit), an empty input asks for an expression, and `3 cm + 2` says that a number and a unit can't be added, with `3 cm + 2 cm` to write.
