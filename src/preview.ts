@@ -27,7 +27,7 @@ const HAS_LETTER_OR_DIGIT = /[\p{L}\d]/u
 // a comment has no value, and math.js reads it as an undefined one
 const COMMENT = /^\s*#/
 
-// a name no one types, so math.js typesets it as a symbol and it is then replaced by an empty box
+// the start of the name of a box: math.js typesets it as a symbol, which is then replaced by an empty box
 const BOX = 'placeholderbox'
 // each repair adds one box or pads one matrix row, so a few cover any input that is only incomplete
 const MAX_REPAIRS = 3
@@ -71,15 +71,23 @@ export function isEditOf(made: string, text: string): boolean {
   return text.length <= MAX_CHARS && (text.startsWith(made) || made.startsWith(text))
 }
 
+// a name the input does not contain, so only the boxes added here are replaced, never a name typed
+function boxName(input: string): string {
+  let name = BOX
+  while (input.includes(name)) name += 'x'
+  return name
+}
+
 /** The tex of `input` with an empty box where something is missing, or null when it cannot be typeset even so. */
 function typesetCompleted(input: string): Completion | null {
-  let text = closeBrackets(fillEmptySides(input))
+  const box = boxName(input)
+  let text = closeBrackets(fillEmptySides(input, box), box)
   for (let repairs = 0; repairs <= MAX_REPAIRS; repairs++) {
     try {
-      const tex = typesetInput(text).replace(new RegExp(`\\s*${BOX}`, 'g'), ' \\square')
+      const tex = typesetInput(text).replace(new RegExp(`\\s*${box}`, 'g'), ' \\square')
       return { tex, completed: text !== input }
     } catch (error) {
-      const repaired = repair(text, error)
+      const repaired = repair(text, error, box)
       if (repaired === null) return null
       text = repaired
     }
@@ -88,14 +96,14 @@ function typesetCompleted(input: string): Completion | null {
 }
 
 // `a=` and `= 4` typeset with the empty side as a box, so the input reads as it will be finished
-function fillEmptySides(input: string): string {
+function fillEmptySides(input: string, box: string): string {
   const sides = input.split(EQ)
   if (sides.length !== 2) return input
-  return sides.map((side) => (side.trim() ? side : ` ${BOX} `)).join('=')
+  return sides.map((side) => (side.trim() ? side : ` ${box} `)).join('=')
 }
 
 /** Closes the brackets still open, innermost first, with a box before them when they are empty. */
-function closeBrackets(input: string): string {
+function closeBrackets(input: string, box: string): string {
   const owed: string[] = []
   let quoted = false
   for (const c of input) {
@@ -106,24 +114,24 @@ function closeBrackets(input: string): string {
   if (owed.length > MAX_AUTO_CLOSED) return input
   const closers = owed.reverse().join('')
   if (!closers) return input
-  return AWAITING_OPERAND.test(input) ? `${input} ${BOX} ${closers}` : input + closers
+  return AWAITING_OPERAND.test(input) ? `${input} ${box} ${closers}` : input + closers
 }
 
 /** The input with one more box where math.js found an operand missing, or null when there is no such place. */
-function repair(text: string, error: unknown): string | null {
+function repair(text: string, error: unknown, box: string): string | null {
   const message = (error as Error).message
   const short = SHORT_ROW.exec(message)
-  if (short) return padRow(text, Number(short[2]) - Number(short[1]))
+  if (short) return padRow(text, Number(short[2]) - Number(short[1]), box)
   const pos = (error as { pos?: number }).pos
   if (!MISSING_OPERAND.test(message) || typeof pos !== 'number') return null
-  return `${text.slice(0, pos)} ${BOX} ${text.slice(pos)}`
+  return `${text.slice(0, pos)} ${box} ${text.slice(pos)}`
 }
 
 // the last row of `[1,2;` gets a box for each column it is short of, before its closing bracket
-function padRow(text: string, missing: number): string | null {
+function padRow(text: string, missing: number, box: string): string | null {
   if (missing <= 0) return null
   const close = text.lastIndexOf(']')
-  return text.slice(0, close) + `, ${BOX}`.repeat(missing) + text.slice(close)
+  return text.slice(0, close) + `, ${box}`.repeat(missing) + text.slice(close)
 }
 
 // KaTeX draws what it cannot parse in red, so only tex it parses is shown
