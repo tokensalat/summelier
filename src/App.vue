@@ -21,6 +21,7 @@ import {
 import { editorKeyAction, finderKeyAction, finderRows } from './keys'
 import { labelOf, poolFor } from './completion'
 import { useCompletion } from './useCompletion'
+import { usePreview } from './usePreview'
 import { KEYROW, insertAtSelection, type MathKey } from './keyrow'
 import {
   COMMANDS,
@@ -489,6 +490,13 @@ const {
 )
 const chipRow = useTemplateRef('chipRow')
 
+// the result of the input, shown before Enter; only on the Calc tab, with no command or finder open
+const { shown: preview } = usePreview(
+  input,
+  () => store.scope(),
+  () => onCalc.value && cmd.value === null && search.value === null,
+)
+
 // the chosen chip is scrolled into the row, which scrolls sideways rather than wrapping
 watch(chosen, (index) => {
   if (index === null) return
@@ -569,6 +577,17 @@ const toBottom = () =>
   nextTick(() => screen.value?.scrollTo(0, tab.value === 'Docs' ? 0 : screen.value.scrollHeight))
 watch(() => [store.history.length, tab.value], toBottom)
 onMounted(toBottom)
+
+// a result that appears while the panel is at its end stays in view; scrolled up, the panel stays put
+watch(
+  () => preview.value !== null,
+  (shownNow) => {
+    const el = screen.value
+    if (!shownNow || !el) return
+    const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 2
+    if (atBottom) void nextTick(toBottom)
+  },
+)
 onMounted(() => field.value?.focus())
 </script>
 
@@ -809,6 +828,10 @@ Keys:
       </template>
       <p v-else-if="tab !== 'Graph'" class="soon">{{ tab }} is coming soon.</p>
       <GraphTab v-show="tab === 'Graph'" />
+      <div v-if="preview" class="preview" aria-hidden="true">
+        <span v-if="'text' in preview">≈ {{ preview.text }}</span>
+        <span v-else v-html="tex(preview.tex)" />
+      </div>
     </section>
 
     <div class="varbar">
