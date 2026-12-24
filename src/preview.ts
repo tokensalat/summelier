@@ -1,4 +1,3 @@
-import katex from 'katex'
 import {
   EQ,
   calculate,
@@ -10,6 +9,7 @@ import {
   type Result,
   type Vars,
 } from './engine.ts'
+import { parsesTex } from './tex.ts'
 
 /** What the input shows while typed, as a history entry does: its typeset input, and its result when it has one. */
 export type Preview = Pick<Entry, 'inputTex' | 'numeric' | 'symbolic' | 'symbolicTex'>
@@ -60,7 +60,8 @@ export function preview(input: string, vars: Vars): Preview | null {
   if (HALF_EXPONENT.test(input)) return null
   if (splitStatements(input).length !== 1) return null
   const completion = typesetCompleted(input, vars)
-  if (completion === null || !renders(completion.tex)) return null
+  // KaTeX draws what it cannot parse in red, so only tex it parses is shown
+  if (completion === null || !parsesTex(completion.tex)) return null
   const { tex: inputTex, completed } = completion
   if (completed || hasEquation(input) || RANDOM_CALL.test(input) || commandIn(input, vars))
     return { inputTex, ...NO_RESULT }
@@ -157,16 +158,6 @@ function padRow(text: string, missing: number, box: string): string | null {
   return text.slice(0, close) + `, ${box}`.repeat(missing) + text.slice(close)
 }
 
-// KaTeX draws what it cannot parse in red, so only tex it parses is shown
-function renders(tex: string): boolean {
-  try {
-    katex.renderToString(tex, { throwOnError: true })
-    return true
-  } catch {
-    return false
-  }
-}
-
 /** The value of a complete input, or nothing when it has no value of its own to show beside its typeset input. */
 function valueOf(input: string, vars: Vars): Omit<Preview, 'inputTex'> {
   let result: Result
@@ -177,7 +168,7 @@ function valueOf(input: string, vars: Vars): Omit<Preview, 'inputTex'> {
   }
   if (isFunction(result.numeric) || isString(result.symbolic) || hasError(result)) return NO_RESULT
   if (BARE_NUMBER.test(input) || repeatsInput(input, result)) return NO_RESULT
-  if (!renders(result.symbolicTex)) return NO_RESULT
+  if (!parsesTex(result.symbolicTex)) return NO_RESULT
   const { numeric, symbolic, symbolicTex } = result
   return { numeric, symbolic, symbolicTex }
 }

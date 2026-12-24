@@ -396,7 +396,11 @@ function symbolicText(value: Expression): string {
 }
 
 function exactOf(value: Expression): Exact {
-  return { symbolic: symbolicText(value), latex: value.latex, numeric: numericText(value) }
+  return {
+    symbolic: symbolicText(value),
+    latex: value.toLatex({ digitGroupSeparator: '' }),
+    numeric: numericText(value),
+  }
 }
 
 /** The derivative of `problem.expr` in its variable. */

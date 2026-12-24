@@ -12,6 +12,7 @@ import {
   isFunctionAssignmentNode,
   isFunctionNode,
   isOperatorNode,
+  isParenthesisNode,
   isSymbolNode,
   isUnit,
   parse,
@@ -41,6 +42,7 @@ import {
   type Roles,
 } from './cas.ts'
 import { isEvaluable } from './mathtext.ts'
+import { parsesTex } from './tex.ts'
 import {
   hasEngineValue,
   isUnitName,
@@ -846,18 +848,30 @@ function checkUnits(
     )
 }
 
+// a parenthesis around the whole body adds nothing the typesetting does not already show
+const withoutParentheses = (node: MathNode): MathNode =>
+  isParenthesisNode(node) ? withoutParentheses(node.content) : node
+
+const isSum = (node: MathNode) =>
+  isOperatorNode(node) && (node.fn === 'add' || node.fn === 'subtract')
+
+// a sum under \int or \lim is bracketed once, so that its terms all read as inside the operator
+function bodyTex(node: MathNode): string {
+  const inner = withoutParentheses(node)
+  return isSum(inner) ? `\\left(${inner.toTex()}\\right)` : node.toTex()
+}
+
 function typesetCalculus(name: Calculus['name'], variable: string, written: Written): string {
-  const body = written.expr.toTex()
   const [first, second] = written.after
   switch (name) {
     case 'diff':
-      return `\\frac{\\mathrm{d}}{\\mathrm{d}${variable}}\\left(${body}\\right)`
+      return `\\frac{\\mathrm{d}}{\\mathrm{d}${variable}}\\left(${withoutParentheses(written.expr).toTex()}\\right)`
     case 'integrate':
       return written.after.length === 2
-        ? `\\int_{${first.toTex()}}^{${second.toTex()}} ${body}\\,\\mathrm{d}${variable}`
-        : `\\int ${body}\\,\\mathrm{d}${variable}`
+        ? `\\int_{${first.toTex()}}^{${second.toTex()}} ${bodyTex(written.expr)}\\,\\mathrm{d}${variable}`
+        : `\\int ${bodyTex(written.expr)}\\,\\mathrm{d}${variable}`
     case 'limit':
-      return `\\lim_{${variable} \\to ${first.toTex()}} ${body}`
+      return `\\lim_{${variable} \\to ${first.toTex()}} ${bodyTex(written.expr)}`
   }
 }
 
@@ -954,9 +968,66 @@ function evaluateCalculus(plan: Calculus): Exact | undefined {
   }
 }
 
-/** The exact text as math.js typesets it, which is how the value reads; Compute Engine's typesetting when math.js cannot read it. */
-const symbolicTexOf = (exact: Exact) =>
-  parses(exact.symbolic) ? parse(exact.symbolic).toTex() : exact.latex
+// Compute Engine writes x^(3/2) as \sqrt{x}^{3}: a root to a power, which reads as something else
+const ROOT_START = /\\sqrt(?:\[[^\]]*\])?\{/g
+
+/** Index just past the brace that closes the one at `open`, or -1 when it never closes. */
+function closeOf(tex: string, open: number): number {
+  let depth = 0
+  for (let at = open; at < tex.length; at++) {
+    if (tex[at] === '{') depth++
+    else if (tex[at] === '}' && --depth === 0) return at + 1
+  }
+  return -1
+}
+
+const hasRootPower = (tex: string) =>
+  [...tex.matchAll(ROOT_START)].some(
+    ({ index, 0: start }) => tex[closeOf(tex, index + start.length - 1)] === '^',
+  )
+
+// Compute Engine glues a multi-letter name into one word, and puts a name's suffix under an accent
+const KNOWN_NAMES: ReadonlySet<string> = new Set([
+  'sin',
+  'cos',
+  'tan',
+  'asin',
+  'acos',
+  'atan',
+  'sinh',
+  'cosh',
+  'tanh',
+  'ln',
+  'log',
+  'exp',
+  'sqrt',
+  'sgn',
+  'abs',
+  'Erf',
+  'pi',
+  'Infinity',
+])
+const NAME_OR_NUMBER = /\d+(?:\.\d+)?(?:e[+-]?\d+)?|[A-Za-z_][A-Za-z0-9_]*/g
+const readableNames = (text: string) =>
+  [...text.matchAll(NAME_OR_NUMBER)]
+    .map(([token]) => token)
+    .filter((token) => /^[A-Za-z_]/.test(token))
+    .every((token) => token.length === 1 || KNOWN_NAMES.has(token))
+
+const readableTex = (exact: Exact) =>
+  !exact.latex.includes('\\times') &&
+  !hasRootPower(exact.latex) &&
+  readableNames(exact.symbolic) &&
+  parsesTex(exact.latex)
+
+/**
+ * Compute Engine's typesetting, which is exact, when it reads well and KaTeX parses it; else the text
+ * as math.js typesets it, which is how the value reads, and Compute Engine's when math.js cannot read it.
+ */
+const symbolicTexOf = (exact: Exact) => {
+  if (readableTex(exact)) return exact.latex
+  return parses(exact.symbolic) ? parse(exact.symbolic).toTex() : exact.latex
+}
 
 /** A command's exact text as `ans` while math.js can evaluate it and it is short; else the marker. */
 const commandAns = (symbolic: string) =>
