@@ -548,3 +548,14 @@ test('a result keeps one of each curve, as the same values, however it is writte
   assert.deepEqual(distinctCurves(['exp(x)', '2.718281828459045 ^ x']), ['exp(x)'])
   assert.deepEqual(distinctCurves(['x ^ 2', '2 * x', 'x ^ 2']), ['x ^ 2', '2 * x'])
 })
+
+test('two small-valued curves that differ by a tiny offset are both kept', () => {
+  assert.deepEqual(distinctCurves(['1e-12 * x', '1e-12 * x + 1e-13']), [
+    '1e-12 * x',
+    '1e-12 * x + 1e-13',
+  ])
+})
+
+test('two curves that are both zero at every sample are kept once', () => {
+  assert.deepEqual(distinctCurves(['0 * x', 'x - x']), ['0 * x'])
+})

@@ -126,7 +126,10 @@ function sameCurve(first: string, second: string): boolean {
   const [f, g] = [plan(first, {}), plan(second, {})]
   return samplesOf(first, second).every((x) => {
     const [y, z] = [f.at(x, {}), g.at(x, {})]
-    return Object.is(y, z) || Math.abs(y - z) <= SAME_VALUE_TOLERANCE * Math.max(1, Math.abs(y))
+    return (
+      Object.is(y, z) ||
+      Math.abs(y - z) <= SAME_VALUE_TOLERANCE * Math.max(Math.abs(y), Math.abs(z))
+    )
   })
 }
 
