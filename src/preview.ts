@@ -34,6 +34,8 @@ const MAX_REPAIRS = 3
 // a deeper unclosed input is not closed, since each level makes the typesetting slower
 const MAX_AUTO_CLOSED = 8
 const CLOSER: Readonly<Record<string, string>> = { '(': ')', '[': ']', '{': '}' }
+// a quote after one of these is math.js's transpose, as in `A'`, not the start of a string
+const VALUE_END = /[\w)\]}']/
 // a bracket closed right after one of these has nothing after it, so it gets a box inside
 const AWAITING_OPERAND = /[([{,;+\-*/^%]\s*$/
 // math.js counts a matrix row that is short of columns as `(row !== columns)`
@@ -102,15 +104,34 @@ function fillEmptySides(input: string, box: string): string {
   return sides.map((side) => (side.trim() ? side : ` ${box} `)).join('=')
 }
 
+/** The closers the brackets of `input` still owe, innermost first; a bracket inside a string does not count. */
+export function owedClosers(input: string): string[] {
+  const owed: string[] = []
+  let quote: string | undefined
+  // the last character outside a string, which says whether a quote opens a string or is transpose
+  let previous = ''
+  for (let i = 0; i < input.length; i++) {
+    const c = input[i]
+    if (quote !== undefined) {
+      if (c === '\\') i++
+      else if (c === quote) {
+        quote = undefined
+        previous = c
+      }
+    } else if (c === '"' || (c === "'" && !VALUE_END.test(previous))) {
+      quote = c
+    } else {
+      if (CLOSER[c]) owed.push(CLOSER[c])
+      else if (')]}'.includes(c)) owed.pop()
+      if (c.trim()) previous = c
+    }
+  }
+  return owed
+}
+
 /** Closes the brackets still open, innermost first, with a box before them when they are empty. */
 function closeBrackets(input: string, box: string): string {
-  const owed: string[] = []
-  let quoted = false
-  for (const c of input) {
-    if (c === '"') quoted = !quoted
-    else if (!quoted && CLOSER[c]) owed.push(CLOSER[c])
-    else if (!quoted && ')]}'.includes(c)) owed.pop()
-  }
+  const owed = owedClosers(input)
   if (owed.length > MAX_AUTO_CLOSED) return input
   const closers = owed.reverse().join('')
   if (!closers) return input

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { calculate, typesetInput } from '../src/engine.ts'
-import { isEditOf, preview } from '../src/preview.ts'
+import { isEditOf, owedClosers, preview } from '../src/preview.ts'
 
 // spaces are dropped, since they differ between the typesetter and what reads the same
 const shownTex = (input: string) => preview(input, {})?.inputTex.replace(/\s+/g, '')
@@ -338,4 +338,18 @@ test('an edit of the text a preview was made from keeps it, anything else does n
 test('a name the user types is typeset as typed, not as an empty box', () => {
   assert.equal(shownTex('placeholderbox+'), 'placeholderbox+\\square')
   assert.equal(preview('placeholderbox = 1', {})?.inputTex, typesetInput('placeholderbox = 1'))
+})
+
+test('a bracket inside a string is not counted, in either quote style or after an escaped quote', () => {
+  assert.deepEqual(owedClosers("length('(')"), [])
+  assert.deepEqual(owedClosers('length("(")'), [])
+  assert.deepEqual(owedClosers('length("a\\"(")'), [])
+  assert.deepEqual(owedClosers('length("a\\\\")('), [')'])
+})
+
+test('a quote after a value is transpose, so the brackets around it still count', () => {
+  assert.deepEqual(owedClosers("(A'"), [')'])
+  assert.deepEqual(owedClosers("(A'+(B'"), [')', ')'])
+  assert.deepEqual(owedClosers("[1,2]'("), [')'])
+  assert.equal(preview("(A'+(B'", {})?.inputTex, typesetInput("(A'+(B'))"))
 })
