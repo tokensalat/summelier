@@ -48,6 +48,37 @@ describe('App live preview', () => {
     expect(preview().text()).toContain('5')
   })
 
+  it('the input is typeset on the left and its result on the right, as in the history', async () => {
+    await type('1/4')
+    await pause()
+
+    expect(preview().find('.in').exists()).toBe(true)
+    expect(preview().find('.results .out').exists()).toBe(true)
+    expect(preview().find('.out.num').text()).toContain('0.25')
+  })
+
+  it('a result that repeats the input shows no value line', async () => {
+    await type('2+3')
+    await pause()
+
+    expect(preview().find('.out.num').exists()).toBe(false)
+  })
+
+  it('a definition shows its typeset input with no result beside it', async () => {
+    await type('a = 1')
+    await pause()
+
+    expect(preview().find('.in').exists()).toBe(true)
+    expect(preview().find('.results').exists()).toBe(false)
+  })
+
+  it('the preview holds no buttons, so it cannot be tapped into the input', async () => {
+    await type('1/4')
+    await pause()
+
+    expect(preview().find('button').exists()).toBe(false)
+  })
+
   it('the value waits out the full pause, not a shorter one', async () => {
     await type('2+3')
 
@@ -211,7 +242,7 @@ describe('App live preview', () => {
       store().remove('a')
       await pause()
 
-      expect(preview().exists()).toBe(false)
+      expect(preview().find('.results').exists()).toBe(false)
     })
 
     it('clearing all variables no longer shows the old value', async () => {
@@ -221,7 +252,7 @@ describe('App live preview', () => {
       store().clearVars()
       await pause()
 
-      expect(preview().exists()).toBe(false)
+      expect(preview().find('.results').exists()).toBe(false)
     })
 
     it('clearing the history, which removes ans, no longer shows a value that used it', async () => {

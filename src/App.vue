@@ -833,8 +833,11 @@ Keys:
       <p v-else-if="tab !== 'Graph'" class="soon">{{ tab }} is coming soon.</p>
       <GraphTab v-show="tab === 'Graph'" />
       <div v-if="preview" class="preview" aria-hidden="true">
-        <span v-if="'text' in preview">≈ {{ preview.text }}</span>
-        <span v-else v-html="tex(preview.tex)" />
+        <div class="in" v-html="tex(preview.inputTex)" />
+        <div v-if="preview.symbolicTex" class="results">
+          <div class="out" v-html="tex(preview.symbolicTex)" />
+          <div v-if="showsNumeric(preview)" class="out num">≈ {{ preview.numeric }}</div>
+        </div>
       </div>
     </section>
 

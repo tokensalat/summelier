@@ -1,3 +1,13 @@
+## Live typesetting as you type (#32)
+
+- While you type on the Calc tab, the input shows typeset in TeX on the left, as in the history, so `x^2` and `1/4` look as they will in the history.
+- The exact result sits on the right, with its `≈` value only where it adds something, as in the history.
+- An equation or a definition, such as `a = 1`, `f(x) = x^2` or `x^2 = 4`, shows only its typeset input. It is not solved while you type.
+- A random call, such as `random()`, shows its typeset input but no value, since each draw differs.
+- A result that only repeats the input, such as `x^2` or `10 km/h`, shows the typeset input alone, with no result beside it.
+- A bare number shows nothing. A bare name shows its value when it has one, such as `b`, `ans` or `pi`, and nothing when it is unknown.
+- An incomplete or invalid input shows nothing, nor does a unit or word not yet known, such as `60 k` or `100 usd`.
+
 ## Easier-to-scan history (#31)
 
 - A result that only repeats the exact result no longer shows a second `≈` line, so `a = 1` shows `1` once.

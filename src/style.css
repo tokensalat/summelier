@@ -139,8 +139,8 @@ nav button[aria-selected='true'] {
   color: var(--dim);
 }
 
-/* the live preview of the input: the last child of the screen, a faint result stuck to its bottom edge.
-   Opaque, so the history scrolls under it without showing through */
+/* the live preview of the input: the last child of the screen, a faint history row stuck to its bottom edge.
+   Opaque, so the history scrolls under it without showing through. Its row rules are shared with .entry */
 .preview {
   position: sticky;
   bottom: -1rem;
@@ -149,10 +149,7 @@ nav button[aria-selected='true'] {
   padding: 0.25rem 1rem;
   background: var(--panel);
   color: var(--dim);
-  font-size: 1.15em;
   text-align: right;
-  white-space: nowrap;
-  overflow-x: auto;
 }
 
 .preview .katex-display {
@@ -161,7 +158,6 @@ nav button[aria-selected='true'] {
 }
 
 :root[data-short] .preview {
-  font-size: 1em;
   padding-block: 0.125rem;
 }
 
@@ -244,14 +240,20 @@ nav button[aria-selected='true'] {
   color: var(--mint-ink);
 }
 
+/* not entered yet, so the result is not the mint chip a history result is */
+.preview .num {
+  background: none;
+  color: inherit;
+}
+
 .error {
   background: var(--rose);
   color: var(--rose-ink);
 }
 
 /* a history entry is one row: the input on the left, its results on the right, centred on it.
-   A row too wide for both wraps the results under the input, still right-aligned */
-.entry:has(> .in) {
+   A row too wide for both wraps the results under the input, still right-aligned. The preview is one too */
+:is(.entry, .preview):has(> .in) {
   display: flex;
   flex-flow: row wrap;
   align-items: center;
@@ -260,8 +262,8 @@ nav button[aria-selected='true'] {
 
 /* each piece takes its own width and scrolls inside its box, so a long one never widens the panel.
    The symmetric margin keeps every box centred on the row, whatever its tap-area padding */
-.entry:has(> .in) > .in,
-.entry:has(> .in) .results > * {
+:is(.entry, .preview):has(> .in) > .in,
+:is(.entry, .preview):has(> .in) .results > * {
   width: auto;
   min-width: 0;
   max-width: 100%;
@@ -272,8 +274,8 @@ nav button[aria-selected='true'] {
 
 /* KaTeX ink (fraction bars, roots) reaches a few px past its box: the padding keeps it inside the clip,
    the negative margin keeps the row's height. The chip has a background, so it takes no padding */
-.entry:has(> .in) > .in,
-.entry:has(> .in) .results > :not(.num) {
+:is(.entry, .preview):has(> .in) > .in,
+:is(.entry, .preview):has(> .in) .results > :not(.num) {
   padding-block: 0.5rem;
   margin-block: -0.5rem;
 }
