@@ -575,6 +575,13 @@ nav button span {
   color: #fff;
 }
 
+/* the Plot button of a command result is a chip of its own, so it keeps its whole border */
+.chip.plot-result {
+  padding-inline: 0.9rem;
+  border-right: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
 .handle {
   display: flex;
   align-items: center;

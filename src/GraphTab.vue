@@ -4,6 +4,7 @@ import {
   gridLines,
   gridPointOn,
   gridStep,
+  curveLabel,
   nearestCurve,
   niceStep,
   parseCoordinate,
@@ -101,11 +102,12 @@ const marker = computed(() => {
   const sample: Sampler = (v) => f.at(v, params)
   const height = sample(x)
   const y = Number.isFinite(height) ? height : undefined
-  const reading = { name: plotted.src, x, y, slope: slopeAt(sample, x) }
+  const name = curveLabel(plotted.src)
+  const reading = { name, x, y, slope: slopeAt(sample, x) }
   return {
     x,
     y,
-    name: plotted.src,
+    name,
     color: plotted.color,
     shown: traceFields(reading, 1 / view.s),
     announcement: traceReadout(reading, 1 / view.s),
@@ -606,12 +608,12 @@ watchEffect(() => sliders.value.forEach((n) => (params[n] ??= 1)))
       <ul ref="curveRow" class="curves">
         <li v-for="(c, i) in curves" :key="i">
           <span class="dot" :style="{ background: c.color }" />
-          <code>{{ c.src }}</code>
+          <code>{{ curveLabel(c.src) }}</code>
           <small v-if="c.error" class="bad">{{ c.error }}</small>
           <button
             type="button"
             class="chip del"
-            :aria-label="`Remove ${c.src}`"
+            :aria-label="`Remove ${curveLabel(c.src)}`"
             @click="graph.remove(i)"
           >
             ×

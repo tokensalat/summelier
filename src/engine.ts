@@ -15,7 +15,9 @@ import {
   isParenthesisNode,
   isSymbolNode,
   isUnit,
+  OperatorNode,
   parse,
+  SymbolNode,
   subtract,
   Unit,
   type FunctionAssignmentNode,
@@ -31,6 +33,7 @@ import {
   limit,
   maskCode,
   maskComments,
+  naturalLogAsLog,
   rolesOf,
   PARAMETER_VALUES,
   unknownHead,
@@ -74,6 +77,8 @@ export interface Entry {
    * and empty when the value is too long to keep (a marker, so an older result is not used instead).
    */
   ans?: string
+  /** The curves a command result plots, each in x as math.js text; absent when none can be drawn. */
+  plot?: string[]
 }
 
 /** `input` cut around an error position: `at` is the failing character (a space past the end of a line). */
@@ -1094,15 +1099,95 @@ const symbolicTexOf = (exact: Exact, names: Names) => {
 const commandAns = (symbolic: string) =>
   symbolic.length <= ANS_TEXT_LIMIT && isEvaluable(symbolic) ? symbolic : ''
 
+/** The variable every plot is drawn in: a curve of a command is rewritten to it. */
+const PLOT_VARIABLE = 'x'
+/** As typed: `2 * x` rather than `2 x`, with only the brackets the expression needs. */
+const PLOT_TEXT = { parenthesis: 'auto', implicit: 'show' } as const
+
+/** A constant with a number for its value is that number, so a name defined later cannot change the curve. */
+function frozenName(name: string): MathNode {
+  const value: unknown = isConstant(name) ? evaluate(name) : undefined
+  return typeof value === 'number' ? new ConstantNode(value) : new SymbolNode(name)
+}
+
+/**
+ * `node` with `variable` renamed to x and its constants frozen, as math.js text; undefined when x already
+ * names something else there, or another name is left. A lone name is bracketed, so math.js reads it as a value.
+ */
+function curveOf(node: MathNode, variable: string): string | undefined {
+  if (variable !== PLOT_VARIABLE && unknowns(node).includes(PLOT_VARIABLE)) return undefined
+  const renamed = subtractNegatives(naturalLogAsLog(node)).transform((n, path) => {
+    if (!isSymbolNode(n) || path === 'fn') return n
+    return n.name === variable ? new SymbolNode(PLOT_VARIABLE) : frozenName(n.name)
+  })
+  const otherNames = someNode(
+    renamed,
+    (n, path) => isSymbolNode(n) && path !== 'fn' && n.name !== PLOT_VARIABLE,
+  )
+  if (otherNames) return undefined
+  const text = renamed.toString(PLOT_TEXT)
+  return isSymbolNode(withoutParentheses(renamed)) ? `(${text})` : text
+}
+
+/** `a + -b` is written `a - b`: the same value, as a sum of a negative term reads. */
+const subtractNegatives = (node: MathNode): MathNode =>
+  node.transform((n) => {
+    if (!isOperatorNode(n) || n.fn !== 'add') return n
+    const [left, right] = n.args
+    return isOperatorNode(right) && right.fn === 'unaryMinus'
+      ? new OperatorNode('-', 'subtract', [left, right.args[0]])
+      : n
+  })
+
+function parsedOrUndefined(text: string): MathNode | undefined {
+  try {
+    return parse(text)
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * The expression is plotted, and a diff's derivative or an indefinite integral's antiderivative beside it
+ * when that can be drawn too; no expression that can be drawn means no plot.
+ */
+function calculusCurves(plan: Calculus, exact: Exact): string[] {
+  const expression = curveOf(plan.problem.expr, plan.variable)
+  if (expression === undefined) return []
+  const indefinite = plan.problem.bounds === undefined
+  const gives = plan.name === 'diff' || (plan.name === 'integrate' && indefinite)
+  const written = gives ? parsedOrUndefined(exact.symbolic) : undefined
+  const other = written === undefined ? undefined : curveOf(written, plan.variable)
+  return other === undefined ? [expression] : [expression, other]
+}
+
+const isZero = (node: MathNode) => {
+  const bare = withoutParentheses(node)
+  return isConstantNode(bare) && bare.value === 0
+}
+
+/** Both sides of an equation, or only the left when the right side is 0; a side that cannot be drawn means no plot. */
+function equationCurves(plan: Equation): string[] {
+  const variable = plan.variable ?? PLOT_VARIABLE
+  const sides = isZero(plan.rhs) ? [plan.lhs] : [plan.lhs, plan.rhs]
+  const curves = sides.map((side) => curveOf(side, variable))
+  return curves.every((curve): curve is string => curve !== undefined) ? curves : []
+}
+
+/** A result with the curves it plots, when it plots any. */
+const withPlot = (result: Result, plot: string[]): Result =>
+  plot.length ? { ...result, plot } : result
+
 function runCommand(call: Call, vars: Vars, storeSolutions: boolean): Result {
   const plan = planOf(call, vars)
-  if (plan.name === 'solve')
-    return plan.variable === undefined
-      ? checkedEquation(plan.lhs, plan.rhs, plan.inputTex)
-      : solutionFor(plan.lhs, plan.rhs, plan.variable, plan.inputTex, storeSolutions)
+  if (plan.name === 'solve') {
+    if (plan.variable === undefined) return checkedEquation(plan.lhs, plan.rhs, plan.inputTex)
+    const result = solutionFor(plan.lhs, plan.rhs, plan.variable, plan.inputTex, storeSolutions)
+    return withPlot(result, equationCurves(plan))
+  }
   const exact = evaluateCalculus(plan)
   if (!exact) throw fail(UNSOLVED[plan.name].message, UNSOLVED[plan.name].hint)
-  return {
+  const result: Result = {
     inputTex: plan.inputTex,
     kind: 'expr',
     numeric: exact.numeric,
@@ -1110,6 +1195,7 @@ function runCommand(call: Call, vars: Vars, storeSolutions: boolean): Result {
     symbolicTex: symbolicTexOf(exact, namesOf(vars, plan.variable)),
     ans: commandAns(exact.symbolic),
   }
+  return withPlot(result, calculusCurves(plan, exact))
 }
 
 function dispatch(input: string, vars: Vars, storeSolutions: boolean): Result {
@@ -1232,6 +1318,19 @@ const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object
 const isWhere = (w: unknown) =>
   isObj(w) && [w.before, w.at, w.after, w.rest].every(isStr) && typeof w.col === 'number'
 
+/** A saved curve reads as x alone: any other name would be a value that changes later, so it is not kept. */
+const isCurveText = (text: unknown): boolean => {
+  if (!isStr(text)) return false
+  try {
+    return unknowns(parse(text)).every((name) => name === PLOT_VARIABLE)
+  } catch {
+    return false
+  }
+}
+
+const isPlot = (plot: unknown): plot is string[] =>
+  Array.isArray(plot) && plot.length > 0 && plot.every(isCurveText)
+
 const isEntry = (e: unknown): e is Entry =>
   isObj(e) &&
   [e.input, e.inputTex, e.numeric, e.symbolic, e.symbolicTex].every(isStr) &&
@@ -1250,11 +1349,19 @@ const parses = (src: string) => {
   }
 }
 
+/** An entry keeps its result when its saved plot is malformed; only the plot is dropped. */
+function withSavedPlot(entry: Entry): Entry {
+  if (entry.plot === undefined || isPlot(entry.plot)) return entry
+  const kept = { ...entry }
+  delete kept.plot
+  return kept
+}
+
 /** Rebuild saved state, dropping anything malformed (storage may be stale or hand-edited). */
 export function restore(raw: unknown): { history: Entry[]; vars: Vars } {
   const { history, vars } = isObj(raw) ? raw : {}
   return {
-    history: Array.isArray(history) ? history.filter(isEntry) : [],
+    history: Array.isArray(history) ? history.filter(isEntry).map(withSavedPlot) : [],
     vars: Object.fromEntries(
       Object.entries(isObj(vars) && !Array.isArray(vars) ? vars : {}).filter(
         (kv): kv is [string, string] => isStr(kv[1]) && parses(kv[1]),

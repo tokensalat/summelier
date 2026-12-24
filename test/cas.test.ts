@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { evaluate } from 'mathjs'
-import { calculate, typesetInput } from '../src/engine.ts'
+import { calculate, restore, typesetInput } from '../src/engine.ts'
 
 const failure = (input: string, vars: Record<string, string> = {}) => {
   try {
@@ -391,4 +391,90 @@ test('an antiderivative with a shifted domain on the left is checked, so sqrt(-x
   assert.ok(
     Math.abs(between('integrate(sqrt(-x-1000), x)', -1002, -1001) - 1.2189514164974602) < 1e-6,
   )
+})
+
+const plotOf = (input: string, vars: Record<string, string> = {}) => calculate(input, vars).plot
+
+test('diff plots the expression and its derivative, in x', () => {
+  assert.deepEqual(plotOf('diff(x^2)'), ['x ^ 2', '2 * x'])
+})
+
+test('diff in another variable plots both renamed to x', () => {
+  assert.deepEqual(plotOf('diff(t^2, t)'), ['x ^ 2', '2 * x'])
+})
+
+test('a plot uses the value a name had when the result was computed', () => {
+  assert.deepEqual(plotOf('diff(a*x)', { a: '2' }), ['2 * x', '2'])
+})
+
+test('a plot is not offered when x is already a name beside the variable', () => {
+  assert.equal(plotOf('diff(x*t, t)'), undefined)
+})
+
+test('a plot is not offered while another name is still free', () => {
+  assert.equal(plotOf('diff(a*x)'), undefined)
+})
+
+test('a definite integral plots only the integrand', () => {
+  assert.deepEqual(plotOf('integrate(x^2, 0, 1)'), ['x ^ 2'])
+})
+
+test('an indefinite integral plots the integrand and its antiderivative', () => {
+  assert.deepEqual(plotOf('integrate(x^2)'), ['x ^ 2', '1 / 3 * x ^ 3'])
+})
+
+test('a limit plots only the expression', () => {
+  assert.deepEqual(plotOf('limit(sin(t)/t, t, 0)'), ['sin(x) / x'])
+})
+
+test('solve plots both sides of the equation', () => {
+  assert.deepEqual(plotOf('solve(x^2 = 4)'), ['x ^ 2', '4'])
+})
+
+test('solve plots only the left side when the right side is 0', () => {
+  assert.deepEqual(plotOf('solve(x^2 - 4 = 0)'), ['x ^ 2 - 4'])
+})
+
+test('solve renames its variable to x', () => {
+  assert.deepEqual(plotOf('solve(y^2 = 4, y)'), ['x ^ 2', '4'])
+})
+
+test('an equation with a side that cannot be plotted is not plotted at all', () => {
+  assert.equal(plotOf('solve(a*x = 2, x)'), undefined)
+})
+
+test('a derivative with a negative constant is written with a minus', () => {
+  assert.deepEqual(plotOf('diff(x^3 - 2*x)'), ['x ^ 3 - 2 * x', '3 * x ^ 2 - 2'])
+})
+
+test('ln is plotted as the natural log that math.js reads', () => {
+  assert.deepEqual(plotOf('diff(ln(x))'), ['log(x)', '1 / x'])
+})
+
+test('a diff whose expression cannot be plotted is not plotted, even if its derivative can', () => {
+  assert.equal(plotOf('diff(a + x)'), undefined)
+})
+
+test('a check with no unknown is not plotted', () => {
+  assert.equal(plotOf('solve(2+2 = 4)'), undefined)
+})
+
+test('an expression that is not a command is not plotted', () => {
+  assert.equal(plotOf('x^2 + 1'), undefined)
+})
+
+test('a malformed saved plot is dropped and its entry kept', () => {
+  const entry = { input: 'diff(a*x)', inputTex: '', numeric: '', symbolic: '2', symbolicTex: '2' }
+  const plotOfSaved = (plot: unknown) => restore({ history: [{ ...entry, plot }] }).history
+  assert.deepEqual(plotOfSaved(['a * x']), [entry])
+  assert.deepEqual(plotOfSaved([]), [entry])
+  assert.deepEqual(plotOfSaved(['2 * x']), [{ ...entry, plot: ['2 * x'] }])
+})
+
+test('a constant in a plot is written as its value, so a name defined later cannot change it', () => {
+  assert.deepEqual(plotOf('limit(pi*t, t, 1)'), ['3.141592653589793 * x'])
+})
+
+test('a plot that is just x is bracketed, so a function named x defined later does not take its place', () => {
+  assert.deepEqual(plotOf('solve(t = 2, t)'), ['(x)', '2'])
 })

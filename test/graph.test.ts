@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
+  distinctCurves,
+  drawable,
+  curveLabel,
   gridLines,
   gridPointOn,
   gridStep,
@@ -512,4 +515,36 @@ test('grid lines are the multiples of the step in range, and end even where a st
   assert.deepEqual(gridLines(0.1, 0.2, 0.1), [0.1, 0.2])
   const far = gridLines(5e21 - 5, 5e21 + 5, 2)
   assert.ok(far.length > 0 && far.length <= 10)
+})
+
+test('a curve is drawn when it has a number at some sample x', () => {
+  assert.equal(drawable('x ^ 2'), true)
+  assert.equal(drawable('1 / x'), true)
+})
+
+test('a curve is drawn when its domain is a small or shifted part of the line', () => {
+  assert.equal(drawable('sqrt(x - 3)'), true)
+  assert.equal(drawable('1 / (2 * sqrt(x - 3))'), true)
+  assert.equal(drawable('sqrt(x ^ 2 - 9)'), true)
+  assert.equal(drawable('asin(10 * x)'), true)
+  assert.equal(drawable('log(x - 5)'), true)
+  assert.equal(drawable('sqrt(x - 1000.5)'), true)
+})
+
+test('a curve that is never a number, or has a free name, is not drawn', () => {
+  assert.equal(drawable('sqrt(-x^2 - 1)'), false)
+  assert.equal(drawable('a * x'), false)
+  assert.equal(drawable('x ^ 2 - ('), false)
+})
+
+test('pi and e are read as their names in a label, and other numbers are left alone', () => {
+  assert.equal(curveLabel('3.141592653589793 * x'), 'pi * x')
+  assert.equal(curveLabel('2.718281828459045 ^ x'), 'e ^ x')
+  assert.equal(curveLabel('13.141592653589793 * x'), '13.141592653589793 * x')
+  assert.equal(curveLabel('x ^ 2'), 'x ^ 2')
+})
+
+test('a result keeps one of each curve, as the same values, however it is written', () => {
+  assert.deepEqual(distinctCurves(['exp(x)', '2.718281828459045 ^ x']), ['exp(x)'])
+  assert.deepEqual(distinctCurves(['x ^ 2', '2 * x', 'x ^ 2']), ['x ^ 2', '2 * x'])
 })

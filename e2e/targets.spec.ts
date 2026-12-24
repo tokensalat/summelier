@@ -69,6 +69,9 @@ test('every touch control on every tab is at least 44x44 CSS px', async ({ page 
   const field = page.getByLabel('Expression')
   await field.fill('x = 2+4')
   await field.press('Enter')
+  // a command result has a Plot button, which must be a full-size target too
+  await field.fill('diff(x^2)')
+  await field.press('Enter')
 
   // Graph is always mounted, so its curve chips, sliders and remove buttons must exist before the audit.
   await page.getByRole('tab', { name: 'Graph', exact: true }).click()
@@ -101,4 +104,24 @@ test('every touch control on every tab is at least 44x44 CSS px', async ({ page 
   })
 
   expect(offenders).toEqual([])
+})
+
+test('the Plot button of a command result keeps the size of a chip with a fine pointer', async ({
+  page,
+}) => {
+  await page.goto('/')
+  test.skip(
+    !(await page.evaluate(() => matchMedia('(pointer: fine)').matches)),
+    'the size of a chip is only checked for a fine pointer',
+  )
+
+  const field = page.getByLabel('Expression')
+  await field.fill('diff(x^2)')
+  await field.press('Enter')
+
+  const plot = page.getByRole('button', { name: 'Plot x ^ 2 and 2 * x' })
+  const box = await plot.boundingBox()
+  expect(box).not.toBeNull()
+  expect(box!.height).toBeLessThanOrEqual(40)
+  expect(box!.width).toBeLessThanOrEqual(160)
 })

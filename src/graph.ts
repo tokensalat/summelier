@@ -1,4 +1,5 @@
 import { isComplex, isFunctionNode, isSymbolNode, parse, Unit, type MathNode } from 'mathjs'
+import { checkPointsFor } from './cas.ts'
 import { expand, funcOf, unknowns, type Vars } from './engine.ts'
 
 export type Point = [number, number]
@@ -92,6 +93,69 @@ function curveOf(model: Model): Curve {
       return typeof y === 'number' ? y : Number.NaN // complex results are simply not drawn
     },
   }
+}
+
+/** Evenly spaced x from -50 to 50, the range a plot is first looked at over. */
+const LINEAR_SAMPLES = Array.from({ length: 401 }, (_, i) => -50 + i * 0.25)
+/** Log-spaced x either side of 0, from 1e-4 to 1e4, so a domain such as |x| <= 0.1 is reached too. */
+const SCALE_SAMPLES = Array.from({ length: 81 }, (_, i) => 10 ** (-4 + i / 10)).flatMap((v) => [
+  v,
+  -v,
+])
+
+/** The x values a curve is tried at: the shared ranges, and points anchored on the constants of each source. */
+function samplesOf(...srcs: readonly string[]): number[] {
+  const anchored = srcs.flatMap((src) => checkPointsFor(parse(src)))
+  return [...LINEAR_SAMPLES, ...SCALE_SAMPLES, ...anchored]
+}
+
+/** True when the curve has a number at some sample x, so the graph has something to draw for it. */
+export function drawable(src: string): boolean {
+  try {
+    const curve = plan(src, {})
+    return samplesOf(src).some((v) => Number.isFinite(curve.at(v, {})))
+  } catch {
+    return false
+  }
+}
+
+const SAME_VALUE_TOLERANCE = 1e-9
+
+/** Whether two curves take the same value at every sample x, however they are written. */
+function sameCurve(first: string, second: string): boolean {
+  const [f, g] = [plan(first, {}), plan(second, {})]
+  return samplesOf(first, second).every((x) => {
+    const [y, z] = [f.at(x, {}), g.at(x, {})]
+    return Object.is(y, z) || Math.abs(y - z) <= SAME_VALUE_TOLERANCE * Math.max(1, Math.abs(y))
+  })
+}
+
+/** The curves with each one left out that an earlier one matches, so a result plots every curve once. */
+export function distinctCurves(srcs: readonly string[]): string[] {
+  return srcs.filter((src, i) => !srcs.slice(0, i).some((earlier) => sameCurve(earlier, src)))
+}
+
+/** A curve as math.js writes it, so `x^2` and `x ^ 2` are the same curve; the text itself when it does not parse. */
+export function canonicalCurve(src: string): string {
+  try {
+    return parse(src).toString()
+  } catch {
+    return src
+  }
+}
+
+// a constant is frozen to its value in a plot; these are the values that read as the names
+const NAMED_CONSTANTS = new Map([
+  [String(Math.PI), 'pi'],
+  [String(Math.E), 'e'],
+])
+
+/** A curve as its label shows it: pi and e where a frozen constant is that value, so the label is the same number. */
+export function curveLabel(src: string): string {
+  return src.replace(
+    /(?<![\w.])\d+\.\d+(?![\w.])/g,
+    (digits) => NAMED_CONSTANTS.get(digits) ?? digits,
+  )
 }
 
 /** Turn an expression (or a bare function name like `f`) into something callable. */

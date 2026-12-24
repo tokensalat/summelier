@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
 import { useSettingsStore } from './settings.ts'
+import { distinctCurves, drawable } from '../graph.ts'
 import {
   calculate,
   locate,
@@ -41,8 +42,10 @@ export const useCalcStore = defineStore('calc', () => {
   function evaluateOne(input: string) {
     const entry: Entry = { input, inputTex: '', numeric: '', symbolic: '', symbolicTex: '' }
     try {
-      const { define, ...result } = calculate(input, scope(), settings.storeSolutions)
+      const { define, plot, ...result } = calculate(input, scope(), settings.storeSolutions)
       Object.assign(entry, result)
+      const curves = distinctCurves(plot?.filter(drawable) ?? [])
+      if (curves.length) entry.plot = curves
       if (define) vars.value[define.name] = define.expr
     } catch (e) {
       entry.error = (e as Error).message

@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref, watch } from 'vue'
 import { commandIn, funcOf, splitStatements } from '../engine.ts'
-import { isStepChoice, plan, type StepChoice } from '../graph.ts'
+import { canonicalCurve, isStepChoice, plan, type StepChoice } from '../graph.ts'
 import { useCalcStore } from './calc.ts'
 
 const KEY = 'summelier:graph'
@@ -79,6 +79,15 @@ export const useGraphStore = defineStore('graph', () => {
     }
   }
 
+  /** Plots a command result's curves; one already plotted is not added again, and one that fails shows its error. */
+  function plotResult(srcs: readonly string[]) {
+    error.value = ''
+    for (const src of srcs) {
+      const key = canonicalCurve(src)
+      if (!curves.value.some((c) => canonicalCurve(c.src) === key)) add(src)
+    }
+  }
+
   const remove = (i: number) => curves.value.splice(i, 1)
   const clear = () => (curves.value = [])
 
@@ -99,5 +108,5 @@ export const useGraphStore = defineStore('graph', () => {
     { deep: true },
   )
 
-  return { curves, history, step, error, submit, remove, clear }
+  return { curves, history, step, error, submit, plotResult, remove, clear }
 })
