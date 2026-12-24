@@ -1,6 +1,6 @@
 ## Steadier preview while typing (#35)
 
-- While you type on the Calc tab, the last result stays on screen until the next one is ready, so the line no longer jumps with each key. It still clears at once when the input is emptied, on Enter, or when a variable it used changes.
+- While you type on the Calc tab, the last result stays on screen until the next one is ready, so the line no longer jumps with each key. It clears at once when the input is emptied, on Enter, when a variable it used changes, or when typing moves to something unrelated, such as `"hello`.
 - An input still being typed shows with an empty box where the rest goes, so `a=b/`, `2+`, `2^`, `*2`, `sqrt(`, `f(1,`, `[1,2;` and `10 km to` all typeset as you type. A bracket left open shows as closed. Nothing is solved or shown as a result.
 - A bare number, an unknown name, a unit or word not yet known such as `60 k`, a half-typed function name and a function or error show their typeset input with no result, instead of vanishing.
 - A half-typed exponent, such as `2e`, still keeps the previous result.

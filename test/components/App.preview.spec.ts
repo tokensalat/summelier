@@ -109,14 +109,45 @@ describe('App live preview', () => {
     expect(preview().text()).toContain('36')
   })
 
-  it('an input with no preview keeps the old value shown', async () => {
+  it('an edit of the input with no preview keeps the old value shown', async () => {
     await type('2+3')
     await pause()
 
-    await type('2e')
+    await type('2+3e')
     await pause()
 
     expect(preview().text()).toContain('5')
+  })
+
+  it('an unrelated input with no preview clears the old value', async () => {
+    await type('2+3')
+    await pause()
+
+    await type('"hello')
+    await pause()
+
+    expect(preview().exists()).toBe(false)
+  })
+
+  it('a value that grows keeps a panel scrolled to its end at the end', async () => {
+    const screen = app.wrapper.get('.screen').element
+    const scrollTo = vi.fn()
+    Object.defineProperties(screen, {
+      scrollHeight: { value: 1000, configurable: true },
+      clientHeight: { value: 300, configurable: true },
+      scrollTop: { value: 700, configurable: true },
+    })
+    screen.scrollTo = scrollTo
+    await type('2+3')
+    await pause()
+    await flushPromises()
+    scrollTo.mockClear()
+
+    await type('2+3+4+5+6+7+8+9+10')
+    await pause()
+    await flushPromises()
+
+    expect(scrollTo).toHaveBeenLastCalledWith(0, 1000)
   })
 
   it('emptying the input clears the value', async () => {

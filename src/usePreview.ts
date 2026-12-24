@@ -1,17 +1,20 @@
 import { onScopeDispose, ref, watch, type Ref } from 'vue'
 import type { Vars } from './engine.ts'
-import { preview, type Preview } from './preview.ts'
+import { isEditOf, preview, type Preview } from './preview.ts'
 
 /** Typing pauses this long before the result is worked out, so a fast typist is not computed per key. */
 export const PREVIEW_DELAY_MS = 200
 
 /**
  * The result of the input, shown once typing pauses. A change to the text keeps the shown result until
- * the next one is ready, so the line does not jump; an input with none keeps the old one. A change to the
- * scope (variables and ans), or to whether a preview is wanted, clears it at once: it may be stale.
+ * the next one is ready, so the line does not jump; an input with none keeps the old one only when it is
+ * an edit of the text that one was made from. A change to the scope (variables and ans), or to whether a
+ * preview is wanted, clears it at once: it may be stale.
  */
 export function usePreview(input: Ref<string>, scope: () => Vars, wanted: () => boolean) {
   const shown = ref<Preview | null>(null)
+  // the text the shown preview was made from
+  let shownFrom = ''
   let timer: ReturnType<typeof setTimeout> | undefined
 
   function cancel() {
@@ -27,8 +30,14 @@ export function usePreview(input: Ref<string>, scope: () => Vars, wanted: () => 
     }
     timer = setTimeout(() => {
       timer = undefined
-      const next = preview(input.value, scope())
-      if (next) shown.value = next
+      const text = input.value
+      const next = preview(text, scope())
+      if (next) {
+        shown.value = next
+        shownFrom = text
+      } else if (!isEditOf(shownFrom, text)) {
+        shown.value = null
+      }
     }, PREVIEW_DELAY_MS)
   }
 

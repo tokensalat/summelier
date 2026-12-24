@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { calculate, typesetInput } from '../src/engine.ts'
-import { preview } from '../src/preview.ts'
+import { isEditOf, preview } from '../src/preview.ts'
 
 // spaces are dropped, since they differ between the typesetter and what reads the same
 const shownTex = (input: string) => preview(input, {})?.inputTex.replace(/\s+/g, '')
@@ -285,4 +285,52 @@ test('a result that only echoes an unknown unit shows its typeset input with no 
     assert.equal(preview(input, {})?.inputTex, typesetInput(input), input)
     assert.equal(preview(input, {})?.symbolicTex, '', input)
   }
+})
+
+test('a comment shows nothing', () => {
+  assert.equal(preview('#c', {}), null)
+  assert.equal(preview('# a note', {}), null)
+})
+
+test('an input KaTeX cannot render shows nothing', () => {
+  assert.equal(preview('a[1][', {}), null)
+  assert.equal(preview('not true', {}), null)
+})
+
+test('a missing operand is boxed, but a stray part shows nothing and nothing typed is changed', () => {
+  for (const input of ['1 000', '2..3', '1.2.3', '2 3']) {
+    assert.equal(preview(input, {}), null, input)
+  }
+})
+
+test('an input completed with brackets shows its typeset input with no value', () => {
+  for (const input of ['10 % (', '10 % (3', '5% (2+']) {
+    const shown = preview(input, {})
+    assert.ok(shown, input)
+    assert.equal(shown.numeric, '', input)
+    assert.equal(shown.symbolicTex, '', input)
+  }
+  assert.equal(shownTex('10 % (3'), '10\\mod\\left(3\\right)')
+  assert.equal(shownTex('5% (2+'), '5\\mod\\left(2+\\square\\right)')
+})
+
+test('a complete input with a value still shows it', () => {
+  assert.equal(preview('10 % (3)', {})?.numeric, '1')
+})
+
+test('brackets inside a string are not counted when closing', () => {
+  const input = 'concat("a(","b")'
+  assert.equal(preview(input, {})?.inputTex, typesetInput(input))
+})
+
+test('a deeply nested unclosed input is not closed past the limit, so it shows nothing', () => {
+  assert.equal(preview('sqrt('.repeat(9) + '1', {}), null)
+  assert.ok(preview('sqrt('.repeat(8) + '1', {}))
+})
+
+test('an edit of the text a preview was made from keeps it, anything else does not', () => {
+  assert.equal(isEditOf('2+3', '2+3e'), true)
+  assert.equal(isEditOf('2+3e', '2+3'), true)
+  assert.equal(isEditOf('2+3', '"hello'), false)
+  assert.equal(isEditOf('5*5', `5*5${'x'.repeat(200)}`), false)
 })
