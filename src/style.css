@@ -153,11 +153,6 @@ nav button[aria-selected='true'] {
   text-align: right;
 }
 
-.preview .katex-display {
-  margin: 0;
-  text-align: right;
-}
-
 :root[data-short] .preview {
   padding-block: 0.125rem;
 }
@@ -170,7 +165,7 @@ nav button[aria-selected='true'] {
 
 .entry {
   flex: none;
-  padding: 0.5rem 0;
+  padding: 0.65rem 0;
   border-bottom: 1px solid var(--line);
 }
 
@@ -211,13 +206,10 @@ nav button[aria-selected='true'] {
   outline-offset: 2px;
 }
 
-.in {
-  color: var(--dim);
-}
-
-/* the typed input is the one to read, so its fraction is larger than the results beside it */
-.in .katex {
-  font-size: 1.5em;
+/* input and result formulas share one size, so a typed fraction reads as large as a result beside it */
+.in .katex,
+.out .katex {
+  font-size: 1.5rem;
 }
 
 .out {

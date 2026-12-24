@@ -1,3 +1,11 @@
+## Cleaner formulas (#39)
+
+- History and preview formulas are now full size, so fractions, integrals and limits are easier to read.
+- Results from commands are written the way you would type them, such as `x^2/2 + x`.
+- Sums inside integrals and limits are bracketed, so it is clear what the integral or limit covers.
+- Inputs are no longer grey, all share one size, and have more room between rows.
+- Fixed results with `e` or `i` no longer show as red code.
+
 ## Argument hint for commands (#38)
 
 - On the Calc tab, put the cursor inside the brackets of `diff`, `integrate`, `limit` or `solve` and its arguments show above the key row, such as `integrate(expr, [var,] a, b)`.

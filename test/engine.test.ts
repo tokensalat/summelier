@@ -10,6 +10,7 @@ import {
   withAns,
 } from '../src/engine.ts'
 import { evaluate } from 'mathjs'
+import { parsesTex } from '../src/tex.ts'
 
 test('definitions are stored and used by later input', () => {
   const { define } = calculate('x = 2+4', {})
@@ -712,4 +713,86 @@ test('typesetInput reports a syntax error at its 0-based position, as calculate 
 test('typesetInput rejects an input calculate rejects before evaluating it', () => {
   assert.throws(() => typesetInput('x^2 ='), /Nothing on one side/)
   assert.throws(() => typesetInput('sqrt('))
+})
+
+// spaces differ between the typesetters, so they are dropped before comparing
+const compactTex = (tex: string) => tex.replace(/\s+/g, '')
+
+test('a command result that uses e or i as constants is typeset KaTeX can read', () => {
+  for (const input of ['solve(y^2=-1,y)', 'integrate(exp(x), x)', 'diff(exp(2*x), x)']) {
+    assert.ok(parsesTex(calculate(input, {}).symbolicTex), input)
+  }
+})
+
+test('a command result is typeset as Compute Engine writes it', () => {
+  assert.equal(
+    compactTex(calculate('integrate(x*exp(x), x)', {}).symbolicTex),
+    'x\\exponentialE^{x}-\\exponentialE^{x}',
+  )
+})
+
+test('a command result falls back to math.js typesetting when Compute Engine writes \\times', () => {
+  assert.equal(
+    calculate('integrate(sqrt(x), x)', {}).symbolicTex,
+    '\\frac{2}{3}\\cdot{ x}^{\\left(\\frac{3}{2}\\right)}',
+  )
+})
+
+test('a command result falls back when Compute Engine writes a power of a root', () => {
+  const tex = calculate('integrate(1000*x^(3/2), x)', {}).symbolicTex
+  assert.ok(!tex.includes('\\sqrt{x}^'), tex)
+  assert.ok(parsesTex(tex), tex)
+})
+
+test('a command result falls back when a power of a root has a nested radicand', () => {
+  const tex = calculate('diff((x^10+1)^(5/2), x)', {}).symbolicTex
+  assert.ok(!tex.includes('\\sqrt{x^{10}+1}^'), tex)
+  assert.ok(parsesTex(tex), tex)
+})
+
+test('a command result falls back when Compute Engine would glue a multi-letter name', () => {
+  const tex = calculate('integrate(speed*time, time)', {}).symbolicTex
+  assert.ok(!tex.includes('\\mathrm{speed}'), tex)
+  assert.ok(parsesTex(tex), tex)
+})
+
+test('a command result falls back when Compute Engine would put a name under an accent', () => {
+  const tex = calculate('diff(foo_bar*x, x)', {}).symbolicTex
+  assert.ok(!tex.includes('\\overline'), tex)
+  assert.ok(parsesTex(tex), tex)
+})
+
+test('a command result falls back when a name has a digit', () => {
+  assert.ok(!calculate('diff(x1^2, x1)', {}).symbolicTex.includes('\\mathrm{x1}'))
+})
+
+test('a command result keeps Compute Engine typesetting for known function names', () => {
+  assert.equal(compactTex(calculate('diff(sin(x)*x, x)', {}).symbolicTex), 'x\\cos(x)+\\sin(x)')
+})
+
+test('a command result that Compute Engine typesets has no digit group separator', () => {
+  assert.ok(!calculate('integrate(x^2*10000, x)', {}).symbolicTex.includes('\\,'))
+})
+
+test('typesetInput brackets a sum under an integral or limit', () => {
+  assert.equal(
+    compactTex(typesetInput('integrate(x+1, x)')),
+    '\\int\\left(x+1\\right)\\,\\mathrm{d}x',
+  )
+  assert.equal(compactTex(typesetInput('limit(x-1, x, 0)')), '\\lim_{x\\to0}\\left(x-1\\right)')
+})
+
+test('typesetInput brackets a parenthesised sum once', () => {
+  assert.equal(
+    compactTex(typesetInput('integrate((x+1), x)')),
+    compactTex(typesetInput('integrate(x+1, x)')),
+  )
+})
+
+test('typesetInput does not bracket a product under an integral', () => {
+  assert.ok(!typesetInput('integrate(2*x, x)').includes('\\left('))
+})
+
+test('typesetInput unwraps a parenthesised diff body', () => {
+  assert.equal(compactTex(typesetInput('diff((x+1), x)')), compactTex(typesetInput('diff(x+1, x)')))
 })

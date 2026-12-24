@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue'
-import katex from 'katex'
 import GraphTab from './GraphTab.vue'
+import { renderFullSizeTex, renderTex } from './tex.ts'
 import { parse } from 'mathjs'
 import { useRegisterSW } from 'virtual:pwa-register/vue'
 import {
@@ -103,10 +103,11 @@ function acceptFinder(index?: number) {
   markRecalled()
 }
 
-const tex = (s: string) => katex.renderToString(s, { throwOnError: false })
 const varTex = (name: string, expr: string) => {
   const node = parse(expr)
-  return tex(node.type === 'FunctionAssignmentNode' ? node.toTex() : `${name} = ${node.toTex()}`)
+  return renderTex(
+    node.type === 'FunctionAssignmentNode' ? node.toTex() : `${name} = ${node.toTex()}`,
+  )
 }
 
 const PASTE_FORM_OPTIONS: readonly { form: PasteForm; label: string }[] = [
@@ -684,7 +685,7 @@ onMounted(() => field.value?.focus())
               :aria-label="`Insert ${e.input}`"
               @pointerdown="pressHistory"
               @click="tap($event, inputInsert(e.input))"
-              v-html="tex(e.inputTex)"
+              v-html="renderFullSizeTex(e.inputTex)"
             />
             <div class="results">
               <template v-if="e.symbolicTex">
@@ -695,9 +696,9 @@ onMounted(() => field.value?.focus())
                   :aria-label="`Insert result ${exactResultPiece(e)}`"
                   @pointerdown="pressHistory"
                   @click="tap($event, resultInsert(exactResultPiece(e)))"
-                  v-html="tex(e.symbolicTex)"
+                  v-html="renderFullSizeTex(e.symbolicTex)"
                 />
-                <div v-else class="out" v-html="tex(e.symbolicTex)" />
+                <div v-else class="out" v-html="renderFullSizeTex(e.symbolicTex)" />
               </template>
               <button
                 v-if="showsNumeric(e)"
@@ -854,9 +855,9 @@ Keys:
       <p v-else-if="tab !== 'Graph'" class="soon">{{ tab }} is coming soon.</p>
       <GraphTab v-show="tab === 'Graph'" />
       <div v-if="preview" class="preview" aria-hidden="true">
-        <div class="in" v-html="tex(preview.inputTex)" />
+        <div class="in" v-html="renderFullSizeTex(preview.inputTex)" />
         <div v-if="preview.symbolicTex" class="results">
-          <div class="out" v-html="tex(preview.symbolicTex)" />
+          <div class="out" v-html="renderFullSizeTex(preview.symbolicTex)" />
           <div v-if="showsNumeric(preview)" class="out num">≈ {{ preview.numeric }}</div>
         </div>
       </div>

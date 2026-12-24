@@ -362,3 +362,7 @@ test('a command shows its typeset form and no result, since CAS can be slow whil
     symbolicTex: '',
   })
 })
+
+test('a result with e as a constant shows its exact result', () => {
+  assert.notEqual(preview('exp(x)', {})?.symbolicTex, '')
+})
