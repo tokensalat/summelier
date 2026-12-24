@@ -242,7 +242,7 @@ describe('App live preview', () => {
       store().remove('a')
       await pause()
 
-      expect(preview().exists()).toBe(false)
+      expect(preview().find('.results').exists()).toBe(false)
     })
 
     it('clearing all variables no longer shows the old value', async () => {
@@ -252,7 +252,7 @@ describe('App live preview', () => {
       store().clearVars()
       await pause()
 
-      expect(preview().exists()).toBe(false)
+      expect(preview().find('.results').exists()).toBe(false)
     })
 
     it('clearing the history, which removes ans, no longer shows a value that used it', async () => {

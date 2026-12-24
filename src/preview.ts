@@ -1,3 +1,4 @@
+import { Unit } from 'mathjs'
 import {
   calculate,
   hasEquation,
@@ -18,8 +19,12 @@ const MAX_CHARS = 200
 const HALF_EXPONENT = /\d\.?[eE][+-]?$/
 // a random draw differs on every preview, so the input is typeset but no value is shown
 const RANDOM_CALL = /\b(random|randomInt|pickRandom)\s*\(/
-// a number or a name alone is what was typed, so there is nothing to show beside it
-const BARE = /^\s*(?:\d[\d.]*(?:e[+-]?\d+)?|[A-Za-z_]\w*)\s*$/i
+// a number alone is what was typed, so there is nothing to show beside it
+const BARE_NUMBER = /^\s*\d[\d.]*(?:e[+-]?\d+)?\s*$/i
+// a name alone shows only a value it has: an unknown name has none
+const BARE_NAME = /^\s*[A-Za-z_]\w*\s*$/
+// a number and then a word, as in `60 k`: a unit or a name still being typed unless mathjs knows it
+const WORD_AFTER_NUMBER = /\d\s+([A-Za-z_]\w*)\s*$/
 
 const NO_RESULT = { numeric: '', symbolic: '', symbolicTex: '' } as const
 
@@ -27,7 +32,7 @@ const NO_RESULT = { numeric: '', symbolic: '', symbolicTex: '' } as const
 /** What `input` shows while typed, or null when it is incomplete, changes nothing, or is not a value. */
 export function preview(input: string, vars: Vars): Preview | null {
   if (!input.trim() || input.length > MAX_CHARS) return null
-  if (HALF_EXPONENT.test(input) || BARE.test(input)) return null
+  if (HALF_EXPONENT.test(input) || BARE_NUMBER.test(input)) return null
   if (splitStatements(input).length !== 1) return null
   if (hasEquation(input) || RANDOM_CALL.test(input)) return typesetOnly(input)
   return valueOf(input, vars)
@@ -42,7 +47,7 @@ function typesetOnly(input: string): Preview | null {
   }
 }
 
-/** The result of an expression, when it adds something to what was typed. */
+/** The result of an expression: its value and exact form, or only its typeset input when the result repeats it. */
 function valueOf(input: string, vars: Vars): Preview | null {
   let result: Result
   try {
@@ -51,10 +56,19 @@ function valueOf(input: string, vars: Vars): Preview | null {
     return null // an incomplete or invalid input is not an error to show while typing
   }
   if (isFunction(result.numeric) || isString(result.symbolic) || hasError(result)) return null
-  const shown = result.numeric || result.symbolic
-  if (squash(shown) === squash(input)) return null
+  if (BARE_NAME.test(input) && !result.numeric) return null
   const { inputTex, numeric, symbolic, symbolicTex } = result
-  return { inputTex, numeric, symbolic, symbolicTex }
+  if (!repeatsInput(input, result)) return { inputTex, numeric, symbolic, symbolicTex }
+  return isUnfinishedWord(input) ? null : { inputTex, ...NO_RESULT }
+}
+
+const repeatsInput = (input: string, result: Result) =>
+  squash(result.numeric || result.symbolic) === squash(input)
+
+// `60 k` echoes as `60k`: a word mathjs does not know is a unit or name still being typed
+const isUnfinishedWord = (input: string) => {
+  const word = WORD_AFTER_NUMBER.exec(input)?.[1]
+  return word !== undefined && !Unit.isValuelessUnit(word)
 }
 
 // a bare function name evaluates to its source, which is not a value
@@ -64,6 +78,6 @@ const isString = (text: string) => text.startsWith('"')
 // Compute Engine writes a failed step as Error(...): nothing to show
 const hasError = (result: { numeric: string; symbolic: string }) =>
   result.numeric.includes('Error(') || result.symbolic.includes('Error(')
-// `10 km/h` and `10km/h` say the same, so a result that differs only by spaces, * or brackets adds
-// nothing; a unit not yet known comes back quoted, as in `60 * "mp"`, which also adds nothing
+// `10 km/h` and `10km/h` say the same, so a result that differs only by spaces, * or brackets repeats
+// the input; a unit not yet known comes back quoted, as in `60 * "mp"`, and is caught by its word
 const squash = (text: string) => text.replace(/[\s*()"]/g, '')

@@ -101,20 +101,51 @@ test('an incomplete definition shows nothing', () => {
   assert.equal(preview('f(x) = x^', {}), null)
 })
 
-test('a result equal to the input shows nothing', () => {
-  assert.equal(preview('(x+1)', {}), null)
+test('a result that contains an error shows nothing', () => {
   assert.equal(preview('x(x+1)', {}), null)
 })
 
-test('a bare number or name shows nothing', () => {
-  for (const input of ['2', '12', '1e3', 'x', 'pi', 'ans']) {
+test('a result that only repeats the input shows its typeset input with no result', () => {
+  for (const input of [
+    'x^2',
+    'x^2+1',
+    '(x+1)^2',
+    'x^2 - 5x + 6',
+    '(x+1)',
+    '10 km/h',
+    '60 kg',
+    '-5',
+  ]) {
+    assert.deepEqual(
+      preview(input, {}),
+      { inputTex: calculate(input, {}).inputTex, numeric: '', symbolic: '', symbolicTex: '' },
+      input,
+    )
+  }
+})
+
+test('a bare number shows nothing', () => {
+  for (const input of ['2', '12', '1e3']) {
     assert.equal(preview(input, {}), null, input)
   }
 })
 
-test('a result equal to the input ignoring spaces and * shows nothing', () => {
-  assert.equal(preview('10 km/h', {}), null)
+test('a bare unknown name shows nothing', () => {
+  assert.equal(preview('x', {}), null)
+  assert.equal(preview('y', {}), null)
+})
+
+test('a bare name with a value shows the value', () => {
+  assert.equal(preview('b', { b: '2' })?.numeric, '2')
+  assert.equal(preview('ans', { ans: '5' })?.numeric, '5')
+  assert.equal(preview('pi', {})?.numeric, '3.141592653589793')
+})
+
+test('a number then a unit or name not yet known shows nothing', () => {
   assert.equal(preview('2 x', {}), null)
+  assert.equal(preview('60 k', {}), null)
+  assert.equal(preview('100 usd', {}), null)
+  assert.equal(preview('60 mp', {}), null)
 })
 
 test('a half-typed function name shows nothing', () => {
