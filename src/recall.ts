@@ -210,10 +210,11 @@ export function resultInsert(piece: string): Insert {
 }
 
 /** The ≈ value repeats the exact result when both print the same, so it is not shown twice. */
-const repeatsExact = (entry: Entry) =>
+const repeatsExact = (entry: Pick<Entry, 'numeric' | 'symbolic' | 'symbolicTex'>) =>
   Boolean(entry.symbolicTex) && entry.numeric === entry.symbolic
 
-export const showsNumeric = (entry: Entry) => Boolean(entry.numeric) && !repeatsExact(entry)
+export const showsNumeric = (entry: Pick<Entry, 'numeric' | 'symbolic' | 'symbolicTex'>) =>
+  Boolean(entry.numeric) && !repeatsExact(entry)
 
 /** What tapping the exact result inserts: the value its hidden ≈ button would have given, else its ans. */
 export const exactResultPiece = (entry: Entry): string =>

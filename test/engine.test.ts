@@ -6,6 +6,7 @@ import {
   locate,
   restore,
   splitStatements,
+  typesetInput,
   withAns,
 } from '../src/engine.ts'
 import { evaluate } from 'mathjs'
@@ -691,4 +692,19 @@ test('a product that reads a name as a function does not stop the name solving l
 test('a name typed as a function in a product still solves in a later equation', () => {
   calculate('zed(zed+1)', {})
   assert.match(calculate('zed^2+zed=6', {}).symbolic, /2/)
+})
+
+test('typesetInput gives the input tex that calculate stores', () => {
+  for (const input of ['2+3', '1/4', 'a = 1', 'f(x) = x^2', 'x^2 = 4']) {
+    assert.equal(typesetInput(input), calculate(input, {}).inputTex, input)
+  }
+})
+
+test('typesetInput typesets an equation without solving it', () => {
+  assert.equal(typesetInput('x+y = 2'), ' x+ y = 2')
+})
+
+test('typesetInput rejects an input calculate rejects before evaluating it', () => {
+  assert.throws(() => typesetInput('x^2 ='), /Nothing on one side/)
+  assert.throws(() => typesetInput('sqrt('))
 })

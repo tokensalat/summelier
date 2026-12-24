@@ -309,6 +309,17 @@ function define(name: string, rhs: string, offset: number, vars: Vars): Result {
 }
 
 const CALL = /^\s*([A-Za-z_]\w*)\s*\(\s*([A-Za-z_]\w*(?:\s*,\s*[A-Za-z_]\w*)*)\s*\)\s*$/
+const NAME = /^\s*[A-Za-z_]\w*\s*$/
+
+/** `f(x, y)`: how a function is written before its `=`. */
+const headText = (name: string, params: readonly string[]) => `${name}(${params.join(', ')})`
+
+/** The function a left side defines, `f(x)`, unless it calls a built-in such as `sqrt(x)`. */
+function functionHead(lhs: string): { name: string; params: string[] } | undefined {
+  const call = CALL.exec(lhs)
+  if (!call || builtin(call[1])) return undefined
+  return { name: call[1], params: call[2].split(',').map((p) => p.trim()) }
+}
 
 /** `f(x, y) = body`: stored with its other names already expanded, parameters kept free. */
 function defineFunction(name: string, params: string[], rhs: string, offset: number, vars: Vars) {
@@ -326,7 +337,7 @@ function defineFunction(name: string, params: string[], rhs: string, offset: num
     )
   const local = Object.fromEntries(Object.entries(vars).filter(([k]) => !params.includes(k)))
   const node = expand(parsed, local)
-  const head = `${name}(${params.join(', ')})`
+  const head = headText(name, params)
   return {
     ...describe(node, `${head} = ${parsed.toTex()}`, new Set(params)),
     kind: 'def' as const,
@@ -529,7 +540,8 @@ function readsBackAs(text: string, node: MathNode): boolean {
   }
 }
 
-function dispatch(input: string, vars: Vars, storeSolutions: boolean): Result {
+/** One side for an expression, two for an equation or a definition; a stray `=` or an empty side is refused. */
+function sidesOf(input: string): string[] {
   const sides = input.split(EQ)
   if (sides.length > 2) {
     const parts = splitTopLevel(input, ',')
@@ -541,6 +553,13 @@ function dispatch(input: string, vars: Vars, storeSolutions: boolean): Result {
         : 'Separate statements with ; or a new line.',
     )
   }
+  if (sides.length === 2 && (!sides[0].trim() || !sides[1].trim()))
+    throw fail('Nothing on one side of "="', 'Write something on both sides, e.g. x = 2+4.')
+  return sides
+}
+
+function dispatch(input: string, vars: Vars, storeSolutions: boolean): Result {
+  const sides = sidesOf(input)
   if (sides.length === 1) {
     const parsed = parseAt(input)
     const node = expand(parsed, vars)
@@ -548,17 +567,27 @@ function dispatch(input: string, vars: Vars, storeSolutions: boolean): Result {
     return { ...result, kind: 'expr', ans: answerText(node, result) }
   }
   const [lhs, rhs] = sides
-  if (!lhs.trim() || !rhs.trim())
-    throw fail('Nothing on one side of "="', 'Write something on both sides, e.g. x = 2+4.')
   const offset = lhs.length + 1 // position of rhs within the input
-  const call = CALL.exec(lhs)
-  if (call && !builtin(call[1])) {
-    const params = call[2].split(',').map((p) => p.trim())
-    return defineFunction(call[1], params, rhs, offset, vars)
-  }
-  return /^\s*[A-Za-z_]\w*\s*$/.test(lhs)
+  const fn = functionHead(lhs)
+  if (fn) return defineFunction(fn.name, fn.params, rhs, offset, vars)
+  return NAME.test(lhs)
     ? define(lhs.trim(), rhs, offset, vars)
     : solve(lhs, rhs, offset, vars, storeSolutions)
+}
+
+/**
+ * The tex calculate shows for `input` as its entry's input, without evaluating or solving it: a
+ * preview typesets an equation or a definition this way. Throws the syntax errors calculate would.
+ */
+export function typesetInput(input: string): string {
+  const sides = sidesOf(input)
+  if (sides.length === 1) return parseAt(input).toTex()
+  const [lhs, rhs] = sides
+  const right = parseAt(rhs, lhs.length + 1).toTex()
+  const fn = functionHead(lhs)
+  if (fn) return `${headText(fn.name, fn.params)} = ${right}`
+  if (NAME.test(lhs)) return `${lhs.trim()} = ${right}`
+  return `${parseAt(lhs).toTex()} = ${right}`
 }
 
 /**
