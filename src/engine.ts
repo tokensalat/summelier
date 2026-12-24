@@ -24,7 +24,13 @@ import {
   UNIT_MARK,
   unitNameOf,
 } from './math.ts'
-import type { FunctionAssignmentNode, MathNode, MathNumericType, MathType } from 'mathjs'
+import type {
+  FunctionAssignmentNode,
+  MathNode,
+  MathNumericType,
+  MathType,
+  UnitPrefix,
+} from 'mathjs'
 import {
   COMMANDS,
   differentiate,
@@ -394,15 +400,35 @@ function unitWordsIn(text: string): string[] | undefined {
   return undefined
 }
 
-/** Every spelling of `name` with each letter in either case, of which math.js keeps the units. */
-function unitSpellingsOf(name: string): string[] {
-  const spellings = [...name].reduce(
-    (prefixes, letter) =>
-      prefixes.flatMap((prefix) =>
-        [...new Set([letter.toLowerCase(), letter.toUpperCase()])].map((c) => prefix + c),
-      ),
-    [''],
+// math.js groups its prefixes (SHORT, LONG, BINARY_SHORT, ...) at run time, though its types list them flat
+const prefixNames = (): string[] =>
+  Object.values(Unit.PREFIXES as unknown as Record<string, Record<string, UnitPrefix>>).flatMap(
+    (group) => Object.values(group).map((prefix) => prefix.name),
   )
+
+/** Every name math.js may read as a unit: each unit with each prefix in front of it. */
+function allUnitSpellings(): string[] {
+  const prefixes = prefixNames()
+  return Object.keys(Unit.UNITS).flatMap((unitName) => prefixes.map((prefix) => prefix + unitName))
+}
+
+let spellingsByLowercase: ReadonlyMap<string, ReadonlySet<string>> | undefined
+
+/** The unit spellings keyed by their lowercase form, built on first use since it covers every prefix. */
+function spellingsIndex(): ReadonlyMap<string, ReadonlySet<string>> {
+  if (spellingsByLowercase) return spellingsByLowercase
+  const index = new Map<string, Set<string>>()
+  for (const spelling of allUnitSpellings()) {
+    const key = spelling.toLowerCase()
+    index.set(key, (index.get(key) ?? new Set<string>()).add(spelling))
+  }
+  spellingsByLowercase = index
+  return index
+}
+
+/** Every spelling of `name` in any case that math.js keeps as a unit. */
+function unitSpellingsOf(name: string): string[] {
+  const spellings = [...(spellingsIndex().get(name.toLowerCase()) ?? [])]
   return spellings.filter((spelling) => isUnitName(spelling, NO_BOUND))
 }
 

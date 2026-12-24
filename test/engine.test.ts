@@ -1283,6 +1283,14 @@ test('a name in another case is hinted only when exactly one unit matches it', (
   assert.equal(calculate('Bit', {}).hint, 'Did you mean bit?')
 })
 
+test('a long unit in another case is hinted quickly, without trying every case of its name', () => {
+  const started = performance.now()
+  const { hint } = calculate('2 Quettaelectronvolts', {})
+  const elapsed = performance.now() - started
+  assert.equal(hint, 'Did you mean 2 quettaelectronvolts?')
+  assert.ok(elapsed < 500, `took ${Math.round(elapsed)} ms`)
+})
+
 test('units run together are split only into unit words of three letters or more', () => {
   assert.equal(calculate('32 BitByte', {}).hint, 'Did you mean 32 bit byte?')
   assert.equal(calculate('dragbit', {}).hint, undefined)
