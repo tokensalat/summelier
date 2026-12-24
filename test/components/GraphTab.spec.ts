@@ -17,6 +17,11 @@ interface Stroke {
   style: string
   points: Point[]
 }
+/** A marker dot: a filled circle, in the colour it was filled with. */
+interface Dot {
+  style: string
+  centre: Point
+}
 
 /**
  * A 2D context that records what is drawn, since happy-dom has no canvas to draw on.
@@ -25,6 +30,7 @@ interface Stroke {
 function recordingContext() {
   const labels: string[] = []
   const strokes: Stroke[] = []
+  const dots: Dot[] = []
   let path: Point[] = []
   const context = {
     font: '',
@@ -40,9 +46,11 @@ function recordingContext() {
     moveTo: (x: number, y: number) => path.push([x, y]),
     lineTo: (x: number, y: number) => path.push([x, y]),
     stroke: () => strokes.push({ style: context.strokeStyle, points: [...path] }),
+    arc: (x: number, y: number) => dots.push({ style: context.fillStyle, centre: [x, y] }),
+    fill: () => {},
     fillText: (text: string) => labels.push(text),
   }
-  return { context, labels, strokes }
+  return { context, labels, strokes, dots }
 }
 
 /** Reports the element's size once as soon as it is observed, as a browser does on first layout. */
@@ -82,6 +90,30 @@ describe('Graph tab', () => {
   const curves = () => app.wrapper.findAll('.curves li')
   const plotted = () => curves().map((li) => readText(li.find('code').element))
   const press = (init: KeyboardEventInit & { key: string }) => pressKey(textarea(app.wrapper), init)
+  // a stubbed layout size of an element, put back after each test
+  const restores: (() => void)[] = []
+  function stubOffset(name: 'offsetHeight' | 'offsetTop', read: (el: HTMLElement) => number) {
+    const original = Object.getOwnPropertyDescriptor(HTMLElement.prototype, name)
+    Object.defineProperty(HTMLElement.prototype, name, {
+      configurable: true,
+      get(this: HTMLElement) {
+        return read(this)
+      },
+    })
+    restores.push(() =>
+      original
+        ? Object.defineProperty(HTMLElement.prototype, name, original)
+        : Reflect.deleteProperty(HTMLElement.prototype, name),
+    )
+  }
+  // undo the stubs last-in first, so each restores the one it replaced
+  afterEach(() =>
+    restores
+      .splice(0)
+      .reverse()
+      .forEach((restore) => restore()),
+  )
+  const dotCentre = (drawn: { dots: Dot[] }) => drawn.dots[0]?.centre
 
   async function openGraph() {
     await app.wrapper.get('[role=tab][aria-label=Graph]').trigger('click')
@@ -97,12 +129,13 @@ describe('Graph tab', () => {
   async function drawnBy(action: () => Promise<unknown>) {
     drawing.labels.length = 0
     drawing.strokes.length = 0
+    drawing.dots.length = 0
     await action()
     await flushPromises()
     const curve = drawing.strokes
       .filter((stroke) => stroke.style === CURVE_COLOUR)
       .flatMap((stroke) => stroke.points)
-    return { labels: [...drawing.labels], curve }
+    return { labels: [...drawing.labels], curve, dots: [...drawing.dots] }
   }
 
   const zoomButton = (label: string) => app.wrapper.get(`button[aria-label="${label}"]`)
@@ -430,6 +463,408 @@ describe('Graph tab', () => {
       const drawn = await drawnBy(async () => pointer('pointermove', 1, 300, 10))
 
       expect(drawn.labels).toEqual([])
+    })
+  })
+
+  describe('trace', () => {
+    // with f(x) = x^2 the curve passes through (1, 1), which is screen (240, 110)
+    const ON_CURVE: Point = [240, 110]
+    const FAR_AWAY: Point = [240, 200]
+    const readout = () => app.wrapper.find('.graph > .plot > .trace')
+    const readoutText = () => readText(readout().element)
+    const tap = ([x, y]: Point) => {
+      pointer('pointerdown', 1, x, y)
+      pointer('pointerup', 1, x, y)
+    }
+    const press = (key: string) => pressKey(canvas(), { key })
+
+    it('a tap near a curve places a marker on it, with a readout of x, y and slope', async () => {
+      await enterOnGraph('f(x) = x^2')
+
+      await drawnBy(async () => tap(ON_CURVE))
+
+      expect(readoutText()).toBe('f: x = 1, y = 1, slope = 2')
+      expect(readout().attributes('aria-live')).toBe('polite')
+      expect(readout().find('button, a, input').exists()).toBe(false)
+    })
+
+    it('the marker is a dot in the curve colour on the curve', async () => {
+      await enterOnGraph('f(x) = x^2')
+
+      const drawn = await drawnBy(async () => tap(ON_CURVE))
+
+      expect(drawn.dots).toEqual([{ style: CURVE_COLOUR, centre: ON_CURVE }])
+    })
+
+    it('a tap far from every curve places no marker', async () => {
+      await enterOnGraph('f(x) = x^2')
+
+      tap(FAR_AWAY)
+      await flushPromises()
+
+      expect(readout().exists()).toBe(false)
+    })
+
+    it('a tap on empty space dismisses the marker', async () => {
+      await enterOnGraph('f(x) = x^2')
+      tap(ON_CURVE)
+      await flushPromises()
+
+      tap(FAR_AWAY)
+      await flushPromises()
+
+      expect(readout().exists()).toBe(false)
+    })
+
+    it('a press that moves past a tap pans the view and places no marker', async () => {
+      await enterOnGraph('f(x) = x^2')
+
+      pointer('pointerdown', 1, 240, 110)
+      pointer('pointermove', 1, 260, 110)
+      pointer('pointerup', 1, 260, 110)
+      await flushPromises()
+
+      expect(readout().exists()).toBe(false)
+    })
+
+    it('a tap that ends a pinch places no marker', async () => {
+      await enterOnGraph('f(x) = x^2')
+
+      pointer('pointerdown', 1, 240, 110)
+      pointer('pointerdown', 2, 300, 300)
+      pointer('pointerup', 1, 240, 110)
+      pointer('pointerup', 2, 300, 300)
+      await flushPromises()
+
+      expect(readout().exists()).toBe(false)
+    })
+
+    it('a drag that starts on the marker slides it along the curve', async () => {
+      await enterOnGraph('f(x) = x^2')
+      tap(ON_CURVE)
+      await flushPromises()
+
+      pointer('pointerdown', 1, 240, 110)
+      pointer('pointermove', 1, 280, 110)
+      pointer('pointerup', 1, 280, 110)
+      await flushPromises()
+
+      expect(readoutText()).toBe('f: x = 2, y = 4, slope = 4')
+    })
+
+    it('a drag that starts away from the marker pans and leaves the marker', async () => {
+      await enterOnGraph('f(x) = x^2')
+      tap(ON_CURVE)
+      await flushPromises()
+
+      pointer('pointerdown', 1, 100, 250)
+      pointer('pointermove', 1, 180, 250)
+      pointer('pointerup', 1, 180, 250)
+      await flushPromises()
+
+      expect(readoutText()).toBe('f: x = 1, y = 1, slope = 2')
+    })
+
+    it('the marker follows slider changes', async () => {
+      await enterOnGraph('a*x^2')
+      tap(ON_CURVE)
+      await flushPromises()
+
+      await app.wrapper.get('.slider input').setValue(3)
+      await flushPromises()
+
+      expect(readoutText()).toBe('a*x^2: x = 1, y = 3, slope = 6')
+    })
+
+    it('zoom keeps the marker at its x, and its dot moves to the curve', async () => {
+      await enterOnGraph('f(x) = x^2')
+      tap(ON_CURVE)
+      await flushPromises()
+
+      const drawn = await drawnBy(() => zoomButton('Zoom in').trigger('click'))
+
+      // zoomed 1.5x about the centre (200, 150): x = 1 is now screen 260 and y = 1 is screen 90
+      expect(readoutText()).toBe('f: x = 1, y = 1, slope = 2')
+      expect(drawn.dots).toEqual([{ style: CURVE_COLOUR, centre: [260, 90] }])
+    })
+
+    it('removing the marked curve removes the marker and does not move it to the next curve', async () => {
+      await enterOnGraph('f(x) = x^2')
+      await enterOnGraph('g(x) = 2x')
+      tap(ON_CURVE)
+      await flushPromises()
+
+      await app.wrapper.get('button[aria-label="Remove f"]').trigger('click')
+      const drawn = await drawnBy(async () => {})
+
+      expect(readout().exists()).toBe(false)
+      expect(drawn.dots).toEqual([])
+    })
+
+    it('Enter starts a marker at the view centre on the first curve', async () => {
+      await enterOnGraph('f(x) = x^2')
+
+      press('Enter')
+      await flushPromises()
+
+      expect(readoutText()).toBe('f: x = 0, y = 0, slope = 0')
+    })
+
+    it('the arrow keys move the marker a few pixels, and Escape removes it', async () => {
+      await enterOnGraph('f(x) = x^2')
+      press('Enter')
+      await flushPromises()
+
+      press('ArrowRight')
+      await flushPromises()
+      expect(readoutText()).toBe('f: x = 0.1, y = 0.01, slope = 0.2')
+
+      press('Escape')
+      await flushPromises()
+      expect(readout().exists()).toBe(false)
+    })
+
+    it('the arrow keys and Escape do nothing without a marker', async () => {
+      await enterOnGraph('f(x) = x^2')
+
+      press('ArrowLeft')
+      press('Escape')
+      await flushPromises()
+
+      expect(readout().exists()).toBe(false)
+    })
+
+    it('the canvas can take the keyboard focus', () => {
+      expect(canvas().getAttribute('tabindex')).toBe('0')
+    })
+
+    it('a marker in the top of the canvas, under the readout, marks the readout low', async () => {
+      await enterOnGraph('f(x) = x^2')
+      stubOffset('offsetHeight', () => 80)
+
+      // x = 1.5 is y = 2.25, which is screen y 60: up where the readout sits
+      tap([260, 60])
+      await flushPromises()
+
+      expect(readout().classes()).toContain('low')
+    })
+
+    it("a marker below the readout's measured bottom leaves the readout where it is", async () => {
+      await enterOnGraph('f(x) = x^2')
+      stubOffset('offsetHeight', () => 40)
+
+      tap([260, 60])
+      await flushPromises()
+
+      expect(readout().classes()).not.toContain('low')
+    })
+
+    it('a marker lower on the canvas leaves the readout where it is', async () => {
+      await enterOnGraph('f(x) = x^2')
+
+      tap(ON_CURVE)
+      await flushPromises()
+
+      expect(readout().classes()).not.toContain('low')
+    })
+
+    it('a tap lands on the curve at the pixel tapped, even with a 1px canvas border', async () => {
+      await enterOnGraph('f(x) = x^2')
+      // the border-box starts one pixel before the content, so the content's (240, 110) is client (241, 111)
+      Object.defineProperty(HTMLCanvasElement.prototype, 'clientLeft', {
+        configurable: true,
+        get: () => 1,
+      })
+      Object.defineProperty(HTMLCanvasElement.prototype, 'clientTop', {
+        configurable: true,
+        get: () => 1,
+      })
+      try {
+        const drawn = await drawnBy(async () => tap([241, 111]))
+
+        expect(drawn.dots).toEqual([{ style: CURVE_COLOUR, centre: ON_CURVE }])
+        expect(readoutText()).toBe('f: x = 1, y = 1, slope = 2')
+      } finally {
+        Reflect.deleteProperty(HTMLCanvasElement.prototype, 'clientLeft')
+        Reflect.deleteProperty(HTMLCanvasElement.prototype, 'clientTop')
+      }
+    })
+
+    it('where y is undefined the readout shows undefined and there is no dot', async () => {
+      await enterOnGraph('1/x')
+
+      const drawn = await drawnBy(async () => press('Enter'))
+
+      expect(readoutText()).toBe('1/x: x = 0, y = undefined')
+      expect(drawn.dots).toEqual([])
+    })
+  })
+
+  describe('trace gestures', () => {
+    const readout = () => app.wrapper.find('.graph > .plot > .trace')
+    // with f(x) = x^2 the curve passes through (1, 1), which is screen (240, 110)
+    const ON_CURVE: Point = [240, 110]
+    const readoutText = () => readText(app.wrapper.get('.graph > .plot > .trace').element)
+    const tap = ([x, y]: Point) => {
+      pointer('pointerdown', 1, x, y)
+      pointer('pointerup', 1, x, y)
+    }
+    const press = (key: string) => pressKey(canvas(), { key })
+
+    it('a tap places the marker at the x where the curve is nearest the tap', async () => {
+      await enterOnGraph('f(x) = x^2')
+
+      // screen (242, 118) is world (1.05, 0.8); the curve is nearest at about x = 0.9, screen 236
+      const drawn = await drawnBy(async () => tap([242, 118]))
+
+      const [x, y] = dotCentre(drawn)!
+      expect(Math.abs(x - 236)).toBeLessThanOrEqual(2)
+      const worldX = (x - 200) / 40
+      expect(y).toBeCloseTo(150 - worldX * worldX * 40, 6)
+    })
+
+    it('a press on the marker that does not move is a tap, and places the marker again', async () => {
+      await enterOnGraph('f(x) = x^2')
+      tap(ON_CURVE)
+      await flushPromises()
+
+      const drawn = await drawnBy(async () => tap([244, 110]))
+
+      // the curve is nearest the tap at about x = 1.02, screen 241
+      const [x] = dotCentre(drawn)!
+      expect(x).toBeGreaterThan(240.5)
+      expect(x).toBeLessThan(242)
+    })
+
+    it('a press that wobbles within the slop is still a tap, at the point it began', async () => {
+      await enterOnGraph('f(x) = x^2')
+
+      pointer('pointerdown', 1, 240, 110)
+      pointer('pointermove', 1, 243, 110)
+      pointer('pointerup', 1, 243, 110)
+      await flushPromises()
+
+      expect(readoutText()).toBe('f: x = 1, y = 1, slope = 2')
+    })
+
+    it('no pan happens until the press passes the tap slop', async () => {
+      await enterOnGraph('f(x) = x^2')
+
+      const drawn = await drawnBy(async () => {
+        pointer('pointerdown', 1, 100, 250)
+        pointer('pointermove', 1, 104, 250)
+      })
+
+      expect(drawn.labels).toEqual([])
+    })
+
+    it('a drag on the marker keeps the grab offset, so the marker moves by the drag', async () => {
+      await enterOnGraph('f(x) = x^2')
+      tap(ON_CURVE)
+      await flushPromises()
+
+      // grabbed 10 px right of the dot; a 40 px drag moves the marker 1 unit, not onto the pointer
+      pointer('pointerdown', 1, 250, 110)
+      pointer('pointermove', 1, 290, 110)
+      pointer('pointerup', 1, 290, 110)
+      await flushPromises()
+
+      expect(readoutText()).toBe('f: x = 2, y = 4, slope = 4')
+    })
+
+    it('after a pinch, one finger pans and does not slide the marker', async () => {
+      await enterOnGraph('f(x) = x^2')
+      tap(ON_CURVE)
+      await flushPromises()
+
+      pointer('pointerdown', 1, 240, 110)
+      pointer('pointerdown', 2, 300, 300)
+      pointer('pointerup', 2, 300, 300)
+      pointer('pointermove', 1, 280, 110)
+      await flushPromises()
+
+      expect(readoutText()).toBe('f: x = 1, y = 1, slope = 2')
+    })
+
+    it('the readout is measured from the layout, not fixed', async () => {
+      await enterOnGraph('f(x) = x^2')
+      stubOffset('offsetHeight', () => 80)
+
+      tap([260, 60])
+      await flushPromises()
+
+      expect(readout().classes()).toContain('low')
+    })
+
+    it('Enter moves the marker to the next drawable curve at the same x, and wraps round', async () => {
+      await enterOnGraph('f(x) = x^2')
+      await enterOnGraph('g(x) = 2x')
+      press('Enter')
+      await flushPromises()
+
+      press('Enter')
+      await flushPromises()
+      expect(readoutText()).toBe('g: x = 0, y = 0, slope = 2')
+
+      press('Enter')
+      await flushPromises()
+      expect(readoutText()).toBe('f: x = 0, y = 0, slope = 0')
+    })
+
+    it('an arrow key that moves the marker off screen pans the view to keep it in view', async () => {
+      await enterOnGraph('f(x) = x')
+      press('Enter')
+      await flushPromises()
+
+      // 60 steps of 0.1 move the marker to x = 6, past the 5 units either side of the centre
+      const drawn = await drawnBy(async () => {
+        for (let step = 0; step < 60; step++) press('ArrowRight')
+      })
+
+      const [x] = dotCentre(drawn)!
+      expect(x).toBeGreaterThanOrEqual(0)
+      expect(x).toBeLessThanOrEqual(400)
+    })
+
+    it('a tap 8 px beside a steep curve hits it', async () => {
+      await enterOnGraph('100*x')
+
+      // at y = 0 the curve 100x is at x = 0, so screen x 208 is 8 px beside it
+      tap([208, 150])
+      await flushPromises()
+
+      expect(readout().exists()).toBe(true)
+    })
+
+    it('a readout with no height keeps the last measured band', async () => {
+      await enterOnGraph('f(x) = x^2')
+      stubOffset('offsetHeight', () => 80)
+      tap(ON_CURVE)
+      await flushPromises()
+
+      // a top-placed readout that has no height is measured as zero; the band must not go with it
+      stubOffset('offsetHeight', () => 0)
+      tap([248, 92])
+      await flushPromises()
+      tap([260, 60])
+      await flushPromises()
+
+      expect(readout().classes()).toContain('low')
+    })
+
+    it('the readout is measured only while it sits at the top', async () => {
+      await enterOnGraph('f(x) = x^2')
+      // at the top the readout is 80 px tall; moved to the bottom it would be 30
+      stubOffset('offsetHeight', (el) => (el.classList.contains('low') ? 30 : 80))
+      tap(ON_CURVE)
+      await flushPromises()
+      tap([260, 60])
+      await flushPromises()
+
+      tap([257, 70])
+      await flushPromises()
+
+      expect(readout().classes()).toContain('low')
     })
   })
 })
