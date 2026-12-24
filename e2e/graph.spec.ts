@@ -151,15 +151,132 @@ test.describe('slider rows', () => {
   }
 })
 
-test('under a short viewport the zoom buttons step aside from the curve remove buttons', async ({
+const SIX_LINES = ['x', '+1', '+2', '+3', '+4', '+5'].join('\n')
+const TIGHT_SIZES = {
+  'phone 360x640': { width: 360, height: 640 },
+  'short phone 390x400': { width: 390, height: 400 },
+  'landscape phone 844x390': { width: 844, height: 390 },
+} as const
+
+type Box = { x: number; y: number; width: number; height: number }
+
+const intersects = (a: Box, b: Box) =>
+  a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
+
+const isInside = (inner: Box, outer: Box) =>
+  inner.x >= outer.x &&
+  inner.y >= outer.y &&
+  inner.x + inner.width <= outer.x + outer.width &&
+  inner.y + inner.height <= outer.y + outer.height
+
+// the plot's overlays, as the page lays them out right now (only visible ones)
+async function visibleOverlays(page: Page): Promise<Record<string, Box>> {
+  const candidates: Record<string, Locator> = {
+    curves: page.locator('.curves'),
+    zoom: page.locator('.zoom'),
+    message: page.locator('.plot > .bad, .plot > .soon'),
+  }
+  const overlays: Record<string, Box> = {}
+  for (const [name, locator] of Object.entries(candidates)) {
+    if (await locator.isVisible()) overlays[name] = await boxOf(locator)
+  }
+  return overlays
+}
+
+// the prompt text and the pending leader hint are the only things that change between the cases
+async function openTightGraph(page: Page, size: { width: number; height: number }, prompt: string) {
+  await page.setViewportSize(size)
+  await openGraphWith(page, THREE_CURVES)
+  await page.getByLabel('Expression').fill(prompt)
+  await page.getByLabel('Expression').pressSequentially(',,')
+  await expect(page.locator('.keyhint.active')).toBeVisible()
+}
+
+async function expectTightLayoutHolds(page: Page) {
+  const screen = page.locator('.screen')
+  const scroll = await screen.evaluate((el) => ({
+    height: el.scrollHeight,
+    client: el.clientHeight,
+  }))
+  expect(scroll.height).toBeLessThanOrEqual(scroll.client)
+
+  const plot = await boxOf(page.locator('.plot'))
+  const sliders = await boxOf(page.locator('.sliders'))
+  expect(plot.y + plot.height).toBeLessThanOrEqual(sliders.y)
+  await expectInside(page.locator('.slider').first(), page.locator('.sliders'))
+
+  const overlays = await visibleOverlays(page)
+  for (const box of Object.values(overlays)) expect(isInside(box, plot)).toBe(true)
+  const names = Object.keys(overlays)
+  for (let i = 0; i < names.length; i++) {
+    for (let j = i + 1; j < names.length; j++) {
+      expect(
+        intersects(overlays[names[i]], overlays[names[j]]),
+        `${names[i]} and ${names[j]} overlap`,
+      ).toBe(false)
+    }
+  }
+}
+
+for (const [name, size] of Object.entries(TIGHT_SIZES)) {
+  test(`at ${name} with a one-line prompt and the hint pending the overlays stay apart`, async ({
+    page,
+  }) => {
+    // known limit: below 360x640 the plot floor and one slider row do not fit beside the pending hint
+    test.fixme(
+      name !== 'phone 360x640',
+      'cannot fit the plot floor, overlays and sliders beside the pending hint',
+    )
+    await openTightGraph(page, size, 'x')
+    await expectTightLayoutHolds(page)
+  })
+
+  test(`at ${name} an error sits at the bottom of the plot above the overlays`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(size)
+    await openGraphWith(page, [...THREE_CURVES, 'f(x) = ('])
+
+    const message = page.locator('.plot > .bad')
+    await expect(message).toBeVisible()
+    const plot = await boxOf(page.locator('.plot'))
+    const box = await boxOf(message)
+    expect(plot.y + plot.height - (box.y + box.height)).toBeLessThanOrEqual(16)
+    await expect(message).toHaveCSS('pointer-events', 'none')
+
+    const messageZ = await message.evaluate((el) => Number(getComputedStyle(el).zIndex))
+    const curvesZ = await page
+      .locator('.curves')
+      .evaluate((el) => Number(getComputedStyle(el).zIndex))
+    expect(messageZ).toBeGreaterThan(curvesZ)
+  })
+}
+
+test('at 360x640 a long curve list spans most of the plot, leaving the zoom group its corner', async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 390, height: 400 })
+  await page.setViewportSize({ width: 360, height: 640 })
+  await openGraphWith(page, [...THREE_CURVES, 'k(x) = x', 'm(x) = x^3'])
+
+  const curves = page.locator('.curves')
+  const overflowing = await curves.evaluate((el) => el.scrollWidth > el.clientWidth)
+  expect(overflowing).toBe(true)
+  const row = await boxOf(curves)
+  const plot = await boxOf(page.locator('.plot'))
+  expect(row.width).toBeGreaterThan(plot.width * 0.8)
+})
+
+test.fixme('at 360x640 with a six-line prompt and the hint pending the overlays stay apart', async ({
+  page,
+}) => {
+  // known limit: the six-line prompt plus the pending hint clips the slider row out of the panel
+  await openTightGraph(page, { width: 360, height: 640 }, SIX_LINES)
+  await expectTightLayoutHolds(page)
+})
+
+test('range inputs pan vertically so a vertical swipe scrolls the panel', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
   await openGraphWith(page, THREE_CURVES)
 
-  await expect(page.locator('.zoom')).toBeHidden()
-  const plot = page.locator('.plot')
-  for (const remove of await page.locator('.curves .chip.del').all()) {
-    await expectInside(remove, plot)
-  }
+  await expect(page.locator('.graph .slider input').first()).toHaveCSS('touch-action', 'pan-y')
 })

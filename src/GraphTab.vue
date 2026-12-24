@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, useTemplateRef, watchEffect } from 'vue'
+import { computed, onMounted, reactive, useTemplateRef, watch, watchEffect } from 'vue'
 import { niceStep, plan, trace, type Curve } from './graph'
 import { useCalcStore } from './stores/calc'
 import { useGraphStore } from './stores/graph'
@@ -7,6 +7,7 @@ import { useGraphStore } from './stores/graph'
 const store = useCalcStore()
 const graph = useGraphStore()
 const canvas = useTemplateRef('canvas')
+const curveRow = useTemplateRef('curveRow')
 const params = reactive<Record<string, number>>({})
 // world coordinates at the canvas centre, and pixels per unit
 const view = reactive({ cx: 0, cy: 0, s: 40 })
@@ -152,6 +153,16 @@ onMounted(() => {
   watchEffect(draw, { flush: 'post' })
 })
 
+// a new curve is appended to the row, so scroll to the end to show it
+watch(
+  () => graph.curves.length,
+  (count, before) => {
+    if (count <= before || !curveRow.value) return
+    curveRow.value.scrollLeft = curveRow.value.scrollWidth
+  },
+  { flush: 'post' },
+)
+
 // sliders appear with default 1 the first time a name is used
 watchEffect(() => sliders.value.forEach((n) => (params[n] ??= 1)))
 </script>
@@ -170,7 +181,7 @@ watchEffect(() => sliders.value.forEach((n) => (params[n] ??= 1)))
       />
       <p v-if="graph.error" class="bad">{{ graph.error }}</p>
       <p v-else-if="!curves.length" class="soon">Type f(x) = x^2 or a*x^2 below and press Enter.</p>
-      <ul class="curves">
+      <ul ref="curveRow" class="curves">
         <li v-for="(c, i) in curves" :key="i">
           <span class="dot" :style="{ background: c.color }" />
           <code>{{ c.src }}</code>

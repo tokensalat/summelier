@@ -323,6 +323,47 @@ describe('Graph tab', () => {
     })
   })
 
+  describe('function list', () => {
+    // the row is 500 px wide inside a 400 px plot, so it can scroll sideways
+    const list = () => app.wrapper.get('ul.curves').element as HTMLUListElement
+
+    beforeEach(() => {
+      Object.defineProperty(HTMLUListElement.prototype, 'scrollWidth', {
+        configurable: true,
+        get: () => 500,
+      })
+    })
+
+    it('a newly added curve scrolls the row to show it', async () => {
+      await enterOnGraph('f(x) = x^2')
+
+      await enterOnGraph('g(x) = 2x')
+
+      expect(list().scrollLeft).toBe(500)
+    })
+
+    it('removing a curve leaves the row where it is', async () => {
+      await enterOnGraph('f(x) = x^2')
+      await enterOnGraph('g(x) = 2x')
+      list().scrollLeft = 0
+
+      await app.wrapper.get('button[aria-label="Remove g"]').trigger('click')
+      await flushPromises()
+
+      expect(list().scrollLeft).toBe(0)
+    })
+
+    it('re-planning a curve leaves the row where it is', async () => {
+      await enterOnGraph('a*x^2')
+      list().scrollLeft = 0
+
+      await app.wrapper.get('.slider input').setValue(3)
+      await flushPromises()
+
+      expect(list().scrollLeft).toBe(0)
+    })
+  })
+
   describe('graph tab marker', () => {
     const calc = () => app.wrapper.get('.calc')
 

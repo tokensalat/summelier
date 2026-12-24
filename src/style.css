@@ -787,39 +787,41 @@ nav button span {
   overflow: hidden;
 }
 
-/* the canvas is positioned inside the plot, so its size never pushes the layout that measures it */
+/* the canvas and overlays sit inside the plot, so their size never pushes the layout; the plot's floor keeps them apart and the sliders give way first */
 .plot {
   position: relative;
-  flex: 1;
-  min-height: 0;
+  flex: 1 0 auto;
+  min-height: 8.5rem;
 }
 
+/* the message sits on the bottom edge, clear of the zoom buttons, above the other overlays and never takes a tap */
 .plot > .soon,
 .plot > .bad {
   position: absolute;
-  top: 50%;
-  left: 50%;
-  translate: -50% -50%;
-  max-width: calc(100% - 2rem);
+  bottom: 0.4rem;
+  left: 0.4rem;
+  z-index: 2;
+  max-width: calc(100% - 11rem);
   margin: 0;
-  padding: 0.5rem 0.75rem;
+  padding: 0.25rem 0.5rem;
   border-radius: var(--radius);
   background: var(--panel);
-  text-align: center;
+  pointer-events: none;
 }
 
 /* one sideways-scrolling row over the top of the plot; the panel colour keeps the names readable over the curves */
 .curves {
   position: absolute;
   top: 0.4rem;
-  right: 0.4rem;
   left: 0.4rem;
   z-index: 1;
+  width: max-content;
+  max-width: calc(100% - 0.8rem);
   display: flex;
   flex-wrap: nowrap;
   gap: 0.4rem 0.8rem;
   margin: 0;
-  padding: 0.3rem 0.5rem;
+  padding: 0.15rem 0.3rem;
   overflow-x: auto;
   border-radius: var(--radius);
   background: var(--panel);
@@ -872,9 +874,10 @@ nav button span {
   --slider-row: 1.5rem;
 
   display: flex;
-  flex: none;
+  flex: 0 1 auto;
   flex-direction: column;
   gap: 0.25rem;
+  min-height: var(--slider-row);
   max-height: calc(2 * var(--slider-row) + 0.25rem);
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -904,12 +907,14 @@ nav button span {
   cursor: pointer;
 }
 
-/* the global input padding made each range 42px tall, and the range default margin adds 2px per side; a slim line needs neither */
+/* the global input padding made each range 42px tall, and the range default margin adds 2px per side; a slim line needs neither.
+   pan-y: a vertical swipe scrolls the panel, a horizontal one moves the value */
 .graph .slider input {
   flex: 1;
   margin: 0;
   padding: 0;
   border: 0;
+  touch-action: pan-y;
 }
 
 .pastemenu {
@@ -1146,9 +1151,29 @@ nav button span {
   max-height: var(--slider-row);
 }
 
-/* short viewport: the zoom buttons would cover the curve remove buttons; pinch and wheel still zoom */
+/* short viewport: the zoom buttons would cover the curve remove buttons; pinch and wheel still zoom.
+   Reset stays, moved to the top right beside the curve list */
 :root[data-short] .zoom {
+  top: 0.4rem;
+  bottom: auto;
+}
+
+:root[data-short] .zoom [aria-label^='Zoom'] {
   display: none;
+}
+
+:root[data-short] .curves {
+  max-width: calc(100% - 6.5rem);
+}
+
+/* no zoom group here, so the plot can go down to the curve row plus a message */
+:root[data-short] .plot {
+  min-height: 6rem;
+}
+
+:root[data-short] .plot > .soon,
+:root[data-short] .plot > .bad {
+  max-width: calc(100% - 0.8rem);
 }
 
 /* phones and short landscape phones: the variable bar and idle key hint go, so the plot gets the room */
