@@ -304,3 +304,27 @@ test('typesetting a command shows it as math without evaluating it', () => {
 test('the inputTex of a command result is its typeset form', () => {
   assert.equal(calculate('integrate(x^2)', {}).inputTex, typesetInput('integrate(x^2)', {}))
 })
+
+test('an antiderivative is checked where the integrand is defined, so sqrt(x-10) is integrated', () => {
+  assert.notEqual(calculate('integrate(sqrt(x-10), x)', {}).symbolic, '')
+})
+
+test('an antiderivative is checked on the side of a domain it lies on, so sqrt(-x-10) is integrated', () => {
+  assert.notEqual(calculate('integrate(sqrt(-x-10), x)', {}).symbolic, '')
+})
+
+test('an antiderivative is checked far from zero, so ln(x-100) is integrated', () => {
+  assert.notEqual(calculate('integrate(ln(x-100), x)', {}).symbolic, '')
+})
+
+test('a string before the command makes it not stand alone', () => {
+  assert.match(failure('"hello" diff(x^2)').message, /must stand alone/)
+})
+
+test('a string after the command makes it not stand alone', () => {
+  assert.match(failure('diff(x^2) "hello"').message, /must stand alone/)
+})
+
+test('a trailing comment after the command is still allowed', () => {
+  assert.equal(calculate('diff(x^2) # the derivative', {}).symbolic, '2x')
+})

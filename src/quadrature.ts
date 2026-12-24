@@ -6,8 +6,12 @@ const SPAN = 3.2
 const STEPS = [1 / 32, 1 / 64] as const
 const TOLERANCE = 1e-9
 
-/** The tanh-sinh sum over [a, b] at step h; a point where the integrand is not finite adds nothing. */
-function sumAt(f: Integrand, a: number, b: number, h: number): number {
+/**
+ * The tanh-sinh sum over [a, b] at step h, or undefined when the integrand is not a finite number at an
+ * interior node. The nodes that round onto an end are skipped: their weight is negligible there, and an
+ * integrable end singularity such as 1/sqrt(x) at 0 is undefined only at that end.
+ */
+function sumAt(f: Integrand, a: number, b: number, h: number): number | undefined {
   const center = (a + b) / 2
   const half = (b - a) / 2
   const last = Math.round(SPAN / h)
@@ -16,8 +20,11 @@ function sumAt(f: Integrand, a: number, b: number, h: number): number {
     const t = k * h
     const u = (Math.PI / 2) * Math.sinh(t)
     const weight = ((Math.PI / 2) * Math.cosh(t)) / Math.cosh(u) ** 2
-    const value = f(center + half * Math.tanh(u))
-    if (value !== undefined && Number.isFinite(value)) sum += weight * value
+    const point = center + half * Math.tanh(u)
+    if (point === a || point === b) continue
+    const value = f(point)
+    if (value === undefined || !Number.isFinite(value)) return undefined
+    sum += weight * value
   }
   return sum * h * half
 }
@@ -25,8 +32,8 @@ function sumAt(f: Integrand, a: number, b: number, h: number): number {
 /** The integral over the finite [a, b], or undefined when the two step sizes do not agree on it. */
 function finiteIntegral(f: Integrand, a: number, b: number): number | undefined {
   const [coarse, fine] = STEPS.map((h) => sumAt(f, a, b, h))
-  if (!Number.isFinite(fine) || Math.abs(fine - coarse) > TOLERANCE * (1 + Math.abs(fine)))
-    return undefined
+  if (coarse === undefined || fine === undefined) return undefined
+  if (Math.abs(fine - coarse) > TOLERANCE * (1 + Math.abs(fine))) return undefined
   return fine
 }
 
@@ -43,6 +50,10 @@ const mapped =
  * not settle to a finite value: a divergent integral, or one through a point where `f` is undefined.
  */
 export function integral(f: Integrand, lower: number, upper: number): number | undefined {
+  if (lower > upper) {
+    const reversed = integral(f, upper, lower)
+    return reversed === undefined ? undefined : -reversed
+  }
   if (Number.isFinite(lower) && Number.isFinite(upper)) return finiteIntegral(f, lower, upper)
   if (lower === -Infinity && upper === Infinity)
     return finiteIntegral(

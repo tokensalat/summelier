@@ -29,6 +29,7 @@ import {
   integrate,
   limit,
   maskCode,
+  maskComments,
   rolesOf,
   PARAMETER_VALUES,
   unknownHead,
@@ -636,7 +637,7 @@ const casCalls = (input: string, vars: Vars): Call[] =>
 
 /** True when nothing but spaces, comments and strings-free code surround the call. */
 const isWhole = (call: Call, input: string) => {
-  const code = maskCode(input)
+  const code = maskComments(input)
   return !code.slice(0, call.start).trim() && !code.slice(call.end).trim()
 }
 

@@ -257,3 +257,7 @@ test('the CAS commands complete as functions on the calc pool, not on the graph'
     assert.ok(!poolFor({}, false, 'graph').some((c) => c.name === name), name)
   }
 })
+
+test('a variable named like a command still completes on the Graph tab', () => {
+  assert.ok(poolFor({ limit: '2' }, false, 'graph').some((c) => c.name === 'limit'))
+})

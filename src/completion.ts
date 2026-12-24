@@ -176,11 +176,15 @@ export function acceptCompletion(
   return { text: head + after, caret: before.length + completion.name.length + (isCall ? 1 : 0) }
 }
 
+/** A CAS command, unless the user has a variable of that name, which is their own name. */
+const isBuiltinCommand = (name: string, vars: Vars) =>
+  COMMAND_NAMES.includes(name) && !Object.hasOwn(vars, name)
+
 /** The candidates a tab completes from: units are left out on the Graph tab, where they would not plot. */
 export function poolFor(vars: Vars, hasAns: boolean, tab: 'calc' | 'graph'): Completion[] {
   const all = candidatesFor(vars, hasAns)
   return tab === 'graph'
-    ? all.filter((c) => c.kind !== 'unit' && !COMMAND_NAMES.includes(c.name))
+    ? all.filter((c) => c.kind !== 'unit' && !isBuiltinCommand(c.name, vars))
     : all
 }
 

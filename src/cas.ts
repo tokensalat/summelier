@@ -1,5 +1,5 @@
 import { ComputeEngine, type Expression, type MathJsonExpression } from '@cortex-js/compute-engine'
-import { isOperatorNode, isSymbolNode, type MathNode } from 'mathjs'
+import { FunctionNode, isFunctionNode, isOperatorNode, isSymbolNode, type MathNode } from 'mathjs'
 import { mathText } from './mathtext.ts'
 import { integral } from './quadrature.ts'
 import { ReservedNameError, toMathJson } from './mathjson.ts'
@@ -46,6 +46,15 @@ export interface Roles {
  * is not run, and the positions still match the input.
  */
 export function maskCode(input: string): string {
+  return mask(input, true)
+}
+
+/** The input with only its comments blanked: a string is text around a call, so it is kept. */
+export function maskComments(input: string): string {
+  return mask(input, false)
+}
+
+function mask(input: string, blankStrings: boolean): string {
   const chars = input.split('')
   let state: 'code' | 'string' | 'comment' = 'code'
   for (let i = 0; i < chars.length; i++) {
@@ -54,12 +63,17 @@ export function maskCode(input: string): string {
       if (c === '\n') state = 'code'
       else chars[i] = ' '
     } else if (state === 'string') {
+      if (blankStrings) chars[i] = ' '
+      if (c === '\\' && i + 1 < chars.length) {
+        if (blankStrings) chars[++i] = ' '
+        else i++
+      } else if (c === '"') state = 'code'
+    } else if (c === '#') {
+      state = 'comment'
       chars[i] = ' '
-      if (c === '\\' && i + 1 < chars.length) chars[++i] = ' '
-      else if (c === '"') state = 'code'
-    } else if (c === '"' || c === '#') {
-      state = c === '"' ? 'string' : 'comment'
-      chars[i] = ' '
+    } else if (c === '"') {
+      state = 'string'
+      if (blankStrings) chars[i] = ' '
     }
   }
   return chars.join('')
@@ -174,7 +188,11 @@ export interface Exact {
 /** The sample values a result with parameters is checked at, by the order of the names. */
 export const PARAMETER_VALUES = [0.7, -1.3, 0.4, -1.9]
 /** Points where an antiderivative is compared with its integrand; a point where either is undefined is skipped. */
-const CHECK_POINTS = [0.31, -0.57, 1.13, -1.77, 2.39, -0.43, 0.87, 1.41]
+// the far points reach the domains of functions such as sqrt(x-10) or ln(x-100); a point outside a domain is skipped
+const CHECK_POINTS = [
+  0.31, -0.57, 1.13, -1.77, 2.39, -0.43, 0.87, 1.41, 10.3, 11.9, 105.2, 150.4, 250.3, 300.7, -10.7,
+  -12.6, -105.2, -121.8,
+]
 const MIN_CHECKS = 3
 const SLOPE_TOLERANCE = 1e-7
 const VALUE_TOLERANCE = 1e-6
@@ -265,9 +283,17 @@ function boundJson(node: MathNode, variable: string): MathJsonExpression {
 
 type Evaluator = (values: Record<string, number>) => number | undefined
 
+/** math.js has no ln; its natural logarithm is log, which is how the check reads ln. */
+const naturalLogAsLog = (node: MathNode): MathNode =>
+  node.transform((n) =>
+    isFunctionNode(n) && isSymbolNode(n.fn) && n.fn.name === 'ln'
+      ? new FunctionNode('log', n.args)
+      : n,
+  )
+
 /** `node` as a function of its names; undefined where math.js gives no real number. */
 function evaluatorOf(node: MathNode): Evaluator {
-  const compiled = node.compile()
+  const compiled = naturalLogAsLog(node).compile()
   return (values) => {
     try {
       const value: unknown = compiled.evaluate(values)
