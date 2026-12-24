@@ -168,6 +168,90 @@ test('function calls check arity; recursion is a hinted error', () => {
   )
 })
 
+const refusedValue = (input: string, vars: Record<string, string>) => {
+  try {
+    calculate(input, vars)
+  } catch (e) {
+    return e as Error & { hint?: string }
+  }
+  assert.fail(`${input} should throw`)
+}
+
+test('a function used as a value is refused, with the call to write', () => {
+  const vars = { f: 'f(x) = x^2' }
+  for (const input of ['a/f', 'f+1', 'f*f', 'k = f+1', 'f+1=3', 'g(x) = f+x']) {
+    const error = refusedValue(input, vars)
+    assert.match(error.message, /^f is a function, not a value$/, input)
+    assert.match(error.hint ?? '', /f\(x\)/, input)
+  }
+})
+
+test('a bare function name is shown, and its calls still work', () => {
+  const vars = { f: 'f(x) = x^2' }
+  assert.doesNotThrow(() => calculate('f', vars))
+  assert.equal(calculate('f(2)', vars).numeric, '4')
+})
+
+test('a parameter named like a function shadows it in a function body', () => {
+  assert.equal(calculate('g(f) = f + 1', { f: 'f(x) = x^2' }).kind, 'def')
+})
+
+test('math.js functions that take a function still take a user function', () => {
+  const vars = { f: 'f(x) = x^2' }
+  for (const input of ['map([1, 2], f)', 'filter([1, 2], f)', 'sort([2, 1], f)'])
+    assert.doesNotThrow(() => calculate(input, vars), input)
+})
+
+test('a function is passed only in the callback position of map, filter, sort, forEach, mapSlices', () => {
+  const vars = { f: 'f(x) = x^2', g: 'g(x) = x+1' }
+  for (const input of ['sort(f)', 'map(f, g)', 'map(g, f)', 'sort(f, [1])'])
+    assert.match(refusedValue(input, vars).message, /^[fg] is a function, not a value$/, input)
+  assert.doesNotThrow(() => calculate('mapSlices([1, 2], 1, f)', vars))
+})
+
+test('a CAS command still refuses a function passed to math.js', () => {
+  const error = refusedValue('integrate(map([1, 2], f), x)', { f: 'f(x) = x^2' })
+  assert.equal(error.message, 'f is a function, not a value')
+  assert.equal(error.hint, 'Call it with an argument, e.g. integrate(f(x)).')
+})
+
+test('a function used as a value is refused where a defined name expands to it', () => {
+  const vars = { f: 'f(x) = x^2', k: 'f + 1', h: 'h(x) = f + x' }
+  for (const input of ['k*2', 'h(2)', 'k+0 = 3', 'diff(k*2, x)'])
+    assert.match(refusedValue(input, vars).message, /^f is a function, not a value$/, input)
+})
+
+test('solving for a function name stores nothing over the function', () => {
+  // a callback can make the function the unknown; the solve fails and the function stays
+  assert.throws(
+    () => calculate('map([1, 2], f) = 3', { f: 'f(x) = x^2' }, true),
+    /Can't solve for f/,
+  )
+})
+
+test('a bare function name is not an answer, so ans keeps the last value', () => {
+  assert.equal(calculate('f', { f: 'f(x) = x^2' }).ans, undefined)
+  assert.equal(calculate('(f)', { f: 'f(x) = x^2' }).ans, undefined)
+})
+
+test('parentheses around a bare function name read as the bare name', () => {
+  const vars = { f: 'f(x) = x^2' }
+  assert.doesNotThrow(() => calculate('(f)', vars))
+  assert.equal(calculate('f(2)', vars).numeric, '4')
+})
+
+test('a unit or constant with a value is not blocked by a function of its name', () => {
+  const vars = { cm: 'cm(x) = x*2', kg: 'kg(x) = x*2' }
+  assert.equal(calculate('3 cm', vars).numeric, '3 cm')
+  assert.doesNotThrow(() => calculate('5 km to cm', vars))
+  assert.doesNotThrow(() => calculate('2 kg', vars))
+})
+
+test('the hint for a function used as a value shows its full head', () => {
+  const error = refusedValue('f+1', { f: 'f(x, y) = x*y' })
+  assert.equal(error.hint, 'Call it with an argument, e.g. f(x, y).')
+})
+
 test('restore keeps stored functions', () => {
   assert.deepEqual(restore({ history: [], vars: { f: 'f(x) = x ^ 2' } }).vars, {
     f: 'f(x) = x ^ 2',
