@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, useTemplateRef, watch, watchEffect } from 'vue'
 import {
+  gridLines,
   gridStep,
   nearestCurve,
   niceStep,
@@ -162,7 +163,7 @@ interface Press {
   pinched: boolean
   onMarker: boolean
   /** the marker's x before snapping, so small moves add up instead of each being snapped away */
-  markerX: number
+  markerX?: number
 }
 let press: Press | undefined
 
@@ -184,14 +185,7 @@ function down(e: PointerEvent) {
     }
     return
   }
-  press = {
-    start: p,
-    anchor: p,
-    travel: 0,
-    pinched: false,
-    onMarker: onMarker(p),
-    markerX: probe.value?.x ?? 0,
-  }
+  press = { start: p, anchor: p, travel: 0, pinched: false, onMarker: onMarker(p) }
 }
 
 function move(e: PointerEvent) {
@@ -215,6 +209,8 @@ function move(e: PointerEvent) {
   const dy = p.y - press.anchor.y
   press.anchor = p
   if (press.onMarker && probe.value) {
+    // read at the first move, not the press: a press on the canvas commits the x field, which moves the marker
+    press.markerX ??= probe.value.x
     press.markerX += dx / view.s
     moveProbeTo(snapToStep(press.markerX, stepAt(SNAP_PIXELS)))
   } else {
@@ -250,7 +246,19 @@ function placeProbe(p: { x: number; y: number }) {
       span: size.h / view.s,
     },
   )
-  probe.value = hit && { entry: graph.curves[hit.index], x: snapToStep(hit.x, stepAt(SNAP_PIXELS)) }
+  probe.value = hit && { entry: graph.curves[hit.index], x: snappedX(hit.index, hit.x, p) }
+}
+
+/**
+ * The x a tap on a curve places the point at: the snapped x where the curve is drawn and the snapped
+ * point is within reach of the tap, otherwise the tapped x itself.
+ */
+function snappedX(index: number, x: number, tap: { x: number; y: number }): number {
+  const snapped = snapToStep(x, stepAt(SNAP_PIXELS))
+  const height = curves.value[index]?.curve?.at(snapped, params) ?? Number.NaN
+  if (!Number.isFinite(height)) return x
+  const screen = toScreen(snapped, height)
+  return Math.hypot(screen.x - tap.x, screen.y - tap.y) <= TAP_REACH ? snapped : x
 }
 
 function moveProbeTo(x: number) {
@@ -264,10 +272,14 @@ function moveMarkerTo(x: number) {
   if (dot) keepInView(dot.x, dot.y)
 }
 
-/** Pans the view to the point when it has moved past an edge; a point with no y keeps the y view. */
+/**
+ * Pans the view to the point when it has moved past an edge; a point with no y keeps the y view. A
+ * coordinate that one pixel cannot tell from its neighbour is not panned to, since it would stall the view.
+ */
 function keepInView(x: number, y: number | undefined) {
-  if (Math.abs(x - view.cx) > size.w / 2 / view.s) view.cx = x
-  if (y !== undefined && Math.abs(y - view.cy) > size.h / 2 / view.s) view.cy = y
+  const pixel = 1 / view.s
+  if (Math.abs(x - view.cx) > size.w / 2 / view.s && x + pixel !== x) view.cx = x
+  if (y !== undefined && Math.abs(y - view.cy) > size.h / 2 / view.s && y + pixel !== y) view.cy = y
 }
 
 /** Left and Right move the marker one step and Escape removes it; Enter places or moves a marker. */
@@ -290,6 +302,7 @@ function key(e: KeyboardEvent) {
 
 /** The typed x, exactly as typed; text that is not a number is put back as it was. */
 function commitX() {
+  if (!marker.value || xDraft.value === marker.value.shown.x) return
   const x = parseCoordinate(xDraft.value)
   if (x !== undefined) moveMarkerTo(x)
   xDraft.value = marker.value?.shown.x ?? ''
@@ -340,7 +353,7 @@ function draw() {
   g.lineWidth = 1
   const ax = Math.min(h - 14, Math.max(12, py(0))) // labels stick to the edge when the axis is off screen
   const ay = Math.min(w - 4, Math.max(4, px(0)))
-  for (let x = Math.ceil(x0 / step) * step; x <= x1; x += step) {
+  for (const x of gridLines(x0, x1, step)) {
     g.strokeStyle = css('--line')
     g.beginPath()
     g.moveTo(Math.round(px(x)) + 0.5, 0)
@@ -350,7 +363,7 @@ function draw() {
     g.textAlign = 'center'
     if (Math.abs(x) > step / 2) g.fillText(String(+x.toPrecision(10)), px(x), ax + 12)
   }
-  for (let y = Math.ceil(y0 / step) * step; y <= y1; y += step) {
+  for (const y of gridLines(y0, y1, step)) {
     g.strokeStyle = css('--line')
     g.beginPath()
     g.moveTo(0, Math.round(py(y)) + 0.5)
@@ -449,7 +462,7 @@ watchEffect(() => sliders.value.forEach((n) => (params[n] ??= 1)))
           <input
             v-model="xDraft"
             type="text"
-            inputmode="decimal"
+            inputmode="text"
             @keydown.enter="commitX"
             @blur="commitX"
           />
@@ -458,7 +471,15 @@ watchEffect(() => sliders.value.forEach((n) => (params[n] ??= 1)))
         <span v-if="marker.shown.slope !== undefined" class="point-slope">
           slope = {{ marker.shown.slope }}
         </span>
-        <button type="button" class="point-remove" aria-label="Remove point" @click="removePoint">
+        <!-- the press keeps focus in the x field, so the field does not commit before the click -->
+        <button
+          type="button"
+          class="point-remove"
+          aria-label="Remove point"
+          @pointerdown.prevent
+          @mousedown.prevent
+          @click="removePoint"
+        >
           ×
         </button>
       </div>

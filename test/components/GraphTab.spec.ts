@@ -501,7 +501,7 @@ describe('Graph tab', () => {
       expect((xField().element as HTMLInputElement).value).toBe('1')
       expect(readText(readout().get('.point-y').element)).toBe('y = 1')
       expect(readText(readout().get('.point-slope').element)).toBe('slope = 2')
-      expect(xField().attributes('inputmode')).toBe('decimal')
+      expect(xField().attributes('inputmode')).toBe('text')
       expect(xField().attributes('type')).toBe('text')
     })
 
@@ -649,6 +649,74 @@ describe('Graph tab', () => {
       })
 
       expect(drawn.dots).toEqual([{ style: CURVE_COLOUR, centre: [200, 150] }])
+    })
+
+    it('pressing the remove button does not move focus, so an unentered x is not committed first', async () => {
+      await enterOnGraph('f(x) = x^2')
+      tap(ON_CURVE)
+      await flushPromises()
+
+      const remove = readout().get('.point-remove').element
+      const down = new PointerEvent('pointerdown', { bubbles: true, cancelable: true })
+      const mouse = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
+      remove.dispatchEvent(down)
+      remove.dispatchEvent(mouse)
+
+      expect(down.defaultPrevented).toBe(true)
+      expect(mouse.defaultPrevented).toBe(true)
+    })
+
+    it('leaving the x field without an edit keeps the exact x, not the text it shows', async () => {
+      await enterOnGraph('f(x) = x^2')
+      tap(ON_CURVE)
+      await flushPromises()
+      await xField().setValue('0.37')
+      await xField().trigger('keydown', { key: 'Enter' })
+      // zoomed out, the field shows 0.4 for x = 0.37
+      for (let step = 0; step < 10; step++) await zoomButton('Zoom out').trigger('click')
+      await xField().trigger('blur')
+      await flushPromises()
+
+      const drawn = await drawnBy(() => resetButton().trigger('click'))
+
+      expect(dotCentre(drawn)![0]).toBeCloseTo(214.8, 5)
+    })
+
+    it('a tap whose snapped x has no curve keeps the tapped x', async () => {
+      await enterOnGraph('1/x')
+      await app.wrapper.get('select.step-select').setValue('1')
+
+      // the tap is on 1/x at x = 0.4; a step of 1 would snap it to 0, where 1/x is undefined
+      await drawnBy(async () => tap([216, 50]))
+
+      expect(Number((xField().element as HTMLInputElement).value)).toBeCloseTo(0.4, 2)
+    })
+
+    it('a tap whose snapped point is farther than the tap reach keeps the tapped x', async () => {
+      await enterOnGraph('f(x) = x')
+      await app.wrapper.get('select.step-select').setValue('1')
+
+      // the tap is on y = x at x = 0.5; the step of 1 would snap it to (1, 1), 28 px away
+      tap([220, 130])
+      await flushPromises()
+
+      expect(readoutText()).toBe('f: x = 0.5, y = 0.5, slope = 1')
+    })
+
+    it('a drag that starts with an unentered x carries on from the x the field commits', async () => {
+      await enterOnGraph('f(x) = x^2')
+      tap(ON_CURVE)
+      await flushPromises()
+
+      await xField().setValue('2')
+      pointer('pointerdown', 1, 240, 110)
+      // a press on the canvas moves focus out of the field, which commits its text
+      await xField().trigger('blur')
+      pointer('pointermove', 1, 280, 110)
+      pointer('pointerup', 1, 280, 110)
+      await flushPromises()
+
+      expect(readoutText()).toBe('f: x = 3, y = 9, slope = 6')
     })
 
     it('the arrow keys and Escape in the x field leave the point alone', async () => {

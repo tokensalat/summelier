@@ -402,6 +402,17 @@ for (const [name, size] of Object.entries(TRACE_SIZES)) {
   })
 }
 
+test('the remove button works after an x was typed but not entered', async ({ page }, testInfo) => {
+  await openGraphWith(page, ['f(x) = x^2'])
+  await tapAt(page, testInfo, await toPage(page, ON_CURVE))
+  await page.locator('.point-x input').fill('0.6')
+
+  const remove = await boxOf(page.locator('.point-remove'))
+  await tapAt(page, testInfo, { x: remove.x + remove.width / 2, y: remove.y + remove.height / 2 })
+
+  await expect(page.locator('.plot > .point-label')).toHaveCount(0)
+})
+
 test('dragging the dot slides the point along its curve', async ({ page }, testInfo) => {
   await openGraphWith(page, ['f(x) = x^2'])
   await tapAt(page, testInfo, await toPage(page, ON_CURVE))

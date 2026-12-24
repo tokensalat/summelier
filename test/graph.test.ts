@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
+  gridLines,
   gridStep,
   isStepChoice,
   nearestCurve,
@@ -385,7 +386,9 @@ test('a typed coordinate is a finite decimal number, and anything else is refuse
   assert.equal(parseCoordinate('   '), undefined)
   assert.equal(parseCoordinate('abc'), undefined)
   assert.equal(parseCoordinate('1.2.3'), undefined)
-  assert.equal(parseCoordinate('1,5'), undefined)
+  assert.equal(parseCoordinate('1,5'), 1.5)
+  assert.equal(parseCoordinate('-0,25'), -0.25)
+  assert.equal(parseCoordinate('1,5,2'), undefined)
   assert.equal(parseCoordinate('Infinity'), undefined)
   assert.equal(parseCoordinate('1e400'), undefined)
 })
@@ -417,4 +420,11 @@ test('a point off the plot is taken to its edge, and the label stays inside the 
 
 test('a label bigger than the plot sits at the top left corner', () => {
   assert.deepEqual(placeLabel([100, 100], { width: 500, height: 400 }, PLOT), [0, 0])
+})
+
+test('grid lines are the multiples of the step in range, and end even where a step is lost to rounding', () => {
+  assert.deepEqual(gridLines(-1, 1, 0.5), [-1, -0.5, 0, 0.5, 1])
+  assert.deepEqual(gridLines(0.1, 0.2, 0.1), [0.1, 0.2])
+  const far = gridLines(5e21 - 5, 5e21 + 5, 2)
+  assert.ok(far.length > 0 && far.length <= 10)
 })

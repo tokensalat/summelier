@@ -3,7 +3,7 @@
 - The Graph tab has an **x step** menu: Auto, which follows the zoom, or a fixed 1, 0.5, 0.1 or 0.01. A tap, a drag or an arrow key snaps the point to that step, and the choice is remembered.
 - With Auto, an arrow key moves the point about 4 px; with a fixed step, it moves one step.
 - The point's label sits beside its dot, with the curve, x, y and slope, and a × button that removes the point. It turns to the other side, or above the dot, rather than leave the plot.
-- The x in the label is a text box. Type a value and press Enter, or leave the box, to move the point to exactly that x, and the view pans to keep the point on screen. Text that is empty or not a number puts the old x back.
+- The x in the label is a text box. Type a value and press Enter, or leave the box, to move the point to exactly that x, and the view pans to keep the point on screen. Text that is empty or not a number puts the old x back. A comma works as the decimal mark, as on a keypad that has one.
 - A press on the label does not move or clear the point. The reading is still announced to screen readers as the point moves.
 
 ## Show the left side while an equation waits for its right (#33)

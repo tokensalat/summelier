@@ -290,6 +290,16 @@ export function gridStep(choice: StepChoice, pixels: number, unitsPerPixel: numb
   return choice === 'auto' ? niceStep(pixels * unitsPerPixel) : choice
 }
 
+/** Most grid lines drawn on one axis; a view with more is only float noise past its range. */
+const MAX_GRID_LINES = 200
+
+/** The multiples of `step` from `from` to `to`, counted by index, so a value too big to take a step still ends. */
+export function gridLines(from: number, to: number, step: number): number[] {
+  const first = Math.ceil(from / step)
+  const count = Math.min(Math.floor(to / step) - first + 1, MAX_GRID_LINES)
+  return Array.from({ length: Math.max(0, count) }, (_, i) => (first + i) * step)
+}
+
 /** The multiple of `step` nearest x. */
 export function snapToStep(x: number, step: number): number {
   return gridValue(Math.round(x / step), step)
@@ -305,9 +315,9 @@ export function stepBeyond(x: number, step: number, direction: 1 | -1): number {
 
 const COORDINATE = /^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i
 
-/** A number typed into a coordinate field; undefined when it is empty, not a plain decimal, or not finite. */
+/** A number typed into a coordinate field, with a comma or a point as the decimal mark; undefined when it is empty, not a plain decimal, or not finite. */
 export function parseCoordinate(text: string): number | undefined {
-  const trimmed = text.trim()
+  const trimmed = text.trim().replace(',', '.')
   if (!COORDINATE.test(trimmed)) return undefined
   const value = Number(trimmed)
   return Number.isFinite(value) ? value : undefined
