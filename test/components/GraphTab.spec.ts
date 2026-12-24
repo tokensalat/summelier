@@ -16,6 +16,8 @@ type Point = [number, number]
 interface Stroke {
   style: string
   points: Point[]
+  dashed: boolean
+  dashOffset: number
 }
 /** A marker dot: a filled circle, in the colour it was filled with. */
 interface Dot {
@@ -32,6 +34,8 @@ function recordingContext() {
   const strokes: Stroke[] = []
   const dots: Dot[] = []
   let path: Point[] = []
+  let dash: number[] = []
+  const savedDashes: number[][] = []
   const context = {
     font: '',
     lineWidth: 1,
@@ -45,7 +49,23 @@ function recordingContext() {
     },
     moveTo: (x: number, y: number) => path.push([x, y]),
     lineTo: (x: number, y: number) => path.push([x, y]),
-    stroke: () => strokes.push({ style: context.strokeStyle, points: [...path] }),
+    rect: () => {},
+    clip: () => {},
+    save: () => savedDashes.push(dash),
+    restore: () => {
+      dash = savedDashes.pop() ?? []
+    },
+    lineDashOffset: 0,
+    setLineDash: (segments: number[]) => {
+      dash = segments
+    },
+    stroke: () =>
+      strokes.push({
+        style: context.strokeStyle,
+        points: [...path],
+        dashed: dash.length > 0,
+        dashOffset: context.lineDashOffset,
+      }),
     arc: (x: number, y: number) => dots.push({ style: context.fillStyle, centre: [x, y] }),
     fill: () => {},
     fillText: (text: string) => labels.push(text),
@@ -135,10 +155,14 @@ describe('Graph tab', () => {
     drawing.dots.length = 0
     await action()
     await flushPromises()
-    const curve = drawing.strokes
+    const solid = drawing.strokes.filter((stroke) => !stroke.dashed)
+    const curve = solid
       .filter((stroke) => stroke.style === CURVE_COLOUR)
       .flatMap((stroke) => stroke.points)
-    return { labels: [...drawing.labels], curve, dots: [...drawing.dots] }
+    const dashed = drawing.strokes.filter((stroke) => stroke.dashed)
+    const tangents = dashed.map((s) => s.points)
+    const dashOffsets = dashed.map((s) => s.dashOffset)
+    return { labels: [...drawing.labels], curve, dots: [...drawing.dots], tangents, dashOffsets }
   }
 
   const zoomButton = (label: string) => app.wrapper.get(`button[aria-label="${label}"]`)
@@ -466,6 +490,81 @@ describe('Graph tab', () => {
       const drawn = await drawnBy(async () => pointer('pointermove', 1, 300, 10))
 
       expect(drawn.labels).toEqual([])
+    })
+  })
+
+  describe('tangent', () => {
+    // with f(x) = x^2 the curve passes through (1, 1), which is screen (240, 110), with slope 2
+    const ON_CURVE: Point = [240, 110]
+    const tap = ([x, y]: Point) => {
+      pointer('pointerdown', 1, x, y)
+      pointer('pointerup', 1, x, y)
+    }
+    const press = (key: string) => pressKey(canvas(), { key })
+    /** Whether the points lie on the line through `anchor` with screen slope `-slope`, i.e. y = slope * x in world units. */
+    const onLine = (points: Point[], [ax, ay]: Point, slope: number) =>
+      points.every(([x, y]) => Math.abs(y - ay + slope * (x - ax)) < 1e-6)
+
+    it('a selected point draws its tangent in the curve colour, dashed, through the point', async () => {
+      await enterOnGraph('f(x) = x^2')
+
+      const drawn = await drawnBy(async () => tap(ON_CURVE))
+
+      expect(drawn.tangents).toHaveLength(1)
+      expect(onLine(drawn.tangents[0], ON_CURVE, 2)).toBe(true)
+    })
+
+    it('the dashes of the tangent start at the point, so they stay on it as the plot moves', async () => {
+      await enterOnGraph('f(x) = x^2')
+
+      const drawn = await drawnBy(async () => tap(ON_CURVE))
+
+      const [start, end] = drawn.tangents[0]
+      const [dx, dy] = [end[0] - start[0], end[1] - start[1]]
+      const along =
+        ((ON_CURVE[0] - start[0]) * dx + (ON_CURVE[1] - start[1]) * dy) / Math.hypot(dx, dy)
+      expect(drawn.dashOffsets[0]).toBeCloseTo(-along, 6)
+    })
+
+    it('the tangent is removed with the point', async () => {
+      await enterOnGraph('f(x) = x^2')
+      tap(ON_CURVE)
+      await flushPromises()
+
+      const drawn = await drawnBy(async () => press('Escape'))
+
+      expect(drawn.tangents).toHaveLength(0)
+    })
+
+    it('the tangent moves with the point when an arrow key moves it', async () => {
+      await enterOnGraph('f(x) = x^2')
+      tap(ON_CURVE)
+      await flushPromises()
+
+      // one arrow step on this zoom is 0.1, so the point moves to x = 1.1 where the slope is 2.2
+      const drawn = await drawnBy(async () => press('ArrowRight'))
+
+      const [moved] = drawn.dots.map((d) => d.centre)
+      expect(onLine(drawn.tangents[0], moved, 2.2)).toBe(true)
+    })
+
+    it('no tangent is drawn where the curve has a corner', async () => {
+      await enterOnGraph('abs(x)')
+
+      const drawn = await drawnBy(async () => tap([200, 150]))
+
+      expect(app.wrapper.find('.point-label').exists()).toBe(true)
+      expect(drawn.tangents).toHaveLength(0)
+    })
+
+    it('no tangent is drawn where the curve jumps, as floor does at an integer', async () => {
+      await enterOnGraph('floor(x)')
+
+      // floor(1) is 1, the top of the jump at x = 1
+      const drawn = await drawnBy(async () => tap([240, 110]))
+
+      expect(app.wrapper.find('.point-label').exists()).toBe(true)
+      expect(drawn.tangents).toHaveLength(0)
     })
   })
 

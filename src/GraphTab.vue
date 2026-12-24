@@ -15,6 +15,8 @@ import {
   snapToStep,
   STEP_CHOICES,
   stepBeyond,
+  tangentDashOffset,
+  tangentEnds,
   trace,
   traceFields,
   traceReadout,
@@ -107,6 +109,7 @@ const marker = computed(() => {
   return {
     x,
     y,
+    slope: reading.slope,
     name,
     color: plotted.color,
     shown: traceFields(reading, 1 / view.s),
@@ -451,6 +454,30 @@ function wheel(e: WheelEvent) {
 
 const css = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name)
 
+type Marker = NonNullable<typeof marker.value>
+
+/** The tangent through the point, dashed in the curve's colour and clipped to the plot; none where the slope is undefined. */
+function drawTangent(g: CanvasRenderingContext2D, dot: Marker) {
+  if (dot.y === undefined) return
+  const { w, h } = size
+  const anchor = toScreen(dot.x, dot.y)
+  const ends = tangentEnds([anchor.x, anchor.y], dot.slope, { width: w, height: h })
+  if (!ends) return
+  g.save()
+  g.beginPath()
+  g.rect(0, 0, w, h)
+  g.clip()
+  g.strokeStyle = dot.color
+  g.lineWidth = 1.5
+  g.setLineDash([6, 4])
+  g.lineDashOffset = tangentDashOffset([anchor.x, anchor.y], ends)
+  g.beginPath()
+  g.moveTo(...ends[0])
+  g.lineTo(...ends[1])
+  g.stroke()
+  g.restore()
+}
+
 function draw() {
   const cv = canvas.value
   const { w, h } = size
@@ -513,8 +540,9 @@ function draw() {
     }
   }
 
-  // the marker's dot; nothing is drawn where the curve has no y
+  // the marker's tangent and dot; nothing is drawn where the curve has no y
   const dot = marker.value
+  if (dot) drawTangent(g, dot)
   if (dot?.y !== undefined) {
     g.fillStyle = dot.color
     g.beginPath()
