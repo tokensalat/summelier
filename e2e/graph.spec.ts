@@ -410,6 +410,21 @@ for (const [name, size] of Object.entries(TRACE_SIZES)) {
   })
 }
 
+test('a message that appears after the point is placed still keeps the label clear', async ({
+  page,
+}, testInfo) => {
+  await openGraphWith(page, ['f(x) = x^2'])
+  await tapAt(page, testInfo, await toPage(page, ON_CURVE))
+  await expect(page.locator('.plot > .point-label')).toBeVisible()
+
+  await page.getByLabel('Expression').fill('f(x) = (')
+  await page.getByLabel('Expression').press('Enter')
+
+  await expect(page.locator('.plot > .bad')).toBeVisible()
+  await expectOverlaysApart(page)
+  await expectLabelClearOfStep(page)
+})
+
 test('with a fixed x step a tap on the curve lands on the grid', async ({ page }, testInfo) => {
   await openGraphWith(page, ['f(x) = x^2'])
   await page.locator('.step-select').selectOption('1')

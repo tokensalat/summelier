@@ -354,9 +354,30 @@ export interface Rect extends Box {
   y: number
 }
 
-/** The plot a label goes in, and the controls laid over it that the label should not cover. */
+/**
+ * The plot a label goes in, and the controls laid over it that the label should not cover. `kept` is
+ * the offset from the point of the spot the label had, tried first so that it keeps its side.
+ */
 export interface LabelArea extends Box {
   obstacles: readonly Rect[]
+  kept?: Point
+}
+
+/**
+ * The centre of a view that brings `value` inside it, with `margin` pixels to spare at each edge; the
+ * view does not move when the value is already shown, and an empty view stays where it is.
+ */
+export function revealedCentre(
+  value: number,
+  view: { centre: number; extent: number; scale: number },
+  margin: number,
+): number {
+  if (!view.extent) return view.centre
+  const half = view.extent / 2 / view.scale
+  const pad = margin / view.scale
+  if (value < view.centre - half + pad) return value + half - pad
+  if (value > view.centre + half - pad) return value - half + pad
+  return view.centre
 }
 
 const clamp = (value: number, low: number, high: number) => Math.max(low, Math.min(high, value))
@@ -437,7 +458,9 @@ export function placeLabel(point: Point, label: Box, area: LabelArea): Point {
     width: 2 * DOT_HALF,
     height: 2 * DOT_HALF,
   }
+  const kept = area.kept ? [[px + area.kept[0], py + area.kept[1]] as Point] : []
   const spots = [
+    ...kept,
     ...cornerSpots([px, py], label),
     ...edgeSpots([px, py], label, area.obstacles).sort(byDistanceTo([px, py], label)),
   ]

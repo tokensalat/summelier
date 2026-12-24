@@ -9,6 +9,7 @@ import {
   parseCoordinate,
   placeLabel,
   plan,
+  revealedCentre,
   slopeAt,
   snapToStep,
   STEP_CHOICES,
@@ -17,6 +18,7 @@ import {
   traceFields,
   traceReadout,
   type Curve,
+  type Point,
   type Rect,
   type Sampler,
 } from './graph'
@@ -55,6 +57,8 @@ const TAP_SLOP = 6
 const SNAP_PIXELS = 8
 // how far an arrow key moves the marker, in CSS pixels, while the step is Auto
 const KEY_STEP = 4
+// the space kept between a point that a step or a tap moves and the edge of the view, in CSS pixels
+const REVEAL_PIXELS = 16
 const KEY_DIRECTION: Readonly<Record<string, 1 | -1>> = { ArrowLeft: -1, ArrowRight: 1 }
 
 function zoom(factor: number, px = size.w / 2, py = size.h / 2) {
@@ -69,6 +73,11 @@ function zoom(factor: number, px = size.w / 2, py = size.h / 2) {
 /** The marker: a curve (by its entry, so removing another curve cannot move it) and an x. */
 const probe = ref<{ entry: Plotted; x: number }>()
 const samplerOf = (f: Curve | undefined): Sampler | undefined => f && ((x) => f.at(x, params))
+const probeSampler = (): Sampler | undefined => {
+  if (!probe.value) return undefined
+  const index = graph.curves.indexOf(probe.value.entry)
+  return index < 0 ? undefined : samplerOf(curves.value[index]?.curve)
+}
 
 const toScreen = (x: number, y: number) => ({
   x: size.w / 2 + (x - view.cx) * view.s,
@@ -107,19 +116,28 @@ const marker = computed(() => {
 const plotEl = useTemplateRef('plot')
 const obstacles = ref<Rect[]>([])
 const CONTROLS = ':scope > .curves, :scope > .zoom, :scope > .x-step, :scope > .bad, :scope > .soon'
+function controlElements(): HTMLElement[] {
+  return [...(plotEl.value?.querySelectorAll<HTMLElement>(CONTROLS) ?? [])]
+}
 function measureObstacles() {
   const plot = plotEl.value
   if (!plot) return
   const origin = plot.getBoundingClientRect()
-  obstacles.value = [...plot.querySelectorAll<HTMLElement>(CONTROLS)]
+  obstacles.value = controlElements()
     .filter((el) => el.getClientRects().length > 0)
     .map((el) => {
       const r = el.getBoundingClientRect()
       return { x: r.left - origin.left, y: r.top - origin.top, width: r.width, height: r.height }
     })
 }
+// a control that grows after it is drawn, such as a message that wraps, is measured again
+const controlSizes = new ResizeObserver(measureObstacles)
+function refreshControls() {
+  controlElements().forEach((el) => controlSizes.observe(el))
+  measureObstacles()
+}
 // the controls change with the curves and the error message; the plot's own resize is seen in onMounted
-watch([curves, () => graph.error], measureObstacles, { flush: 'post' })
+watch([curves, () => graph.error], refreshControls, { flush: 'post' })
 
 // the label's size, kept current as it changes (its x field grows with the value typed into it)
 const labelEl = useTemplateRef('label')
@@ -140,16 +158,24 @@ watch(
   { flush: 'post' },
 )
 
+// the label's offset from its dot, kept while that side is free so it does not flip as the dot moves; a plain
+// variable, not state, since only the placement reads and writes it
+let labelOffset: Point | undefined
 // beside the dot, or on the middle row when the curve has no y there; kept inside the plot and clear of the controls
 const labelStyle = computed(() => {
   const dot = marker.value
-  if (!dot) return {}
+  if (!dot) {
+    labelOffset = undefined
+    return {}
+  }
   const screen = toScreen(dot.x, dot.y ?? view.cy)
   const [left, top] = placeLabel([screen.x, screen.y], labelBox, {
     width: size.w,
     height: size.h,
     obstacles: obstacles.value,
+    kept: labelOffset,
   })
+  labelOffset = [left - screen.x, top - screen.y]
   return { left: `${left}px`, top: `${top}px` }
 })
 
@@ -245,7 +271,8 @@ function move(e: PointerEvent) {
     // read at the first move, not the press: a press on the canvas commits the x field, which moves the marker
     press.markerX ??= probe.value.x
     press.markerX += dx / view.s
-    moveProbeTo(snapToStep(press.markerX, stepAt(SNAP_PIXELS)))
+    const x = draggedX(press.markerX)
+    if (x !== undefined) moveProbeTo(x)
   } else {
     view.cx -= dx / view.s
     view.cy += dy / view.s
@@ -263,6 +290,7 @@ function release(e: PointerEvent) {
 function up(e: PointerEvent) {
   const last = pointers.size === 1 && pointers.has(e.pointerId)
   if (last && press && isTap(press)) placeProbe(press.start)
+  else if (last && press?.onMarker) revealMarker()
   release(e)
 }
 
@@ -279,10 +307,36 @@ function placeProbe(p: { x: number; y: number }) {
       span: size.h / view.s,
     },
   )
-  const x = hit && tapX(hit.index, hit.x, p)
-  probe.value = hit && x !== undefined ? { entry: graph.curves[hit.index], x } : undefined
+  if (!hit) {
+    probe.value = undefined
+    return
+  }
+  const x = tapX(hit.index, hit.x, p)
+  // no point on the grid near the tap: the point stays as it was
+  if (x === undefined) return
+  probe.value = { entry: graph.curves[hit.index], x }
+  revealMarker()
+}
+
+/** Where a drag takes the point: Auto snaps it; a fixed step takes the nearest multiple the curve is drawn at, or none. */
+function draggedX(x: number): number | undefined {
+  const step = graph.step
+  if (step === 'auto') return snapToStep(x, stepAt(SNAP_PIXELS))
+  const sample = probeSampler()
+  return sample && gridPointOn(x, step, sample)
+}
+
+/** Pans the view by as little as brings the point into it, so a point moved to the edge is seen without a jump. */
+function revealMarker() {
   const dot = marker.value
-  if (dot) keepInView(dot.x, dot.y)
+  if (!dot) return
+  view.cx = revealedCentre(dot.x, { centre: view.cx, extent: size.w, scale: view.s }, REVEAL_PIXELS)
+  if (dot.y !== undefined)
+    view.cy = revealedCentre(
+      dot.y,
+      { centre: view.cy, extent: size.h, scale: view.s },
+      REVEAL_PIXELS,
+    )
 }
 
 /**
@@ -319,20 +373,17 @@ function moveMarkerTo(x: number) {
   if (dot) keepInView(dot.x, dot.y)
 }
 
-const probeSampler = (): Sampler | undefined => {
-  if (!probe.value) return undefined
-  const index = graph.curves.indexOf(probe.value.entry)
-  return index < 0 ? undefined : samplerOf(curves.value[index]?.curve)
-}
-
-// choosing a fixed step puts the point on its grid at once; Auto leaves it where it is
+// choosing a fixed step puts the point on its grid at once; Auto leaves it where it is, and a point with no
+// grid point near it stays where it is
 watch(
   () => graph.step,
   (step) => {
     const sample = probeSampler()
     if (step === 'auto' || !probe.value || !sample) return
     const x = gridPointOn(probe.value.x, step, sample)
-    if (x !== undefined) moveMarkerTo(x)
+    if (x === undefined) return
+    moveProbeTo(x)
+    revealMarker()
   },
 )
 
@@ -478,6 +529,7 @@ onMounted(() => {
     size.h = el.clientHeight
   }).observe(el)
   new ResizeObserver(measureObstacles).observe(plotEl.value!)
+  refreshControls()
   watchEffect(draw, { flush: 'post' })
 })
 

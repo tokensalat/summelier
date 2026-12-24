@@ -10,6 +10,7 @@ import {
   parseCoordinate,
   placeLabel,
   plan,
+  revealedCentre,
   slopeAt,
   snapToStep,
   stepBeyond,
@@ -458,6 +459,27 @@ test('a label that cannot avoid every control takes the least overlap', () => {
   const [x, y] = placeLabel([100, 100], LABEL, withObstacles(control))
   assert.equal(x, 350)
   assert.equal(overlapArea(labelAt([x, y]), control), 200)
+})
+
+test('a label keeps the side it had while that side is still free', () => {
+  assert.deepEqual(placeLabel([100, 100], LABEL, { ...PLOT, kept: [-60, 10] }), [40, 110])
+})
+
+test('a label leaves the side it had once a control takes that side', () => {
+  const control = { x: 40, y: 110, width: 60, height: 30 }
+  const area = { ...withObstacles(control), kept: [-60, 10] as Point }
+  assert.deepEqual(placeLabel([100, 100], LABEL, area), [110, 110])
+})
+
+test('a view pans only as far as needed to show a value, with the margin from its edge', () => {
+  // a view 100 px wide at 1 px per unit, centred on 50: 95 is pulled in to 10 px from the right edge
+  assert.equal(revealedCentre(95, { centre: 50, extent: 100, scale: 1 }, 10), 55)
+  assert.equal(revealedCentre(-5, { centre: 50, extent: 100, scale: 1 }, 10), 35)
+})
+
+test('a view does not pan for a value already shown, or with no view to show it in', () => {
+  assert.equal(revealedCentre(30, { centre: 50, extent: 100, scale: 1 }, 10), 50)
+  assert.equal(revealedCentre(500, { centre: 50, extent: 0, scale: 1 }, 10), 50)
 })
 
 test('a tap on a fixed step lands on the multiple nearest where the curve is drawn', () => {

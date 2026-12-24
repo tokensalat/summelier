@@ -747,6 +747,22 @@ describe('Graph tab', () => {
       expect(readoutText()).toBe('f: x = 1, y = 1, slope = 2')
     })
 
+    it('a drag on a fixed step never drops the point where the curve is not drawn', async () => {
+      await enterOnGraph('1/x')
+      await app.wrapper.get('select.step-select').setValue('1')
+      tap(ON_CURVE)
+      await flushPromises()
+
+      // dragging left from x = 1 to x = 0.4 passes the undrawn x = 0; the point stays on the drawn 1
+      pointer('pointerdown', 1, 240, 110)
+      pointer('pointermove', 1, 230, 110)
+      pointer('pointermove', 1, 216, 110)
+      pointer('pointerup', 1, 216, 110)
+      await flushPromises()
+
+      expect(readoutText()).toBe('1/x: x = 1, y = 1, slope = -1')
+    })
+
     it('a drag that starts with an unentered x carries on from the x the field commits', async () => {
       await enterOnGraph('f(x) = x^2')
       tap(ON_CURVE)

@@ -1,8 +1,9 @@
 ## Graph point label keeps clear of the controls (#36)
 
-- The point's label on the Graph tab no longer covers the curve chips, the zoom buttons, the x step menu or the message. It sits beside its dot on the side with room, moves along the controls' edges when every side is taken, and covers the least when nothing is free.
-- The label is measured again as its size changes, so it stays in place when the x you type makes it wider.
-- With a fixed x step, a tap on the curve always lands on the step: the nearest multiple the curve is drawn at. Choosing a fixed step moves a point already placed onto the grid at once; Auto leaves it where it is.
+- The point's label on the Graph tab no longer covers the curve chips, the zoom buttons, the x step menu or the message. It sits beside its dot on the side it had while that side is free, moves along the controls' edges when every side is taken, and covers the least when nothing is free. On a phone at 360x640 the label is too wide to clear every control with a high or low point, so it may cover one of them; it never covers the point.
+- The label is measured again as its size changes, and the controls are measured again as they grow, so the label stays clear after an error message appears.
+- With a fixed x step, a tap or a drag on the curve lands on a multiple of the step that the curve is drawn at, the nearest one; a point is never dropped where the curve is not drawn. Where no such multiple is near, a tap leaves the point as it was.
+- Choosing a fixed step moves a point already placed onto its nearest drawn multiple at once, and the view pans only as far as needed to show it. Where no such multiple is near, the point stays off the grid. Auto leaves the point where it is.
 
 ## Steadier preview while typing (#35)
 
