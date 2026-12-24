@@ -336,7 +336,7 @@ test('an edit of the text a preview was made from keeps it, anything else does n
 })
 
 test('a name the user types is typeset as typed, not as an empty box', () => {
-  assert.equal(shownTex('placeholderbox+'), 'placeholderbox+\\square')
+  assert.equal(shownTex('placeholderbox+'), '\\mathit{placeholderbox}+\\square')
   assert.equal(preview('placeholderbox = 1', {})?.inputTex, typesetInput('placeholderbox = 1'))
 })
 

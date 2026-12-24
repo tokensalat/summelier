@@ -7,7 +7,7 @@ import {
   isSymbolNode,
 } from './math.ts'
 import type { MathNode } from 'mathjs'
-import { mathText } from './mathtext.ts'
+import { isEvaluable, mathText, unquoteNames } from './mathtext.ts'
 import { integral } from './quadrature.ts'
 import { ReservedNameError, toMathJson } from './mathjson.ts'
 
@@ -388,11 +388,15 @@ const numericText = (value: Expression): string => {
   return im === 0 ? String(re) : ''
 }
 
-/** The result as math.js writes it; Compute Engine's own text when the shape is not one this writes. */
-function symbolicText(value: Expression): string {
+/**
+ * The result as math.js writes it, when math.js can evaluate that text; Compute Engine's own text,
+ * with its quotes on unknown names taken off, when it cannot.
+ */
+export function symbolicText(value: Expression): string {
   const json = value.json
   if (typeof json === 'string' && Object.hasOwn(INFINITY_TEXT, json)) return INFINITY_TEXT[json]
-  return mathText(json) ?? value.toString()
+  const text = mathText(json)
+  return text !== undefined && isEvaluable(text) ? text : unquoteNames(value.toString())
 }
 
 function exactOf(value: Expression): Exact {

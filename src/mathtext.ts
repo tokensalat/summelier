@@ -46,7 +46,10 @@ function numberOf(value: number): Piece | undefined {
   return { text: String(value), binds: value < 0 ? NEGATIVE : ATOM }
 }
 
-/** Joins operands; a positive integer before a symbol or call reads as 2x, as math.js reads it. */
+// a positive integer before a letter, a bracket or a function call reads as 2x, 2(x), 2sin(x); a word does not
+const JOINED_BY_NUMBER = /^(?:[A-Za-z](?![A-Za-z])|[A-Za-z]+\(|\()/
+
+/** Joins operands; a word is written with * after a number, so 32Bit does not read as one word. */
 function product(args: readonly unknown[]): Piece | undefined {
   const parts = args.map((a) => grouped(a, PRODUCT))
   if (parts.some((part) => part === undefined)) return undefined
@@ -55,7 +58,10 @@ function product(args: readonly unknown[]): Piece | undefined {
     const part = parts[i] ?? ''
     const previous = args[i - 1]
     const implicit =
-      i > 0 && typeof previous === 'number' && Number.isInteger(previous) && /^[A-Za-z(]/.test(part)
+      i > 0 &&
+      typeof previous === 'number' &&
+      Number.isInteger(previous) &&
+      JOINED_BY_NUMBER.test(part)
     text += i === 0 ? part : implicit ? part : ` * ${part}`
   })
   return { text, binds: PRODUCT }
@@ -68,14 +74,46 @@ function functionCall(head: string, args: readonly unknown[]): Piece | undefined
   return atom(`${name}(${texts.join(', ')})`)
 }
 
+/** A number's imaginary unit with its real part: i, -2i or 2 + 3i, as math.js reads them. */
+function numericComplex(re: number, im: number): Piece {
+  const magnitude = Math.abs(im) === 1 ? 'i' : `${Math.abs(im)}i`
+  if (re === 0)
+    return { text: `${im < 0 ? '-' : ''}${magnitude}`, binds: im < 0 ? NEGATIVE : PRODUCT }
+  return { text: `${re} ${im < 0 ? '-' : '+'} ${magnitude}`, binds: SUM }
+}
+
+/** A complex number; a part that is an expression is written as one, with * i, as in sqrt(3)/2 * i. */
+function complexOf(re: unknown, im: unknown): Piece | undefined {
+  if (typeof re === 'number' && typeof im === 'number') return numericComplex(re, im)
+  const imaginary = grouped(im, PRODUCT)
+  const real = re === 0 ? undefined : grouped(re, SUM)
+  if (imaginary === undefined || (re !== 0 && real === undefined)) return undefined
+  const term = `${imaginary} * i`
+  return real === undefined
+    ? { text: term, binds: PRODUCT }
+    : { text: `${real} + ${term}`, binds: SUM }
+}
+
+/** A sum's text: a negative term reads as a subtraction, as in 3 - 1 rather than 3 + -1. */
+function sumOf(pieces: readonly Piece[]): string {
+  return pieces
+    .map((piece, i) => {
+      if (i === 0) return piece.text
+      return piece.text.startsWith('-') ? ` - ${piece.text.slice(1)}` : ` + ${piece.text}`
+    })
+    .join('')
+}
+
 function operatorOf(head: string, args: readonly unknown[]): Piece | undefined {
   if (head === 'Multiply') return product(args)
   const [a, b] = args
   switch (head) {
+    case 'Complex':
+      return complexOf(a, b)
     case 'Add': {
-      const parts = args.map((arg) => pieceOf(arg)?.text)
-      return parts.every((part) => part !== undefined)
-        ? { text: parts.join(' + '), binds: SUM }
+      const pieces = args.map((arg) => pieceOf(arg))
+      return pieces.every((piece): piece is Piece => piece !== undefined)
+        ? { text: sumOf(pieces), binds: SUM }
         : undefined
     }
     case 'Subtract': {
@@ -134,6 +172,12 @@ function pieceOf(json: unknown): Piece | undefined {
 export function mathText(json: unknown): string | undefined {
   return pieceOf(json)?.text
 }
+
+// Compute Engine quotes a name it does not know, as in "Bit", which math.js reads as text
+const QUOTED_NAME = /"([A-Za-z_]\w*)"/g
+
+/** `text` with the quotes Compute Engine puts round a name it does not know taken off. */
+export const unquoteNames = (text: string): string => text.replace(QUOTED_NAME, '$1')
 
 /** True when math.js reads `text` and can evaluate every function in it, so it can be used as ans. */
 export function isEvaluable(text: string): boolean {

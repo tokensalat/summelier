@@ -1,3 +1,14 @@
+## Units and variables typeset after SI / ISO 80000 (#46)
+
+- Units are upright, and variables and unknown names are italic, in the history, the live preview, command results, solutions and stored variables.
+- A product of unknown names is never glued: `4Bit*8Byte` shows as 32 · Bit · Byte, with a middle dot between the names.
+- A number and a longer name, such as `2 speed`, are separated by a thin space, as a number and a unit are; a number still joins a single letter, as in `2x`, and a subscript stays a subscript, as in `x_1`, `x_max` and `theta_1`.
+- A product of names is written flat: `2 a b` and `x^2 y` no longer glue their names together.
+- A result's plain text reads back as the same result: `2^(1/3)` and `x^(1/3)` are written as powers, not `root(3)(x)`, `abs(foo)` as `abs(foo)`, and `ln(x)` as `log(x)`, which math.js reads as the natural log.
+- `0/0`, `1/0`, `arcsin` and `arctan` typeset as Compute Engine writes them, so `arcsin(x)` is a function, not a product of names.
+- An unknown name written in another case than a unit gets a hint with the corrected input, such as `Bit` for `bit`, only when exactly one unit of three letters or more matches it, so `2 KB` and `2 Nm` get no hint.
+- Units run together get a hint with each unit as a word of three letters or more: `4Bit*8Byte` hints at `4 bit * 8 byte`, and `32 BitByte` at `32 bit byte`. An ordinary name such as `drag`, `lift` or `mint` gets no hint.
+
 ## Functions can't be used as values (#45)
 
 - A user function is called, not used as a value: `a/f`, `f+1`, `f*f`, `k = f+1` and `f+1 = 3` are refused with `f is a function, not a value`, and the hint shows the call to write, such as `f(x)`. Before, `f+1 = 3` solved to `f = 2`.

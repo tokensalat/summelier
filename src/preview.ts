@@ -89,7 +89,11 @@ function typesetCompleted(input: string, vars: Vars): Completion | null {
   let text = closeBrackets(fillEmptySides(input, box), box)
   for (let repairs = 0; repairs <= MAX_REPAIRS; repairs++) {
     try {
-      const tex = typesetInput(text, vars).replace(new RegExp(`\\s*${box}`, 'g'), ' \\square')
+      // the box is a name, so it may come italic as \mathit{box}, and is replaced either way
+      const tex = typesetInput(text, vars).replace(
+        new RegExp(`\\s*(?:\\\\mathit\\{${box}\\}|${box})`, 'g'),
+        ' \\square',
+      )
       return { tex, completed: text !== input }
     } catch (error) {
       const repaired = repair(text, error, box)

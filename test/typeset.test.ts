@@ -88,6 +88,17 @@ test('auto keeps the brackets a bracketed factor of an implicit product needs', 
   )
 })
 
+test('a number times a longer name is separated by a thin space', () => {
+  assert.equal(texOf('2 speed', ['speed']), '2\\,\\mathit{speed}')
+})
+
+test('a product of unknown names is separated by a middle dot', () => {
+  assert.equal(
+    texOf('32 * Bit * Byte', ['Bit', 'Byte']),
+    '32\\cdot\\mathit{Bit}\\cdot\\mathit{Byte}',
+  )
+})
+
 test('a unit raised to a power is separated from its number by a thin space', () => {
   assert.equal(texOf('2 km^2'), '2\\,{\\mathrm{km}}^{2}')
   assert.equal(texOf('3 @b^2'), '3\\,{\\mathrm{b}}^{2}')

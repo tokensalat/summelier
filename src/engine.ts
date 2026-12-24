@@ -28,6 +28,7 @@ import type { FunctionAssignmentNode, MathNode, MathNumericType, MathType } from
 import {
   COMMANDS,
   differentiate,
+  symbolicText,
   findCalls,
   integrate,
   limit,
@@ -252,7 +253,7 @@ function echo(node: MathNode, inputTex: string, bound: Bound): Result {
     inputTex,
     numeric: '',
     symbolic: node.toString(opts),
-    symbolicTex: typeset(node, bound, 'auto').trim(),
+    symbolicTex: typeset(node, unknownNamesOf(node, bound), 'auto').trim(),
   }
 }
 
@@ -281,14 +282,28 @@ function describeWithMathJs(node: MathNode, inputTex: string, bound: Bound): Res
   }
 }
 
-/** The names typeset writes in italics: the defined ones, plus any given (a parameter, a command's variable). */
-const namesOf = (vars: Vars, ...extra: (string | undefined)[]): Names =>
-  new Set([...Object.keys(vars), ...extra.filter((name): name is string => name !== undefined)])
+/** The names typeset in italics: the defined ones, every unknown name in `nodes`, and any given (a parameter, a command's variable). */
+const namesOf = (
+  vars: Vars,
+  nodes: readonly MathNode[] = [],
+  ...extra: (string | undefined)[]
+): Names =>
+  new Set([
+    ...Object.keys(vars),
+    ...unknowns(...nodes),
+    ...extra.filter((name): name is string => name !== undefined),
+  ])
 
-/** The symbolic form Compute Engine gives `node`, with `bound` names kept as plain symbols. */
+/** The names a result leaves free, which are typeset in italics: the bound names and any unknown name. */
+const unknownNamesOf = (node: MathNode, bound: Bound): Names =>
+  new Set([...bound, ...unknowns(node)])
+
+/** The symbolic form Compute Engine gives `node`, with `bound` names kept as plain symbols and unquoted. */
 function symbolicOf(node: MathNode, bound: Bound) {
   const simplified = box(node, bound).simplify()
-  return { symbolic: simplified.toString(), symbolicTex: simplified.latex }
+  const symbolic = symbolicText(simplified)
+  const exact = { symbolic, latex: simplified.latex, numeric: '' }
+  return { symbolic, symbolicTex: symbolicTexOf(exact, unknownNamesOf(node, bound)) }
 }
 
 /** The free single letters that may be units in `node`: a parameter of the function being read is not one. */
@@ -364,6 +379,73 @@ function unitHintOf(
   return `Did you mean ${marked.toString()}?`
 }
 
+// a unit word is three letters or more, so a short run of letters such as dr or nm never splits or matches
+const MIN_UNIT_WORD = 3
+
+/** The lowercase unit words `text` is made of, as in bit byte for bitbyte; undefined when it is not made of units. */
+function unitWordsIn(text: string): string[] | undefined {
+  if (text === '') return []
+  for (let end = text.length; end >= MIN_UNIT_WORD; end--) {
+    const head = text.slice(0, end)
+    if (!isUnitName(head, NO_BOUND)) continue
+    const rest = unitWordsIn(text.slice(end))
+    if (rest) return [head, ...rest]
+  }
+  return undefined
+}
+
+/** Every spelling of `name` with each letter in either case, of which math.js keeps the units. */
+function unitSpellingsOf(name: string): string[] {
+  const spellings = [...name].reduce(
+    (prefixes, letter) =>
+      prefixes.flatMap((prefix) =>
+        [...new Set([letter.toLowerCase(), letter.toUpperCase()])].map((c) => prefix + c),
+      ),
+    [''],
+  )
+  return spellings.filter((spelling) => isUnitName(spelling, NO_BOUND))
+}
+
+/**
+ * The one unit a name is in another case, as Bit is bit. A name that matches more than one unit, as KB
+ * does (kb and kB), is never hinted; nor is one shorter than a unit word, as Nm is, since it may mean
+ * something else (newton-metre).
+ */
+function unitSpellingOf(name: string): string[] | undefined {
+  const lower = name.toLowerCase()
+  if (lower === name || lower.length < MIN_UNIT_WORD || !isUnitName(lower, NO_BOUND))
+    return undefined
+  const spellings = unitSpellingsOf(name)
+  return spellings.length === 1 ? spellings : undefined
+}
+
+/** The unit words an unknown name stands for, when it is a unit in another case or units run together. */
+function unitWordsOf(name: string): string[] | undefined {
+  const words = unitWordsIn(name.toLowerCase())
+  if (words === undefined) return undefined
+  return words.length > 1 ? words : unitSpellingOf(name)
+}
+
+/**
+ * The hint for an unknown name that is a unit in another case (Bit) or units run together (BitByte): the
+ * input with the unit words written out. A name that is only a variable gives no hint.
+ */
+function unitWordsHint(parsed: MathNode, node: MathNode, bound: Bound): string | undefined {
+  const words = new Map<string, string>()
+  for (const name of unknowns(node)) {
+    const unitWords = bound.has(name) ? undefined : unitWordsOf(name)
+    if (unitWords) words.set(name, unitWords.join(' '))
+  }
+  const text = parsed.toString()
+  const corrected = text.replace(/[A-Za-z_]\w*/g, (name) => words.get(name) ?? name)
+  return words.size && corrected !== text ? `Did you mean ${corrected}?` : undefined
+}
+
+/** The hint for a unit name or a unit letter that the input reads as a variable: the unit-word hint first. */
+function hintOf(parsed: MathNode, node: MathNode, bound: Bound = NO_BOUND): string | undefined {
+  return unitWordsHint(parsed, node, bound) ?? unitHintOf(parsed, node, bound)
+}
+
 /**
  * A body with a parameter in it has no value to show, and math.js would read a parameter named like
  * a unit (min is minute) as that unit. Its symbolic form is given, or the input as written when math.js
@@ -436,8 +518,8 @@ function define(name: string, rhs: string, offset: number, vars: Vars): Result {
       `${name} is defined in terms of itself`,
       `Give ${name} a value first, or use another name.`,
     )
-  const result = describe(node, `${name} = ${typeset(parsed, namesOf(vars))}`)
-  const hint = unitHintOf(parsed, node)
+  const result = describe(node, `${name} = ${typeset(parsed, namesOf(vars, [parsed]))}`)
+  const hint = hintOf(parsed, node)
   return {
     ...result,
     kind: 'def',
@@ -484,9 +566,9 @@ function defineFunction(name: string, params: string[], rhs: string, offset: num
   const node = expand(parsed, local)
   checkValues([parsed, node], local)
   const head = headText(name, params)
-  const tex = typeset(parsed, namesOf(vars, ...params))
+  const tex = typeset(parsed, namesOf(vars, [parsed], ...params))
   const bound = new Set(params)
-  const hint = unitHintOf(parsed, node, bound)
+  const hint = hintOf(parsed, node, bound)
   return {
     ...describe(node, `${head} = ${tex}`, bound),
     kind: 'def' as const,
@@ -637,7 +719,7 @@ function solve(lhs: string, rhs: string, offset: number, vars: Vars, store: bool
   const [pl, pr] = [parseAt(lhs), parseAt(rhs, offset)]
   const [l, r] = [expand(pl, vars), expand(pr, vars)]
   checkValues([pl, pr, l, r], vars)
-  const names = namesOf(vars)
+  const names = namesOf(vars, [pl, pr])
   const inputTex = `${typeset(pl, names)} = ${typeset(pr, names)}`
   const free = unknowns(l, r)
   if (free.length > 1)
@@ -684,8 +766,10 @@ function solutionFor(
       `Can't solve for ${v}`,
       `This equation can't be solved for ${v}. Try a simpler form, e.g. x^2 = 4 or 2x+1 = 7.`,
     )
-  const texts = roots.map((root) => root.toString())
-  const tex = roots.map((root) => root.latex)
+  const texts = roots.map(symbolicText)
+  const tex = roots.map((root, i) =>
+    symbolicTexOf({ symbolic: texts[i], latex: root.latex, numeric: '' }),
+  )
   if (texts.length === 1)
     return {
       inputTex,
@@ -1099,7 +1183,12 @@ function calculusPlan(
     bounds: after.length === 2 ? [first, second] : undefined,
     point: name === 'limit' ? first : undefined,
   }
-  const inputTex = typesetCalculus(name, variable, written, namesOf(vars, variable))
+  const inputTex = typesetCalculus(
+    name,
+    variable,
+    written,
+    namesOf(vars, [expr, ...after], variable),
+  )
   return { name, variable, problem, inputTex }
 }
 
@@ -1112,7 +1201,7 @@ function equationPlan(written: Written, variable: string | undefined, vars: Vars
   checkNotFunctions([lhs, rightSide], scope, commandHint('solve'))
   checkUnits('solve', [lhs, rightSide])
   checkSolvable([lhs, rightSide])
-  const names = namesOf(vars, variable)
+  const names = namesOf(vars, [lhs, rightSide], variable)
   return {
     name: 'solve',
     variable,
@@ -1186,7 +1275,7 @@ const hasRootPower = (tex: string) =>
     ({ index, 0: start }) => tex[closeOf(tex, index + start.length - 1)] === '^',
   )
 
-// Compute Engine glues a multi-letter name into one word, and puts a name's suffix under an accent
+// Compute Engine glues a name into one word, and puts a name's suffix under an accent; these names it writes whole
 const KNOWN_NAMES: ReadonlySet<string> = new Set([
   'sin',
   'cos',
@@ -1206,27 +1295,88 @@ const KNOWN_NAMES: ReadonlySet<string> = new Set([
   'Erf',
   'pi',
   'Infinity',
+  'ComplexInfinity',
+  'Indeterminate',
+  'alpha',
+  'beta',
+  'gamma',
+  'delta',
+  'epsilon',
+  'zeta',
+  'eta',
+  'theta',
+  'iota',
+  'kappa',
+  'lambda',
+  'mu',
+  'nu',
+  'xi',
+  'rho',
+  'sigma',
+  'tau',
+  'upsilon',
+  'phi',
+  'chi',
+  'psi',
+  'omega',
 ])
+
 const NAME_OR_NUMBER = /\d+(?:\.\d+)?(?:e[+-]?\d+)?|[A-Za-z_][A-Za-z0-9_]*/g
-const readableNames = (text: string) =>
+
+// the base of a name is what Compute Engine would glue: x_max has the base x, and theta_1 the base theta
+const baseOf = (name: string): string => name.split('_')[0]
+
+// a name whose base is several letters that are not a known name, as in speed or x1, is glued by Compute Engine
+const hasUnreadableName = (text: string): boolean =>
   [...text.matchAll(NAME_OR_NUMBER)]
     .map(([token]) => token)
     .filter((token) => /^[A-Za-z_]/.test(token))
-    .every((token) => token.length === 1 || KNOWN_NAMES.has(token))
+    .some((token) => baseOf(token).length > 1 && !KNOWN_NAMES.has(baseOf(token)))
 
-const readableTex = (exact: Exact) =>
-  !exact.latex.includes('\\times') &&
-  !hasRootPower(exact.latex) &&
-  readableNames(exact.symbolic) &&
-  parsesTex(exact.latex)
+// the base of a power, so x^2 counts as the name x in a product
+const powerBase = (node: MathNode): MathNode =>
+  isOperatorNode(node) && node.fn === 'pow' ? node.args[0] : node
+
+// a name Compute Engine could glue: a symbol, or a call of a name math.js does not know, as b in b(c+d)
+const isUnknownName = (node: MathNode): boolean =>
+  (isSymbolNode(node) && !isConstant(node.name)) ||
+  (isFunctionNode(node) && !isConstant(node.fn.name))
+
+// the names a product multiplies, a chain such as 2 a b (2a * b) flattened; a bracketed factor is looked into
+const productNames = (node: MathNode): MathNode[] => {
+  if (!isOperatorNode(node) || node.fn !== 'multiply') return []
+  return node.args.flatMap((arg) => {
+    const factor = withoutParentheses(powerBase(arg))
+    return isUnknownName(factor) ? [factor] : productNames(factor)
+  })
+}
+
+// Compute Engine's latex writes two names side by side as one word, as in xy, so they are typeset from the text
+const hasNameProduct = (text: string): boolean => {
+  const parsed = parsedOrUndefined(text)
+  return parsed !== undefined && someNode(parsed, (n) => productNames(n).length > 1)
+}
+
+// Compute Engine's own latex is kept unless it glues names, writes \times or a root to a power, or fails KaTeX
+const needsTextTex = (exact: Exact): boolean =>
+  !parsesTex(exact.latex) ||
+  exact.latex.includes('\\times') ||
+  hasRootPower(exact.latex) ||
+  hasNameProduct(exact.symbolic) ||
+  hasUnreadableName(exact.symbolic)
+
+const NO_NAMES: Names = new Set()
 
 /**
- * Compute Engine's typesetting, which is exact, when it reads well and KaTeX parses it; else the text
- * as math.js typesets it, which is how the value reads, and Compute Engine's when math.js cannot read it.
+ * A result's LaTeX: Compute Engine's own unless it is glued or unreadable; else the text typeset as math.js
+ * writes it, with every name the text leaves free in italic. Text that Compute Engine could not write stays.
  */
-const symbolicTexOf = (exact: Exact, names: Names) => {
-  if (readableTex(exact)) return exact.latex
-  return parses(exact.symbolic) ? typeset(parse(exact.symbolic), names) : exact.latex
+const symbolicTexOf = (exact: Exact, names: Names = NO_NAMES): string => {
+  if (!needsTextTex(exact)) return exact.latex
+  const parsed = exact.symbolic.includes('Error(') ? undefined : parsedOrUndefined(exact.symbolic)
+  return parsed === undefined
+    ? exact.latex
+    : typeset(parsed, new Set([...names, ...unknowns(parsed)]))
 }
 
 /** A command's exact text as `ans` while math.js can evaluate it and it is short; else the marker. */
@@ -1327,7 +1477,7 @@ function runCommand(call: Call, vars: Vars, storeSolutions: boolean): Result {
     kind: 'expr',
     numeric: exact.numeric,
     symbolic: exact.symbolic,
-    symbolicTex: symbolicTexOf(exact, namesOf(vars, plan.variable)),
+    symbolicTex: symbolicTexOf(exact, namesOf(vars, [], plan.variable)),
     ans: commandAns(exact.symbolic),
   }
   return withPlot(result, calculusCurves(plan, exact))
@@ -1343,8 +1493,8 @@ function dispatch(input: string, vars: Vars, storeSolutions: boolean): Result {
     // a bare function name is shown as its source, the one way a function is read on its own
     const shown = isFunctionName(parsed, vars)
     if (!shown) checkValues([parsed, node], vars)
-    const result = describe(node, typeset(parsed, namesOf(vars)))
-    const hint = unitHintOf(parsed, node)
+    const result = describe(node, typeset(parsed, namesOf(vars, [parsed])))
+    const hint = hintOf(parsed, node)
     return {
       ...result,
       kind: 'expr',
@@ -1378,14 +1528,19 @@ function typesetParts(input: string, vars: Vars): string {
   const command = commandOf(input, vars)
   if (command) return planOf(command, vars).inputTex
   const sides = sidesOf(input)
-  if (sides.length === 1) return typeset(parseAt(input), namesOf(vars))
+  if (sides.length === 1) {
+    const parsed = parseAt(input)
+    return typeset(parsed, namesOf(vars, [parsed]))
+  }
   const [lhs, rhs] = sides
   const fn = functionHead(lhs)
-  const names = namesOf(vars, ...(fn?.params ?? []))
-  const right = typeset(parseAt(rhs, lhs.length + 1), names)
-  if (fn) return `${headText(fn.name, fn.params)} = ${right}`
-  if (NAME.test(lhs)) return `${lhs.trim()} = ${right}`
-  return `${typeset(parseAt(lhs), names)} = ${right}`
+  const right = parseAt(rhs, lhs.length + 1)
+  if (fn)
+    return `${headText(fn.name, fn.params)} = ${typeset(right, namesOf(vars, [right], ...fn.params))}`
+  if (NAME.test(lhs)) return `${lhs.trim()} = ${typeset(right, namesOf(vars, [right]))}`
+  const left = parseAt(lhs)
+  const names = namesOf(vars, [left, right])
+  return `${typeset(left, names)} = ${typeset(right, names)}`
 }
 
 /**
