@@ -4,6 +4,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { nextTick } from 'vue'
 import { useCalcStore } from '../../src/stores/calc.ts'
 import { useGraphStore } from '../../src/stores/graph.ts'
+import { plan } from '../../src/graph.ts'
 
 beforeEach(() => {
   const saved = new Map<string, string>()
@@ -87,4 +88,66 @@ test('a CAS command with an equation is not sent to the calculator from the grap
   g.submit('solve(x^2 = 4)')
   assert.equal(g.error, 'Run solve on the Calc tab')
   assert.equal(useCalcStore().history.length, 0)
+})
+
+test('a command result plots its curves on the Graph, without repeating one', () => {
+  const calc = useCalcStore()
+  const g = useGraphStore()
+  g.plotResult(['x ^ 2', '2 * x'])
+  g.plotResult(['x ^ 2', '2 * x'])
+  assert.deepEqual(
+    g.curves.map((c) => c.src),
+    ['x ^ 2', '2 * x'],
+  )
+  assert.equal(calc.history.length, 0)
+})
+
+test('a curve that cannot be plotted reports its error, and the others still plot', () => {
+  const g = useGraphStore()
+  g.plotResult(['x = 2', 'x ^ 2'])
+  assert.ok(g.error)
+  assert.deepEqual(
+    g.curves.map((c) => c.src),
+    ['x ^ 2'],
+  )
+})
+
+test('a plotted curve keeps the values its names had when the result was computed', () => {
+  const calc = useCalcStore()
+  calc.evaluate('a = 2')
+  const [entry] = calc.evaluate('diff(a*x^3)')
+  calc.evaluate('a = 5')
+  calc.evaluate('x = 10')
+  const g = useGraphStore()
+  g.plotResult(entry.plot ?? [])
+  const values = g.curves.map((c) => plan(c.src, calc.scope()).at(2, {}))
+  assert.deepEqual(values, [16, 24])
+})
+
+test('a constant in a plotted curve keeps its value when the constant is redefined', () => {
+  const calc = useCalcStore()
+  const [entry] = calc.evaluate('limit(pi*t, t, 1)')
+  calc.evaluate('pi = 3')
+  const g = useGraphStore()
+  g.plotResult(entry.plot ?? [])
+  assert.equal(plan(g.curves[0].src, calc.scope()).at(1, {}), Math.PI)
+})
+
+test('a plotted x keeps its meaning when a function named x is defined later', () => {
+  const calc = useCalcStore()
+  const [entry] = calc.evaluate('solve(t = 2, t)')
+  calc.evaluate('x(s) = s^2')
+  const g = useGraphStore()
+  g.plotResult(entry.plot ?? [])
+  assert.equal(plan(g.curves[0].src, calc.scope()).at(3, {}), 3)
+})
+
+test('a curve written with other spacing than a plotted one is not plotted again', () => {
+  const g = useGraphStore()
+  g.plotResult(['x^2'])
+  g.plotResult(['x ^ 2'])
+  assert.deepEqual(
+    g.curves.map((c) => c.src),
+    ['x^2'],
+  )
 })

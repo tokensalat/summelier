@@ -292,7 +292,7 @@ function boundJson(node: MathNode, variable: string): MathJsonExpression {
 type Evaluator = (values: Record<string, number>) => number | undefined
 
 /** math.js has no ln; its natural logarithm is log, which is how the check reads ln. */
-const naturalLogAsLog = (node: MathNode): MathNode =>
+export const naturalLogAsLog = (node: MathNode): MathNode =>
   node.transform((n) =>
     isFunctionNode(n) && isSymbolNode(n.fn) && n.fn.name === 'ln'
       ? new FunctionNode('log', n.args)
@@ -330,7 +330,7 @@ function agrees(a: number, b: number, tolerance: number): boolean {
 }
 
 /** The derivative of an antiderivative matches the integrand at every point both are defined. */
-function checkPointsFor(expr: MathNode): number[] {
+export function checkPointsFor(expr: MathNode): number[] {
   const anchors = constantsIn(expr).flatMap((c) => [c, -c])
   const around = anchors.flatMap((a) => CONSTANT_OFFSETS.flatMap((o) => [a + o, a - o]))
   return [...CHECK_POINTS, ...around]

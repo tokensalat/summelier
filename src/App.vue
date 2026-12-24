@@ -35,6 +35,7 @@ import {
 } from './commands'
 import KeyHint from './KeyHint.vue'
 import { funcOf } from './engine'
+import { curveLabel } from './graph'
 import { argumentHint } from './argHint'
 import { parseChangelog } from './changelog'
 import changelogRaw from '../CHANGELOG.md?raw'
@@ -588,6 +589,12 @@ watch(input, () =>
   }),
 )
 
+// a command's curves are drawn on the Graph tab, where its error shows too
+function plotResult(srcs: readonly string[]) {
+  graph.plotResult(srcs)
+  tab.value = 'Graph'
+}
+
 // newest entry sits at the bottom, like the TI home screen; Docs opens at the top so its help reads first
 const toBottom = () =>
   nextTick(() => screen.value?.scrollTo(0, tab.value === 'Docs' ? 0 : screen.value.scrollHeight))
@@ -704,6 +711,15 @@ onMounted(() => field.value?.focus())
                 @click="tap($event, resultInsert(e.numeric))"
               >
                 ≈ {{ e.numeric }}
+              </button>
+              <button
+                v-if="e.plot"
+                type="button"
+                class="chip plot-result"
+                :aria-label="`Plot ${e.plot.map(curveLabel).join(' and ')}`"
+                @click="plotResult(e.plot)"
+              >
+                Plot
               </button>
             </div>
           </template>

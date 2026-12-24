@@ -1,3 +1,11 @@
+## Plot a command result (#42)
+
+- A result of `diff`, `integrate`, `limit` or `solve` has a Plot button beside it on the Calc tab.
+- Tapping it plots the result's curves on the Graph tab and shows the Graph tab: `diff(x^2)` plots `x^2` and `2x`, `integrate(x^2)` plots `x^2` and its antiderivative, and `solve(x^2 = 4)` plots `x^2` and `4`.
+- A command in another variable is plotted in x, so `diff(t^2, t)` plots `x^2` and `2x`.
+- A curve already on the Graph is not added again.
+- A curve that needs a name with no value, or that the graph cannot draw, gets no button, and a result that has no such curves gets none at all.
+
 ## Tidier spacing and italics (#41)
 
 - A unit is set apart from its number by a thin space, so `2 km` and `3 b` read as quantities, while `2x` keeps its number and name together.

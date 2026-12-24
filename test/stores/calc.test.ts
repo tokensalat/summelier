@@ -150,3 +150,18 @@ test('scope gives calculations and plots the last result as ans, and stores noth
   assert.equal(store.scope().ans, '5')
   assert.equal(store.vars.ans, undefined)
 })
+
+test('a command result keeps the curves it can plot', () => {
+  const [entry] = useCalcStore().evaluate('diff(x^2)')
+  assert.deepEqual(entry.plot, ['x ^ 2', '2 * x'])
+})
+
+test('a plot curve the graph cannot draw is left out, and so is its button', () => {
+  const [entry] = useCalcStore().evaluate('limit(sqrt(-x^2-1), 0)')
+  assert.equal(entry.plot, undefined)
+})
+
+test('a command result plots a curve once when its derivative is the same curve', () => {
+  const [entry] = useCalcStore().evaluate('diff(exp(x))')
+  assert.deepEqual(entry.plot, ['exp(x)'])
+})
