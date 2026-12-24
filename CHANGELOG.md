@@ -1,3 +1,8 @@
+## Argument hint for commands (#38)
+
+- On the Calc tab, put the cursor inside the brackets of `diff`, `integrate`, `limit` or `solve` and its arguments show above the key row, such as `integrate(expr, [var,] a, b)`.
+- The argument the cursor is in stays highlighted, so it is clear what comes next.
+
 ## Derivatives, integrals, limits and solving (#37)
 
 - On the Calc tab, `diff`, `integrate`, `limit` and `solve` work as typed commands, each on its own in the input: `diff(expr [, var])`, `integrate(expr [, var])`, `integrate(expr, [var,] a, b)`, `limit(expr, [var,] point)` (point may be `Infinity` or `-Infinity`), and `solve(lhs = rhs [, var])`.
