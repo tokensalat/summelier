@@ -26,16 +26,18 @@ export const COMMANDS: Readonly<Record<CommandName, { usage: string; example: st
 
 export const isCommandName = (name: string): name is CommandName => Object.hasOwn(COMMANDS, name)
 
-/** One argument as typed, `offset` where its text starts within the whole input. */
+/** One argument as typed, `offset` where its text starts and `end` where it stops (at its comma or closing bracket) within the whole input. */
 export interface Argument {
   readonly text: string
   readonly offset: number
+  readonly end: number
 }
 
-/** A command call in the input: `start` and `end` bound it, `closed` is false when its bracket is missing. */
+/** A command call in the input: `start` and `end` bound it, `open` is its opening bracket, `closed` is false when its bracket is missing. */
 export interface Call {
   readonly name: CommandName
   readonly start: number
+  readonly open: number
   readonly end: number
   readonly closed: boolean
   readonly args: readonly Argument[]
@@ -112,6 +114,7 @@ function callAt(code: string, input: string, name: CommandName, start: number): 
   return {
     name,
     start,
+    open,
     end: closed ? close + 1 : input.length,
     closed,
     args: argumentsIn(code, input, open + 1, closed ? close : input.length),
@@ -150,7 +153,7 @@ function argumentsIn(code: string, input: string, from: number, to: number): Arg
 
 function argumentAt(input: string, from: number, to: number): Argument {
   const raw = input.slice(from, to)
-  return { text: raw.trim(), offset: from + raw.length - raw.trimStart().length }
+  return { text: raw.trim(), offset: from + raw.length - raw.trimStart().length, end: to }
 }
 
 /** The roles of a call's arguments, or undefined when the count fits no form of the command. */
@@ -275,7 +278,7 @@ function evaluated(json: MathJsonExpression): Expression | undefined {
 const jsonOf = (node: MathNode, variable: string): MathJsonExpression =>
   toMathJson(node, new Set([variable]))
 
-const INFINITY_NAMES: ReadonlySet<string> = new Set(['Infinity', 'inf'])
+export const INFINITY_NAMES: ReadonlySet<string> = new Set(['Infinity', 'inf'])
 const isInfinity = (node: MathNode) => isSymbolNode(node) && INFINITY_NAMES.has(node.name)
 
 /** A bound or a point: Infinity, inf and -Infinity are the infinite values, anything else converts as usual. */

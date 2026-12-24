@@ -632,7 +632,7 @@ function isCasCall(call: Call, input: string, vars: Vars): boolean {
   return !(call.name === 'diff' && first !== undefined && holdsList(first.text, vars))
 }
 
-const casCalls = (input: string, vars: Vars): Call[] =>
+export const casCalls = (input: string, vars: Vars): Call[] =>
   findCalls(input).filter((call) => isCasCall(call, input, vars))
 
 /** True when nothing but spaces, comments and strings-free code surround the call. */
@@ -723,7 +723,7 @@ function checkNotFunctions(name: CommandName, nodes: readonly MathNode[], vars: 
 }
 
 /** A name with a number as its value, such as e, pi or i, is a constant and never an unknown. */
-function isConstantName(name: string): boolean {
+export function isConstantName(name: string): boolean {
   if (hasEngineValue(name)) return true
   try {
     const value: unknown = evaluate(name)

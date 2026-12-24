@@ -809,6 +809,32 @@ nav button span {
   font-size: 1rem;
 }
 
+/* the call signature while typing arguments; a long one wraps, never widens the dock */
+.arghint {
+  padding: 0.4rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  overflow-wrap: anywhere;
+}
+
+.arghint code {
+  font:
+    0.95rem ui-monospace,
+    monospace;
+}
+
+/* the current argument is bold and underlined too, so it reads without the tint */
+.arghint mark {
+  padding: 0 0.15rem;
+  border-radius: 2px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
 /* one row that scrolls sideways; a chip keeps its place and a long name is cut inside it */
 .chips {
   display: flex;

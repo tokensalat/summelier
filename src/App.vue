@@ -35,6 +35,7 @@ import {
 } from './commands'
 import KeyHint from './KeyHint.vue'
 import { funcOf } from './engine'
+import { argumentHint } from './argHint'
 import { parseChangelog } from './changelog'
 import changelogRaw from '../CHANGELOG.md?raw'
 import { useCalcStore } from './stores/calc'
@@ -506,9 +507,25 @@ watch(chosen, (index) => {
   )
 })
 
+// with a selection the hint follows its moving end, the side the arrow keys move
+const caret = ref(0)
+const focused = ref(false)
+// the finder and the suggestions take the place of the hint, so it is not computed while either shows
+const argHint = computed(() =>
+  onCalc.value &&
+  focused.value &&
+  cmd.value === null &&
+  search.value === null &&
+  chips.value.length === 0
+    ? argumentHint(input.value, caret.value, store.vars)
+    : undefined,
+)
+
 function trackCaret() {
   const el = field.value
-  if (el) trackSelection(el.selectionStart, el.selectionEnd)
+  if (!el) return
+  trackSelection(el.selectionStart, el.selectionEnd)
+  caret.value = el.selectionDirection === 'backward' ? el.selectionStart : el.selectionEnd
 }
 
 // an accepted edit goes into the element too: a composing IME word has not reached the model yet
@@ -532,11 +549,13 @@ function onInput() {
 
 function onFocus() {
   setFocused(true)
+  focused.value = true
   trackCaret()
 }
 
 function onBlur() {
   setFocused(false)
+  focused.value = false
   cancelCommand()
 }
 
@@ -949,6 +968,14 @@ Keys:
           </li>
         </ul>
       </div>
+      <div v-else-if="argHint" id="arghint" class="finder arghint">
+        <code>
+          <template v-for="(part, i) in argHint" :key="i">
+            <mark v-if="part.current">{{ part.text }}</mark>
+            <template v-else>{{ part.text }}</template>
+          </template>
+        </code>
+      </div>
 
       <div class="keyrow" role="toolbar" aria-label="Math keys">
         <!-- pointerdown.prevent keeps focus in the textarea, so a tap does not close the soft keyboard -->
@@ -1002,6 +1029,7 @@ Keys:
           enterkeyhint="go"
           aria-autocomplete="list"
           :aria-controls="chips.length ? 'suggestions' : undefined"
+          :aria-describedby="argHint ? 'arghint' : undefined"
           :aria-activedescendant="chosen === null ? undefined : `suggestion-${chosen}`"
           @input="onInput"
           @beforeinput="onBeforeInput"
