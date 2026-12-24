@@ -15,7 +15,7 @@ Type an expression such as `x^2 + 2x + x^2` or `sqrt(2)*3`. Each entry in the hi
 
 `=` follows one rule: a plain name on the left defines it (`x = 2+4`, listed in the Vars tab and usable afterwards); anything else is an equation, checked if it has no unknowns (`2+4 = 6` → true) or solved if it has one (`2+4 = x` → `x = 6`, `x^2 = 4` → `x ∈ {2, -2}`). math.js is the only parser and owns the variables; Compute Engine only receives converted expressions. With **Store solutions** switched on (Settings tab, off by default), an equation with a single solution also defines its unknown.
 
-On the Calc tab, type these commands each on its own in the input: `diff(expr [, var])`, `integrate(expr [, var])`, `integrate(expr, [var,] a, b)`, `limit(expr, [var,] point)` (point may be `Infinity` or `-Infinity`), and `solve(lhs = rhs [, var])`. The variable may be left out when there is only one unknown; naming it in `solve` lets the other unknowns stay as parameters. Unsupported input gives an error with a hint. `diff` of a list is still math.js's differences.
+On the Calc tab, type these commands each on its own in the input: `diff(expr [, var])`, `integrate(expr [, var])`, `integrate(expr, [var,] a, b)`, `limit(expr, [var,] point)` (point may be `Infinity` or `-Infinity`), and `solve(lhs = rhs [, var])`. The variable may be left out: `x` is used whenever it is written, otherwise the only unknown is; naming it in `solve` lets the other unknowns stay as parameters. Unsupported input gives an error with a hint. `diff` of a list is still math.js's differences.
 
 History (last 200 entries) and variables are saved in `localStorage` and restored on the next visit; **Clear** empties the history and keeps the variables.
 

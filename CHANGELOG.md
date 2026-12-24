@@ -1,3 +1,11 @@
+## Commands keep x as their variable (#40)
+
+- When `diff`, `integrate`, `limit` or `solve` is written with `x` and no variable, `x` is the variable even if `x` has a value, so `diff(x^2+1)` gives `2x`.
+- `limit(sin(x)/x, 0)` and `solve(x^2 = 4)` work the same way when `x` has a value.
+- `solve(y = x+1)` with `x` set to 4 solves for `y`, the one other name that has no value.
+- `diff(a*x)`, `integrate(a*x)`, `limit(a*x, 2)` and `solve(a*x = 2)` now work without naming `x`.
+- A unit-like letter refused beside `x` now suggests naming it, such as `diff(x*t, t)`.
+
 ## Cleaner formulas (#39)
 
 - History and preview formulas are now full size, so fractions, integrals and limits are easier to read.
