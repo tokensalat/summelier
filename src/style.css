@@ -206,10 +206,11 @@ nav button[aria-selected='true'] {
   outline-offset: 2px;
 }
 
-/* input and result formulas share one size, so a typed fraction reads as large as a result beside it */
+/* input and result formulas share one size, so a typed fraction reads as large as a result beside it.
+   Sized to sit with the UI text, not to dominate the panel */
 .in .katex,
 .out .katex {
-  font-size: 1.5rem;
+  font-size: 1.2rem;
 }
 
 .out {
@@ -1369,6 +1370,12 @@ nav button span {
 
     /* the clip follows the inner edge, so the vertical radius grows by the border to keep the corners */
     border-radius: var(--radius) / calc(var(--radius) + var(--recall-pad));
+  }
+
+  /* the row pieces already carry 0.5rem of padding-block each side, so the transparent border only adds what 44px still lacks */
+  .entry:has(> .in) > .in,
+  .entry:has(> .in) .results > .recall-result {
+    --recall-pad: round(up, max(0px, calc((2.75rem - 1lh - 1rem) / 2)), 1px);
   }
 
   /* a row piece hugs its text, so a short one (a bare 1/4, a 6) needs the minimum tap width too */
