@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref, watch } from 'vue'
 import { funcOf, splitStatements } from '../engine.ts'
-import { plan } from '../graph.ts'
+import { isStepChoice, plan, type StepChoice } from '../graph.ts'
 import { useCalcStore } from './calc.ts'
 
 const KEY = 'summelier:graph'
@@ -22,18 +22,24 @@ function load() {
     const curves = (Array.isArray(raw?.curves) ? raw.curves : []).filter(
       (c: Plotted) => typeof c?.src === 'string' && typeof c?.color === 'string',
     )
-    return { curves: curves as Plotted[], history: isStrings(raw?.history) ? raw.history : [] }
+    const step: StepChoice = isStepChoice(raw?.step) ? raw.step : 'auto'
+    return {
+      curves: curves as Plotted[],
+      history: isStrings(raw?.history) ? raw.history : [],
+      step,
+    }
   } catch {
-    return { curves: [], history: [] } // unreadable save: start fresh
+    return { curves: [], history: [], step: 'auto' as const } // unreadable save: start fresh
   }
 }
 
-/** What is plotted, and its own input history (kept apart from the calculator's). */
+/** What is plotted, its own input history (kept apart from the calculator's), and the x step. */
 export const useGraphStore = defineStore('graph', () => {
   const calc = useCalcStore()
   const saved = load()
   const curves = ref<Plotted[]>(saved.curves)
   const history = ref<string[]>(saved.history)
+  const step = ref<StepChoice>(saved.step)
   /** Why the last input didn't plot, if it didn't. */
   const error = ref('')
 
@@ -72,10 +78,14 @@ export const useGraphStore = defineStore('graph', () => {
   const clear = () => (curves.value = [])
 
   watch(
-    [curves, history],
+    [curves, history, step],
     () => {
       try {
-        const state = { curves: curves.value, history: history.value.slice(-MAX_HISTORY) }
+        const state = {
+          curves: curves.value,
+          history: history.value.slice(-MAX_HISTORY),
+          step: step.value,
+        }
         localStorage.setItem(KEY, JSON.stringify(state))
       } catch {
         // storage full or unavailable: keep working, just don't persist
@@ -84,5 +94,5 @@ export const useGraphStore = defineStore('graph', () => {
     { deep: true },
   )
 
-  return { curves, history, error, submit, remove, clear }
+  return { curves, history, step, error, submit, remove, clear }
 })

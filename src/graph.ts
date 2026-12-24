@@ -250,14 +250,98 @@ function significantDecimals(value: number): number {
 const fixed = (value: number, decimals: number) =>
   String(Number(value.toFixed(Math.min(MAX_DECIMALS, decimals))))
 
-/** One reading as text: x to the zoom's decimals; y and slope to significant digits, or 0 as noise. */
+/** A y or a slope as text: to significant digits, or 0 when it is rounding noise at this zoom. */
+function shownValue(value: number, unitsPerPixel: number): string {
+  if (Math.abs(value) < unitsPerPixel * NOISE_PIXELS) return '0'
+  return fixed(value, Math.max(zoomDecimals(unitsPerPixel), significantDecimals(value)))
+}
+
+/** The texts of a reading: x to the zoom's decimals; y and slope as shownValue; slope undefined where there is none. */
+export function traceFields(reading: Reading, unitsPerPixel: number) {
+  return {
+    x: fixed(reading.x, zoomDecimals(unitsPerPixel)),
+    y: reading.y === undefined ? 'undefined' : shownValue(reading.y, unitsPerPixel),
+    slope: reading.slope === undefined ? undefined : shownValue(reading.slope, unitsPerPixel),
+  }
+}
+
+/** One reading as text, for a screen reader: name, then x, y and slope from traceFields. */
 export function traceReadout(reading: Reading, unitsPerPixel: number): string {
-  const shownX = fixed(reading.x, zoomDecimals(unitsPerPixel))
-  const shownValue = (value: number) =>
-    Math.abs(value) < unitsPerPixel * NOISE_PIXELS
-      ? '0'
-      : fixed(value, Math.max(zoomDecimals(unitsPerPixel), significantDecimals(value)))
-  const y = reading.y === undefined ? 'undefined' : shownValue(reading.y)
-  const slope = reading.slope === undefined ? '' : `, slope = ${shownValue(reading.slope)}`
-  return `${reading.name}: x = ${shownX}, y = ${y}${slope}`
+  const shown = traceFields(reading, unitsPerPixel)
+  const slope = shown.slope === undefined ? '' : `, slope = ${shown.slope}`
+  return `${reading.name}: x = ${shown.x}, y = ${shown.y}${slope}`
+}
+
+/** The x granularity the user can pick; Auto follows the zoom. */
+export const STEP_CHOICES = ['auto', 1, 0.5, 0.1, 0.01] as const
+export type StepChoice = (typeof STEP_CHOICES)[number]
+
+export const isStepChoice = (value: unknown): value is StepChoice =>
+  STEP_CHOICES.some((choice) => choice === value)
+
+/** Decimals that write every multiple of `step` exactly, so 3 steps of 0.1 read as 0.3. */
+const decimalsOf = (step: number) => Math.max(0, Math.ceil(-Math.log10(step)))
+
+/** The multiple of `step` with this index, without the float noise of the multiplication. */
+const gridValue = (index: number, step: number) => Number((index * step).toFixed(decimalsOf(step)))
+
+/** The x spacing: the chosen step, or for Auto a nice step at least `pixels` wide at this zoom. */
+export function gridStep(choice: StepChoice, pixels: number, unitsPerPixel: number): number {
+  return choice === 'auto' ? niceStep(pixels * unitsPerPixel) : choice
+}
+
+/** Most grid lines drawn on one axis; a view with more is only float noise past its range. */
+const MAX_GRID_LINES = 200
+
+/** The multiples of `step` from `from` to `to`, counted by index, so a value too big to take a step still ends. */
+export function gridLines(from: number, to: number, step: number): number[] {
+  const first = Math.ceil(from / step)
+  const count = Math.min(Math.floor(to / step) - first + 1, MAX_GRID_LINES)
+  return Array.from({ length: Math.max(0, count) }, (_, i) => (first + i) * step)
+}
+
+/** The multiple of `step` nearest x. */
+export function snapToStep(x: number, step: number): number {
+  return gridValue(Math.round(x / step), step)
+}
+
+/** The multiple of `step` one step beyond x in `direction`; a point already on the grid moves by one step. */
+export function stepBeyond(x: number, step: number, direction: 1 | -1): number {
+  const ratio = x / step
+  const nearest = Math.round(ratio)
+  if (gridValue(nearest, step) === x) return gridValue(nearest + direction, step)
+  return gridValue(direction > 0 ? Math.ceil(ratio) : Math.floor(ratio), step)
+}
+
+const COORDINATE = /^[-+]?(\d+(\.\d*)?|\.\d+)(e[-+]?\d+)?$/i
+
+/** A number typed into a coordinate field, with a comma or a point as the decimal mark; undefined when it is empty, not a plain decimal, or not finite. */
+export function parseCoordinate(text: string): number | undefined {
+  const trimmed = text.trim().replace(',', '.')
+  if (!COORDINATE.test(trimmed)) return undefined
+  const value = Number(trimmed)
+  return Number.isFinite(value) ? value : undefined
+}
+
+export interface Box {
+  width: number
+  height: number
+}
+
+/** The gap between a point and its label, clear of the dot's radius. */
+const LABEL_GAP = 10
+
+const clamp = (value: number, low: number, high: number) => Math.max(low, Math.min(high, value))
+
+/**
+ * The top-left corner of a label beside a point: right of and below it, flipped to the left or above
+ * where that would leave the plot, and kept inside the plot either way.
+ */
+export function placeLabel(point: Point, label: Box, plot: Box): Point {
+  const [px, py] = [clamp(point[0], 0, plot.width), clamp(point[1], 0, plot.height)]
+  const right = px + LABEL_GAP
+  const below = py + LABEL_GAP
+  const x = right + label.width <= plot.width ? right : px - LABEL_GAP - label.width
+  const y = below + label.height <= plot.height ? below : py - LABEL_GAP - label.height
+  return [clamp(x, 0, plot.width - label.width), clamp(y, 0, plot.height - label.height)]
 }

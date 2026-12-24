@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
 import { createPinia, setActivePinia } from 'pinia'
+import { nextTick } from 'vue'
 import { useCalcStore } from '../../src/stores/calc.ts'
 import { useGraphStore } from '../../src/stores/graph.ts'
 
@@ -55,4 +56,21 @@ test('a plot may use ans, as the calculator does', () => {
     ['ans*x'],
   )
   assert.equal(g.error, '')
+})
+
+test('a fresh graph steps its x on Auto', () => {
+  assert.equal(useGraphStore().step, 'auto')
+})
+
+test('the chosen x step is saved and comes back on a reload', async () => {
+  useGraphStore().step = 0.1
+  await nextTick()
+  setActivePinia(createPinia())
+  assert.equal(useGraphStore().step, 0.1)
+})
+
+test('a saved x step that is not a choice falls back to Auto', () => {
+  localStorage.setItem('summelier:graph', JSON.stringify({ curves: [], history: [], step: 3 }))
+  setActivePinia(createPinia())
+  assert.equal(useGraphStore().step, 'auto')
 })

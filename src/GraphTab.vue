@@ -1,11 +1,19 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, useTemplateRef, watch, watchEffect } from 'vue'
 import {
+  gridLines,
+  gridStep,
   nearestCurve,
   niceStep,
+  parseCoordinate,
+  placeLabel,
   plan,
   slopeAt,
+  snapToStep,
+  STEP_CHOICES,
+  stepBeyond,
   trace,
+  traceFields,
   traceReadout,
   type Curve,
   type Sampler,
@@ -41,9 +49,11 @@ const reset = () => Object.assign(view, { cx: 0, cy: 0, s: 40 })
 const TAP_REACH = 22
 // how far a press may wander and still be a tap
 const TAP_SLOP = 6
-// how far an arrow key moves the marker, in CSS pixels
+// how far a tap or a drag snaps the marker's x, in CSS pixels, while the step is Auto
+const SNAP_PIXELS = 8
+// how far an arrow key moves the marker, in CSS pixels, while the step is Auto
 const KEY_STEP = 4
-const KEY_DIRECTION: Readonly<Record<string, number>> = { ArrowLeft: -1, ArrowRight: 1 }
+const KEY_DIRECTION: Readonly<Record<string, 1 | -1>> = { ArrowLeft: -1, ArrowRight: 1 }
 
 function zoom(factor: number, px = size.w / 2, py = size.h / 2) {
   // keep the world point under (px, py) fixed
@@ -67,9 +77,8 @@ const toWorld = (p: { x: number; y: number }) => ({
   y: view.cy - (p.y - size.h / 2) / view.s,
 })
 
-// the readout's bottom edge, measured once drawn; a dot above it would be under the readout
-const readoutEl = useTemplateRef('readout')
-const readoutBottom = ref(0)
+/** The x spacing for a snap or a key press, at the current zoom. */
+const stepAt = (pixels: number) => gridStep(graph.step, pixels, 1 / view.s)
 
 const marker = computed(() => {
   if (!probe.value) return undefined
@@ -81,26 +90,56 @@ const marker = computed(() => {
   const sample: Sampler = (v) => f.at(v, params)
   const height = sample(x)
   const y = Number.isFinite(height) ? height : undefined
-  const readout = traceReadout({ name: plotted.src, x, y, slope: slopeAt(sample, x) }, 1 / view.s)
-  const low = y !== undefined && toScreen(x, y).y < readoutBottom.value
-  return { x, y, color: plotted.color, readout, low }
+  const reading = { name: plotted.src, x, y, slope: slopeAt(sample, x) }
+  return {
+    x,
+    y,
+    name: plotted.src,
+    color: plotted.color,
+    shown: traceFields(reading, 1 / view.s),
+    announcement: traceReadout(reading, 1 / view.s),
+  }
 })
 
-// measured only at the top, where the readout is laid out; a readout that is hidden keeps the last value
+// the label's size, measured once drawn, so that it can be kept inside the plot
+const labelEl = useTemplateRef('label')
+const labelBox = reactive({ width: 0, height: 0 })
 watch(
-  () => marker.value?.readout,
+  marker,
   () => {
-    const el = readoutEl.value
-    if (!el || marker.value?.low || el.offsetHeight === 0) return
-    readoutBottom.value = el.offsetTop + el.offsetHeight
+    const el = labelEl.value
+    if (!el) return
+    labelBox.width = el.offsetWidth
+    labelBox.height = el.offsetHeight
   },
   { flush: 'post' },
 )
+
+// beside the dot, or on the middle row when the curve has no y there; kept inside the plot
+const labelStyle = computed(() => {
+  const dot = marker.value
+  if (!dot) return {}
+  const screen = toScreen(dot.x, dot.y ?? view.cy)
+  const [left, top] = placeLabel([screen.x, screen.y], labelBox, { width: size.w, height: size.h })
+  return { left: `${left}px`, top: `${top}px` }
+})
 
 // a curve that is removed, or can no longer be planned, takes its marker with it
 watch(marker, (now) => {
   if (!now) probe.value = undefined
 })
+
+// the x field's text: the marker's x, or what is being typed into it; only typed text is committed
+const xDraft = ref('')
+const xDirty = ref(false)
+watch(
+  () => marker.value?.shown.x,
+  (text) => {
+    xDraft.value = text ?? ''
+    xDirty.value = false
+  },
+  { immediate: true },
+)
 
 const pointers = new Map<number, { x: number; y: number }>()
 const spread = () => {
@@ -127,6 +166,8 @@ interface Press {
   travel: number
   pinched: boolean
   onMarker: boolean
+  /** the marker's x before snapping, so small moves add up instead of each being snapped away */
+  markerX?: number
 }
 let press: Press | undefined
 
@@ -171,8 +212,12 @@ function move(e: PointerEvent) {
   const dx = p.x - press.anchor.x
   const dy = p.y - press.anchor.y
   press.anchor = p
-  if (press.onMarker && probe.value) moveProbeTo(probe.value.x + dx / view.s)
-  else {
+  if (press.onMarker && probe.value) {
+    // read at the first move, not the press: a press on the canvas commits the x field, which moves the marker
+    press.markerX ??= probe.value.x
+    press.markerX += dx / view.s
+    moveProbeTo(snapToStep(press.markerX, stepAt(SNAP_PIXELS)))
+  } else {
     view.cx -= dx / view.s
     view.cy += dy / view.s
   }
@@ -205,19 +250,43 @@ function placeProbe(p: { x: number; y: number }) {
       span: size.h / view.s,
     },
   )
-  probe.value = hit && { entry: graph.curves[hit.index], x: hit.x }
+  probe.value = hit && { entry: graph.curves[hit.index], x: snappedX(hit.index, hit.x, p) }
+}
+
+/**
+ * The x a tap on a curve places the point at: the snapped x where the curve is drawn and the snapped
+ * point is within reach of the tap, otherwise the tapped x itself.
+ */
+function snappedX(index: number, x: number, tap: { x: number; y: number }): number {
+  const snapped = snapToStep(x, stepAt(SNAP_PIXELS))
+  const height = curves.value[index]?.curve?.at(snapped, params) ?? Number.NaN
+  if (!Number.isFinite(height)) return x
+  const screen = toScreen(snapped, height)
+  return Math.hypot(screen.x - tap.x, screen.y - tap.y) <= TAP_REACH ? snapped : x
 }
 
 function moveProbeTo(x: number) {
   if (probe.value) probe.value = { ...probe.value, x }
 }
 
-/** Pans the view to the marker's x when a key has moved it past either edge. */
-function keepInView(x: number) {
-  if (Math.abs(x - view.cx) > size.w / 2 / view.s) view.cx = x
+/** Moves the marker to x (a key or a typed value), panning the view so the point stays on screen. */
+function moveMarkerTo(x: number) {
+  moveProbeTo(x)
+  const dot = marker.value
+  if (dot) keepInView(dot.x, dot.y)
 }
 
-/** Left and Right slide the marker and Escape removes it; Enter places or moves a marker. */
+/**
+ * Pans the view to the point when it has moved past an edge; a point with no y keeps the y view. A
+ * coordinate that one pixel cannot tell from its neighbour is not panned to, since it would stall the view.
+ */
+function keepInView(x: number, y: number | undefined) {
+  const pixel = 1 / view.s
+  if (Math.abs(x - view.cx) > size.w / 2 / view.s && x + pixel !== x) view.cx = x
+  if (y !== undefined && Math.abs(y - view.cy) > size.h / 2 / view.s && y + pixel !== y) view.cy = y
+}
+
+/** Left and Right move the marker one step and Escape removes it; Enter places or moves a marker. */
 function key(e: KeyboardEvent) {
   if (e.key === 'Enter') {
     cycleProbe()
@@ -232,9 +301,22 @@ function key(e: KeyboardEvent) {
   const direction = KEY_DIRECTION[e.key]
   if (!direction) return
   e.preventDefault()
-  const x = current.x + (direction * KEY_STEP) / view.s
-  moveProbeTo(x)
-  keepInView(x)
+  moveMarkerTo(stepBeyond(current.x, stepAt(KEY_STEP), direction))
+}
+
+/** The typed x, exactly as typed; text that is not a number is put back as it was. */
+function commitX() {
+  if (!marker.value || !xDirty.value) return
+  xDirty.value = false
+  const x = parseCoordinate(xDraft.value)
+  if (x !== undefined) moveMarkerTo(x)
+  xDraft.value = marker.value?.shown.x ?? ''
+}
+
+/** The label's × removes the point, and the canvas takes the focus so the keyboard keeps its place. */
+function removePoint() {
+  probe.value = undefined
+  canvas.value?.focus()
 }
 
 /** With no marker, Enter puts one at the view centre on the first drawable curve; with one, the next curve at the same x. */
@@ -242,7 +324,7 @@ function cycleProbe() {
   const drawable = graph.curves.filter((_, i) => curves.value[i]?.curve)
   if (!drawable.length) return
   if (!marker.value || !probe.value) {
-    probe.value = { entry: drawable[0], x: view.cx }
+    probe.value = { entry: drawable[0], x: snapToStep(view.cx, stepAt(SNAP_PIXELS)) }
     return
   }
   const next = drawable[(drawable.indexOf(probe.value.entry) + 1) % drawable.length]
@@ -276,7 +358,7 @@ function draw() {
   g.lineWidth = 1
   const ax = Math.min(h - 14, Math.max(12, py(0))) // labels stick to the edge when the axis is off screen
   const ay = Math.min(w - 4, Math.max(4, px(0)))
-  for (let x = Math.ceil(x0 / step) * step; x <= x1; x += step) {
+  for (const x of gridLines(x0, x1, step)) {
     g.strokeStyle = css('--line')
     g.beginPath()
     g.moveTo(Math.round(px(x)) + 0.5, 0)
@@ -286,7 +368,7 @@ function draw() {
     g.textAlign = 'center'
     if (Math.abs(x) > step / 2) g.fillText(String(+x.toPrecision(10)), px(x), ax + 12)
   }
-  for (let y = Math.ceil(y0 / step) * step; y <= y1; y += step) {
+  for (const y of gridLines(y0, y1, step)) {
     g.strokeStyle = css('--line')
     g.beginPath()
     g.moveTo(0, Math.round(py(y)) + 0.5)
@@ -378,9 +460,36 @@ watchEffect(() => sliders.value.forEach((n) => (params[n] ??= 1)))
       />
       <p v-if="graph.error" class="bad">{{ graph.error }}</p>
       <p v-else-if="!curves.length" class="soon">Type f(x) = x^2 or a*x^2 below and press Enter.</p>
-      <p v-if="marker" ref="readout" class="trace" :class="{ low: marker.low }" aria-live="polite">
-        {{ marker.readout }}
-      </p>
+      <div v-if="marker" ref="label" class="point-label" :style="labelStyle">
+        <span class="point-name">{{ marker.name }}</span>
+        <label class="point-x">
+          x =
+          <input
+            v-model="xDraft"
+            type="text"
+            inputmode="text"
+            @input="xDirty = true"
+            @keydown.enter="commitX"
+            @blur="commitX"
+          />
+        </label>
+        <span class="point-y">y = {{ marker.shown.y }}</span>
+        <span v-if="marker.shown.slope !== undefined" class="point-slope">
+          slope = {{ marker.shown.slope }}
+        </span>
+        <!-- the press keeps focus in the x field, so the field does not commit before the click -->
+        <button
+          type="button"
+          class="point-remove"
+          aria-label="Remove point"
+          @pointerdown.prevent
+          @mousedown.prevent
+          @click="removePoint"
+        >
+          ×
+        </button>
+      </div>
+      <p class="point-announce" aria-live="polite">{{ marker?.announcement ?? '' }}</p>
       <ul ref="curveRow" class="curves">
         <li v-for="(c, i) in curves" :key="i">
           <span class="dot" :style="{ background: c.color }" />
@@ -402,6 +511,15 @@ watchEffect(() => sliders.value.forEach((n) => (params[n] ??= 1)))
         <button type="button" aria-label="Zoom out" @click="zoom(1 / 1.5)">−</button>
         <button type="button" @click="reset">Reset</button>
       </div>
+
+      <label class="x-step">
+        x step
+        <select v-model="graph.step" class="step-select">
+          <option v-for="choice in STEP_CHOICES" :key="choice" :value="choice">
+            {{ choice === 'auto' ? 'Auto' : choice }}
+          </option>
+        </select>
+      </label>
     </div>
 
     <div v-if="sliders.length" class="sliders">

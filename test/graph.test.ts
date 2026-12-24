@@ -1,11 +1,19 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
+  gridLines,
+  gridStep,
+  isStepChoice,
   nearestCurve,
   niceStep,
+  parseCoordinate,
+  placeLabel,
   plan,
   slopeAt,
+  snapToStep,
+  stepBeyond,
   trace,
+  traceFields,
   traceReadout,
   type Sampler,
 } from '../src/graph.ts'
@@ -334,4 +342,92 @@ test('noise far below the view scale reads as zero, and x keeps the zoom decimal
 test('a tiny value far outside the zoom does not throw', () => {
   const tiny = { name: 'f', x: 1e-300, y: 1e-250, slope: 1e-250 }
   assert.doesNotThrow(() => traceReadout(tiny, 1e-300))
+})
+
+test('snapping puts x on the grid, and removes floating-point noise from the multiple', () => {
+  assert.equal(snapToStep(0.3000001, 0.1), 0.3)
+  assert.equal(snapToStep(0.7, 0.1), 0.7)
+  assert.equal(snapToStep(0.04, 0.1), 0)
+  assert.equal(snapToStep(-0.26, 0.1), -0.3)
+  assert.equal(snapToStep(1.26, 0.5), 1.5)
+  assert.equal(snapToStep(0.93, 0.2), 1)
+  assert.equal(snapToStep(0.123, 0.01), 0.12)
+  for (let k = -20; k <= 20; k++) assert.equal(snapToStep(k * 0.01 + 0.001, 0.01), k / 100)
+})
+
+test('a step moves to the next grid line in its direction, one step from a point on the grid', () => {
+  assert.equal(stepBeyond(1, 0.5, 1), 1.5)
+  assert.equal(stepBeyond(1, 0.5, -1), 0.5)
+  assert.equal(stepBeyond(0.3, 0.1, 1), 0.4)
+  assert.equal(stepBeyond(0.3, 0.1, -1), 0.2)
+  assert.equal(stepBeyond(0.37, 0.1, 1), 0.4)
+  assert.equal(stepBeyond(0.37, 0.1, -1), 0.3)
+  assert.equal(stepBeyond(0, 0.01, -1), -0.01)
+})
+
+test('a fixed step is the granularity chosen; Auto is a nice step about the given pixels wide', () => {
+  assert.equal(gridStep(0.5, 8, 1 / 40), 0.5)
+  assert.equal(gridStep('auto', 8, 1 / 40), 0.2)
+  assert.equal(gridStep('auto', 4, 1 / 40), 0.1)
+  assert.equal(gridStep('auto', 8, 1 / 4), 2)
+})
+
+test('only the offered steps and Auto are step choices', () => {
+  for (const choice of ['auto', 1, 0.5, 0.1, 0.01]) assert.ok(isStepChoice(choice))
+  for (const value of [3, '0.5', null, undefined]) assert.equal(isStepChoice(value), false)
+})
+
+test('a typed coordinate is a finite decimal number, and anything else is refused', () => {
+  assert.equal(parseCoordinate('1.5'), 1.5)
+  assert.equal(parseCoordinate(' -2 '), -2)
+  assert.equal(parseCoordinate('+.5'), 0.5)
+  assert.equal(parseCoordinate('1e-3'), 0.001)
+  assert.equal(parseCoordinate(''), undefined)
+  assert.equal(parseCoordinate('   '), undefined)
+  assert.equal(parseCoordinate('abc'), undefined)
+  assert.equal(parseCoordinate('1.2.3'), undefined)
+  assert.equal(parseCoordinate('1,5'), 1.5)
+  assert.equal(parseCoordinate('-0,25'), -0.25)
+  assert.equal(parseCoordinate('1,5,2'), undefined)
+  assert.equal(parseCoordinate('Infinity'), undefined)
+  assert.equal(parseCoordinate('1e400'), undefined)
+  assert.equal(parseCoordinate('1.'), 1)
+  assert.equal(parseCoordinate('1.2.3'), undefined)
+  assert.equal(parseCoordinate('1'.repeat(50000) + 'x'), undefined)
+})
+
+test('the x and y texts of a reading are what traceReadout joins', () => {
+  const reading = { name: 'f', x: 1.23456, y: 2, slope: undefined }
+  assert.deepEqual(traceFields(reading, 0.025), { x: '1.235', y: '2', slope: undefined })
+})
+
+const PLOT = { width: 400, height: 300 }
+const LABEL = { width: 50, height: 20 }
+
+test('a label sits right of and below its point when it fits', () => {
+  assert.deepEqual(placeLabel([100, 100], LABEL, PLOT), [110, 110])
+})
+
+test('a label flips to the left of its point at the right edge', () => {
+  assert.deepEqual(placeLabel([380, 100], LABEL, PLOT), [320, 110])
+})
+
+test('a label flips above its point at the bottom edge', () => {
+  assert.deepEqual(placeLabel([100, 290], LABEL, PLOT), [110, 260])
+})
+
+test('a point off the plot is taken to its edge, and the label stays inside the plot', () => {
+  assert.deepEqual(placeLabel([-50, 150], LABEL, PLOT), [10, 160])
+  assert.deepEqual(placeLabel([900, 900], LABEL, PLOT), [340, 270])
+})
+
+test('a label bigger than the plot sits at the top left corner', () => {
+  assert.deepEqual(placeLabel([100, 100], { width: 500, height: 400 }, PLOT), [0, 0])
+})
+
+test('grid lines are the multiples of the step in range, and end even where a step is lost to rounding', () => {
+  assert.deepEqual(gridLines(-1, 1, 0.5), [-1, -0.5, 0, 0.5, 1])
+  assert.deepEqual(gridLines(0.1, 0.2, 0.1), [0.1, 0.2])
+  const far = gridLines(5e21 - 5, 5e21 + 5, 2)
+  assert.ok(far.length > 0 && far.length <= 10)
 })
