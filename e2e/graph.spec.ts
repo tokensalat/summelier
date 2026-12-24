@@ -370,9 +370,12 @@ async function readingOf(trace: Locator): Promise<{ x: number; y: number }> {
   return { x: Number(match[1]), y: Number(match[2]) }
 }
 
-// the tap lands on the drawn curve to within a hundredth of a unit (a pixel is 1/40 unit)
+// the tap lands on the drawn curve to within one pixel: WebKit rounds tap coordinates to whole CSS px
+const ONE_PIXEL = 1 / PX_PER_UNIT
+
+// the printed x and y carry three decimals at this zoom, so y matches x squared to well within 0.005
 function expectReadsCurve(reading: { x: number; y: number }, x: number) {
-  expect(reading.x).toBeCloseTo(x, 2)
+  expect(Math.abs(reading.x - x)).toBeLessThanOrEqual(ONE_PIXEL)
   expect(reading.y).toBeCloseTo(reading.x ** 2, 2)
 }
 
@@ -477,7 +480,7 @@ for (const [name, size] of [
       }, testInfo) => {
         // known limit: a touch phone's 44px chips leave a 96px plot, shorter than the band plus the readout
         test.fixme(
-          testInfo.project.name === 'mobile' && name.startsWith('short'),
+          ['mobile', 'ios'].includes(testInfo.project.name) && name.startsWith('short'),
           'the 80px band is not enough: the 96px touch plot is covered by the readout at both ends',
         )
         await page.setViewportSize(size)
