@@ -175,9 +175,44 @@ describe('App input', () => {
 
   describe('results and errors', () => {
     it('a numeric result is shown under its input', async () => {
-      await submit('2+3')
+      await submit('1/4')
 
-      expect(readText(app.wrapper.get('.entry .num').element)).toBe('≈ 5')
+      expect(readText(app.wrapper.get('.entry .num').element)).toBe('≈ 0.25')
+    })
+
+    it('a numeric value that only repeats the exact result has no ≈ button', async () => {
+      await submit('a = 1')
+
+      expect(app.wrapper.find('.entry .num').exists()).toBe(false)
+      expect(app.wrapper.get('.entry .recall-result').attributes('aria-label')).toBe(
+        'Insert result 1',
+      )
+    })
+
+    it('with the ≈ button hidden, tapping the exact result still inserts it', async () => {
+      await submit('2+3')
+      expect(app.wrapper.find('.entry .num').exists()).toBe(false)
+
+      await app.wrapper.get('.entry .recall-result').trigger('click')
+      await flushPromises()
+
+      expect(value()).toBe('5')
+    })
+
+    it('a result with no ans still inserts its value when its ≈ button is hidden', async () => {
+      useCalcStore(app.pinia).history.push({
+        input: 'x',
+        inputTex: 'x',
+        numeric: '5',
+        symbolic: '5',
+        symbolicTex: '5',
+      })
+      await flushPromises()
+
+      await app.wrapper.get('.entry .recall-result').trigger('click')
+      await flushPromises()
+
+      expect(value()).toBe('5')
     })
 
     it('an error is shown with the message the calculator gave', async () => {

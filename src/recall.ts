@@ -1,5 +1,12 @@
 import { computed, ref, type Ref } from 'vue'
-import { endsStatement, funcOf, hasEquation, splitStatements, type Vars } from './engine.ts'
+import {
+  endsStatement,
+  funcOf,
+  hasEquation,
+  splitStatements,
+  type Entry,
+  type Vars,
+} from './engine.ts'
 
 /** Up/Down browse history only when the caret has no further line to move to. */
 export const onFirstLine = (text: string, caret: number) => !text.slice(0, caret).includes('\n')
@@ -201,6 +208,16 @@ export function inputInsert(input: string): Insert {
 export function resultInsert(piece: string): Insert {
   return (text, start, end) => pasteResultAt(text, start, end, piece)
 }
+
+/** The ≈ value repeats the exact result when both print the same, so it is not shown twice. */
+const repeatsExact = (entry: Entry) =>
+  Boolean(entry.symbolicTex) && entry.numeric === entry.symbolic
+
+export const showsNumeric = (entry: Entry) => Boolean(entry.numeric) && !repeatsExact(entry)
+
+/** What tapping the exact result inserts: its ans, or the value that a hidden ≈ button would have inserted. */
+export const exactResultPiece = (entry: Entry): string =>
+  entry.ans || (repeatsExact(entry) ? entry.numeric : '')
 
 const PLAIN_TERM = /^[\w.]+$/
 

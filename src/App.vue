@@ -12,7 +12,9 @@ import {
   pasteAt,
   inputInsert,
   pasteText,
+  exactResultPiece,
   resultInsert,
+  showsNumeric,
   useRecall,
   type Insert,
   type PasteForm,
@@ -669,28 +671,30 @@ onMounted(() => field.value?.focus())
               @click="tap($event, inputInsert(e.input))"
               v-html="tex(e.inputTex)"
             />
-            <template v-if="e.symbolicTex">
+            <div class="results">
+              <template v-if="e.symbolicTex">
+                <button
+                  v-if="exactResultPiece(e)"
+                  type="button"
+                  class="out recall-result"
+                  :aria-label="`Insert result ${exactResultPiece(e)}`"
+                  @pointerdown="pressHistory"
+                  @click="tap($event, resultInsert(exactResultPiece(e)))"
+                  v-html="tex(e.symbolicTex)"
+                />
+                <div v-else class="out" v-html="tex(e.symbolicTex)" />
+              </template>
               <button
-                v-if="e.ans"
+                v-if="showsNumeric(e)"
                 type="button"
-                class="out recall-result"
-                :aria-label="`Insert result ${e.ans}`"
+                class="out num recall-numeric"
+                :aria-label="`Insert ${e.numeric}`"
                 @pointerdown="pressHistory"
-                @click="tap($event, resultInsert(e.ans))"
-                v-html="tex(e.symbolicTex)"
-              />
-              <div v-else class="out" v-html="tex(e.symbolicTex)" />
-            </template>
-            <button
-              v-if="e.numeric"
-              type="button"
-              class="out num recall-numeric"
-              :aria-label="`Insert ${e.numeric}`"
-              @pointerdown="pressHistory"
-              @click="tap($event, resultInsert(e.numeric))"
-            >
-              ≈ {{ e.numeric }}
-            </button>
+                @click="tap($event, resultInsert(e.numeric))"
+              >
+                ≈ {{ e.numeric }}
+              </button>
+            </div>
           </template>
         </div>
       </template>

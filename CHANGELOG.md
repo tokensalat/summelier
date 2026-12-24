@@ -1,3 +1,9 @@
+## Easier-to-scan history (#31)
+
+- A result that only repeats the exact result no longer shows a second `≈` line, so `a = 1` shows `1` once.
+- A `≈` line still shows where it adds something, such as `≈ 0.25` under `1/4`.
+- Tapping the exact result still puts it in the input, including when its `≈` line is hidden.
+
 ## Trace curves on the graph (#30)
 
 - Tap a curve on the Graph tab to put a dot on it at the tapped x, with a readout of the curve, x, y and slope. A tap within about 22 px of a curve picks the nearest one; a tap on empty space clears the marker.
