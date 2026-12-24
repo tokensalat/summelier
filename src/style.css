@@ -916,6 +916,11 @@ nav button span {
   max-width: calc(100% - 12rem);
 }
 
+/* the error takes the bottom left, and the readout cannot leave the marker, so it waits until the error clears */
+.graph > .plot:has(> .bad) > .trace.low {
+  display: none;
+}
+
 /* small buttons in the bottom-right corner, lifted clear of the x-axis labels along the bottom edge */
 .zoom {
   position: absolute;

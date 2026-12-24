@@ -151,6 +151,8 @@ export type Sampler = (x: number) => number
 const SLOPE_STEP = 1e-6
 /** How far apart the slopes on either side of a point may be, relative to their size, and still be one slope. */
 const SLOPE_AGREEMENT = 1e-3
+/** Slopes smaller than this are compared against it, so a turning point (slope 0) is not a corner. */
+const SLOPE_FLOOR = 1e-2
 
 /**
  * dy/dx at x, from the points either side; undefined where the curve is not drawn on one side,
@@ -162,41 +164,42 @@ export function slopeAt(at: Sampler, x: number): number | undefined {
   if (![before, here, after].every(Number.isFinite)) return undefined
   const back = (here - before) / h
   const forward = (after - here) / h
-  const scale = Math.max(1, Math.abs(back), Math.abs(forward))
+  const scale = Math.max(Math.abs(back), Math.abs(forward), SLOPE_FLOOR)
   if (Math.abs(back - forward) > SLOPE_AGREEMENT * scale) return undefined
   return (back + forward) / 2
 }
 
-/** Points sampled across `reach` either side of the point's x, closest first. */
+/** Samples across `reach` either side of the point's x. */
 const REACH_SAMPLES = 64
 
-/** The closest distance from `[px, py]` to the drawn curve, looking only within `reach` either side. */
-function distanceTo([px, py]: Point, at: Sampler, reach: number): number {
-  let nearest = Number.POSITIVE_INFINITY
+/** The sample of the curve nearest `[px, py]`: its x and distance; infinite when nothing is drawn in reach. */
+function closestSample([px, py]: Point, at: Sampler, reach: number) {
+  let closest = { x: px, distance: Number.POSITIVE_INFINITY }
   for (let k = 0; k <= REACH_SAMPLES; k++) {
     const x = px - reach + (2 * reach * k) / REACH_SAMPLES
     const y = at(x)
-    if (Number.isFinite(y)) nearest = Math.min(nearest, Math.hypot(x - px, y - py))
+    const distance = Math.hypot(x - px, y - py)
+    if (Number.isFinite(y) && distance < closest.distance) closest = { x, distance }
   }
-  return nearest
+  return closest
 }
 
-/** Index of the curve drawn closest to `point` within `reach` (in the same units); the first wins a tie. */
+/**
+ * The curve drawn closest to `point` within `reach` (in the same units), its index and the x of the
+ * nearest point on it; the first curve wins a tie.
+ */
 export function nearestCurve(
   point: Point,
   samplers: readonly (Sampler | undefined)[],
   reach: number,
-): number | undefined {
-  let best: number | undefined
-  let bestDistance = reach
+): { index: number; x: number } | undefined {
+  let best: { index: number; x: number; distance: number } | undefined
   samplers.forEach((at, index) => {
-    const distance = at ? distanceTo(point, at, reach) : Number.POSITIVE_INFINITY
-    if (distance < bestDistance) {
-      best = index
-      bestDistance = distance
-    }
+    if (!at) return
+    const hit = closestSample(point, at, reach)
+    if (hit.distance < (best?.distance ?? reach)) best = { index, ...hit }
   })
-  return best
+  return best && { index: best.index, x: best.x }
 }
 
 export interface Reading {
@@ -206,10 +209,18 @@ export interface Reading {
   slope: number | undefined
 }
 
+/** Decimals to show a value to `SIGNIFICANT` digits, but never fewer than the zoom shows. */
+const SIGNIFICANT = 3
+function decimalsFor(value: number, unitsPerPixel: number): number {
+  const byZoom = Math.max(0, Math.ceil(-Math.log10(unitsPerPixel)) + 1)
+  if (value === 0) return byZoom
+  const bySignificance = Math.max(0, SIGNIFICANT - 1 - Math.floor(Math.log10(Math.abs(value))))
+  return Math.max(byZoom, bySignificance)
+}
+
 /** One reading as text; `unitsPerPixel` sets the decimals, so a zoomed-in view shows more of them. */
 export function traceReadout(reading: Reading, unitsPerPixel: number): string {
-  const digits = Math.max(0, Math.ceil(-Math.log10(unitsPerPixel)) + 1)
-  const shown = (value: number) => String(Number(value.toFixed(digits)))
+  const shown = (value: number) => String(Number(value.toFixed(decimalsFor(value, unitsPerPixel))))
   const y = reading.y === undefined ? 'undefined' : shown(reading.y)
   const slope = reading.slope === undefined ? '' : `, slope = ${shown(reading.slope)}`
   return `${reading.name}: x = ${shown(reading.x)}, y = ${y}${slope}`

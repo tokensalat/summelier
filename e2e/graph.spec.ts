@@ -465,34 +465,40 @@ for (const [name, size] of [
   ['phone 360x640', { width: 360, height: 640 }],
   ['short phone 390x400', { width: 390, height: 400 }],
 ] as const) {
-  for (const [placement, screenYOf] of [
-    ['high', (): number => 66],
-    // the curve only reaches down to y = -2, so the lowest point is the bottom of the plot or y = -1.5
-    ['low', (height: number): number => Math.min(height - 40, height / 2 + 60)],
-  ] as const) {
-    test(`at ${name} a marker placed ${placement} on the curve is not covered by the readout`, async ({
-      page,
-    }, testInfo) => {
-      // known limit: a touch phone's 44px chips leave a 96px plot, shorter than the band plus the readout
-      test.fixme(
-        testInfo.project.name === 'mobile' && name.startsWith('short'),
-        'the 80px band is not enough: the 96px touch plot is covered by the readout at both ends',
-      )
-      await page.setViewportSize(size)
-      await openGraphWith(page, [SHIFTED_CURVE, ...THREE_CURVES.slice(1)])
-      const canvas = await boxOf(page.locator('.plot canvas'))
-      const world = curveAtScreenY(screenYOf(canvas.height), canvas.height)
-      expect(world.y, 'the chosen point is on the curve').toBeGreaterThan(-2)
-      await tapAt(page, testInfo, await toPage(page, world))
+  for (const withError of [false, true]) {
+    for (const [placement, screenYOf] of [
+      ['high', (): number => 66],
+      // the curve only reaches down to y = -2, so the lowest point is the bottom of the plot or y = -1.5
+      ['low', (height: number): number => Math.min(height - 40, height / 2 + 60)],
+    ] as const) {
+      const cause = withError ? ' while an error shows' : ''
+      test(`at ${name} a marker placed ${placement} on the curve${cause} is not covered by the readout`, async ({
+        page,
+      }, testInfo) => {
+        // known limit: a touch phone's 44px chips leave a 96px plot, shorter than the band plus the readout
+        test.fixme(
+          testInfo.project.name === 'mobile' && name.startsWith('short'),
+          'the 80px band is not enough: the 96px touch plot is covered by the readout at both ends',
+        )
+        await page.setViewportSize(size)
+        const error = withError ? ['f(x) = ('] : []
+        await openGraphWith(page, [SHIFTED_CURVE, ...THREE_CURVES.slice(1), ...error])
+        const canvas = await boxOf(page.locator('.plot canvas'))
+        const world = curveAtScreenY(screenYOf(canvas.height), canvas.height)
+        expect(world.y, 'the chosen point is on the curve').toBeGreaterThan(-2)
+        await tapAt(page, testInfo, await toPage(page, world))
 
-      const trace = page.locator('.plot > .trace')
-      await expect(trace).toBeVisible()
-      const reading = await readingOf(trace)
-      const marker = await toPage(page, { x: reading.x, y: reading.x ** 2 - 2 })
-      expect(covers(await boxOf(trace), marker), 'readout covers the marker').toBe(false)
-      await expectOverlaysApart(page)
-      if (placement === 'high') await expect(trace).toHaveClass(/\blow\b/)
-      else await expect(trace).not.toHaveClass(/\blow\b/)
-    })
+        const trace = page.locator('.plot > .trace')
+        await expectOverlaysApart(page)
+        // a high marker's readout would need the bottom left, where the error sits, so it waits for the error to clear
+        if (withError && placement === 'high') return expect(trace).toBeHidden()
+        await expect(trace).toBeVisible()
+        const reading = await readingOf(trace)
+        const marker = await toPage(page, { x: reading.x, y: reading.x ** 2 - 2 })
+        expect(covers(await boxOf(trace), marker), 'readout covers the marker').toBe(false)
+        if (placement === 'high') await expect(trace).toHaveClass(/\blow\b/)
+        else await expect(trace).not.toHaveClass(/\blow\b/)
+      })
+    }
   }
 }

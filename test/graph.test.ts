@@ -247,8 +247,8 @@ test('slope is undefined where 1/x is undefined, and -1/4 at x = 2', () => {
 
 test('the nearest curve within reach is the one with the closest point', () => {
   const samplers = [sampler('x+3'), sampler('x')]
-  assert.equal(nearestCurve([0, 0.4], samplers, 1), 1)
-  assert.equal(nearestCurve([0, 2.4], samplers, 1), 0)
+  assert.equal(nearestCurve([0, 0.4], samplers, 1)?.index, 1)
+  assert.equal(nearestCurve([0, 2.4], samplers, 1)?.index, 0)
 })
 
 test('no curve is nearest when every curve is out of reach or undrawn', () => {
@@ -258,7 +258,7 @@ test('no curve is nearest when every curve is out of reach or undrawn', () => {
 })
 
 test('a curve that is undefined near the point is skipped for the next one', () => {
-  assert.equal(nearestCurve([0, 0], [sampler('1/x'), sampler('x')], 1), 1)
+  assert.equal(nearestCurve([0, 0], [sampler('1/x'), sampler('x')], 1)?.index, 1)
 })
 
 test('a reading is name, x, y and slope, rounded to the precision the zoom shows', () => {
@@ -275,9 +275,34 @@ test('the slope is left out of a reading when it is undefined, and y shows undef
   assert.equal(traceReadout({ name: 'g', x: 0, y: 1, slope: undefined }, 1), 'g: x = 0, y = 1')
 })
 
-test('a reading rounds to a whole number when zoomed far out', () => {
+test('a reading rounds to whole numbers when zoomed far out, but keeps a small value to three digits', () => {
   assert.equal(
     traceReadout({ name: 'h', x: 1234.5, y: 0.4, slope: 0 }, 100),
-    'h: x = 1235, y = 0, slope = 0',
+    'h: x = 1235, y = 0.4, slope = 0',
   )
+})
+
+test('the marker goes to the x where the curve is closest to the tap, not the tapped x', () => {
+  const hit = nearestCurve([1, 1.2], [sampler('x')], 1)
+  assert.ok(hit && Math.abs(hit.x - 1.1) < 0.05)
+})
+
+test('near an asymptote the nearest point is on the steep branch, not at the tapped x', () => {
+  const hit = nearestCurve([1.5, 10], [sampler('tan(x)')], 1)
+  assert.ok(hit && Math.abs(hit.x - Math.atan(10)) < 0.05)
+})
+
+test('the turning point of a parabola has slope zero, not undefined', () => {
+  assert.ok(Math.abs(slopeAt(sampler('x^2'), 0)!) < 1e-6)
+})
+
+test('an abs corner with a tiny slope is still a corner, not a flat line', () => {
+  assert.equal(slopeAt(sampler('abs(x)/3000'), 0), undefined)
+})
+
+test('a tiny slope or value keeps significant digits even when zoomed out', () => {
+  const reading = { name: 'k', x: 1, y: 1 / 3000, slope: 1 / 3000 }
+  assert.equal(traceReadout(reading, 100), 'k: x = 1, y = 0.000333, slope = 0.000333')
+  const small = { name: 'm', x: 1, y: 0.0004, slope: 0.0004 }
+  assert.equal(traceReadout(small, 0.025), 'm: x = 1, y = 0.0004, slope = 0.0004')
 })
