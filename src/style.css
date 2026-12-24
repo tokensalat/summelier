@@ -58,7 +58,8 @@ label {
 }
 
 /* visually hidden, still announced: for screen-reader-only live regions */
-.sronly {
+.sronly,
+.point-announce {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -939,33 +940,74 @@ nav button span {
   outline-offset: 2px;
 }
 
-/* the readout sits under the curve row, clear of the zoom group and the bottom-left message; the marker's curve is still visible beside it */
-.graph > .plot > .trace {
+/* the point readout: a compact card beside the marker, its left and top set by GraphTab; the panel colour keeps it readable over the curves */
+.plot > .point-label {
   position: absolute;
-  top: 2.4rem;
-  left: 0.4rem;
-  z-index: 1;
+  z-index: 3;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.15rem 0.5rem;
   box-sizing: border-box;
-  max-width: calc(100% - 6rem);
-  margin: 0;
-  padding: 0.2rem 0.5rem;
+  max-width: calc(100% - 0.8rem);
+  padding: 0.2rem 0.2rem 0.2rem 0.5rem;
+  border: 1px solid var(--line);
   border-radius: var(--radius);
   background: var(--panel);
+  color: var(--text);
   font-family: ui-monospace, monospace;
   font-size: 0.8rem;
-  pointer-events: none;
+  white-space: nowrap;
+  pointer-events: auto;
 }
 
-/* a marker in the top band (see READOUT_BAND in GraphTab) would sit under the readout, so the readout drops to the bottom left */
-.graph > .plot > .trace.low {
-  top: auto;
-  bottom: 0.4rem;
-  max-width: calc(100% - 12rem);
+.point-name {
+  max-width: 9rem;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
 }
 
-/* the error takes the bottom left, and the readout cannot leave the marker, so it waits until the error clears */
-.graph > .plot:has(> .bad) > .trace.low {
-  display: none;
+/* a label is absolute by the global rule; here it sits in the readout's flow */
+.point-x {
+  position: static;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.plot .point-x input {
+  flex: none;
+  box-sizing: border-box;
+  width: 4.5rem;
+  padding: 0.1rem 0.3rem;
+  font-family: inherit;
+  font-size: 0.8rem;
+}
+
+/* the × reads as a button: the rose chip colour of a curve's remove button */
+.point-remove {
+  flex: none;
+  padding: 0 0.4rem;
+  border: 1px solid var(--rose);
+  border-radius: var(--radius);
+  background: var(--rose);
+  color: var(--rose-ink);
+  font: inherit;
+  font-size: 1rem;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.point-remove:hover {
+  border-color: var(--rose-ink);
+  background: var(--rose-ink);
+  color: var(--panel);
+}
+
+.point-remove:focus-visible {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: 2px;
 }
 
 /* small buttons in the bottom-right corner, lifted clear of the x-axis labels along the bottom edge */
@@ -976,6 +1018,34 @@ nav button span {
   z-index: 1;
   display: flex;
   gap: 0.4rem;
+}
+
+/* the step sits in the bottom-right column above the zoom group (2.75rem tall on touch), clear of the x-axis labels and the bottom-left message */
+.plot > .x-step {
+  position: absolute;
+  left: auto; /* the global label rule parks labels off screen with a left offset */
+  right: 0.4rem;
+  bottom: 4.9rem;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.15rem 0.3rem 0.15rem 0.45rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--dim);
+  font-size: 0.8rem;
+}
+
+.step-select {
+  padding: 0.1rem 0.2rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.8rem;
 }
 
 /* one slim line per slider: the list shows two and scrolls the rest */
@@ -1181,9 +1251,19 @@ nav button span {
     --slider-row: 2.75rem;
   }
 
-  /* the 44px curve chips make the curve row taller, so the readout drops below it */
-  .graph > .plot > .trace {
-    top: 3.6rem;
+  .point-remove {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+  }
+
+  .step-select {
+    min-height: 2.75rem;
+  }
+
+  /* a field under 16px makes iOS zoom in on focus */
+  .plot .point-x input,
+  .step-select {
+    font-size: 1rem;
   }
 
   /* the finder sits above the dock (hint, key rows, prompt): 16.25rem of room keeps its top edge on screen from 480px tall */
@@ -1280,6 +1360,16 @@ nav button span {
 
 :root[data-short] .zoom [aria-label^='Zoom'] {
   display: none;
+}
+
+/* the zoom group is up top here, so the step hangs under Reset in the same right-hand column; the plot is too short for a touch-height select */
+:root[data-short] .plot > .x-step {
+  top: 3.2rem;
+  bottom: auto;
+}
+
+:root[data-short] .step-select {
+  min-height: 0;
 }
 
 :root[data-short] .curves {

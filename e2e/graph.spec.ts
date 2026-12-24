@@ -169,13 +169,13 @@ const isInside = (inner: Box, outer: Box) =>
   inner.x + inner.width <= outer.x + outer.width &&
   inner.y + inner.height <= outer.y + outer.height
 
-// the plot's overlays, as the page lays them out right now (only visible ones)
+// the plot's fixed overlays, as the page lays them out right now (only visible ones); the point's
+// label moves with its dot, so it is only checked to sit inside the plot
 async function visibleOverlays(page: Page): Promise<Record<string, Box>> {
   const candidates: Record<string, Locator> = {
     curves: page.locator('.curves'),
     zoom: page.locator('.zoom'),
     message: page.locator('.plot > .bad, .plot > .soon'),
-    trace: page.locator('.plot > .trace'),
   }
   const overlays: Record<string, Box> = {}
   for (const [name, locator] of Object.entries(candidates)) {
@@ -309,8 +309,9 @@ for (const [state, expressions] of [
 
 // the view starts at 40 px per unit, centred on the origin (see GraphTab's reset)
 const PX_PER_UNIT = 40
-// a point on f(x) = x^2 that sits near the middle of the plot, clear of the curve list at the top
-const ON_CURVE: Point = { x: 0.5, y: 0.25 }
+// a point on f(x) = x^2 that sits near the middle of the plot, clear of the curve list at the top;
+// x = 0.4 is on the Auto step at this zoom (0.2), so a tap there places the point exactly
+const ON_CURVE: Point = { x: 0.4, y: 0.16 }
 // empty space: far from every curve and clear of the zoom group
 const EMPTY: Point = { x: -3, y: -1 }
 
@@ -362,9 +363,9 @@ async function dragAlong(page: Page, testInfo: TestInfo, from: Point, to: Point)
   await page.mouse.up()
 }
 
-// the readout's x and y, as printed: "f: x = 0.5, y = 0.25, slope = 1"
-async function readingOf(trace: Locator): Promise<{ x: number; y: number }> {
-  const text = (await trace.textContent()) ?? ''
+// the reading's x and y, as the screen reader announces it: "f: x = 0.4, y = 0.16, slope = 0.8"
+async function readingOf(page: Page): Promise<{ x: number; y: number }> {
+  const text = (await page.locator('.point-announce').textContent()) ?? ''
   const match = /x = (-?[\d.]+), y = (-?[\d.]+)/.exec(text)
   if (!match) throw new Error(`no reading in "${text}"`)
   return { x: Number(match[1]), y: Number(match[2]) }
@@ -393,33 +394,33 @@ for (const [name, size] of Object.entries(TRACE_SIZES)) {
 
     await tapAt(page, testInfo, await toPage(page, ON_CURVE))
 
-    const trace = page.locator('.plot > .trace')
-    await expect(trace).toBeVisible()
-    expectReadsCurve(await readingOf(trace), 0.5)
+    const label = page.locator('.plot > .point-label')
+    await expect(label).toBeVisible()
+    expectReadsCurve(await readingOf(page), 0.4)
+    await expectInside(label, page.locator('.plot'))
     await expectOverlaysApart(page)
   })
 }
 
-test('dragging the dot slides the readout along its curve', async ({ page }, testInfo) => {
+test('dragging the dot slides the point along its curve', async ({ page }, testInfo) => {
   await openGraphWith(page, ['f(x) = x^2'])
   await tapAt(page, testInfo, await toPage(page, ON_CURVE))
-  const trace = page.locator('.plot > .trace')
-  expectReadsCurve(await readingOf(trace), 0.5)
+  expectReadsCurve(await readingOf(page), 0.4)
 
   const dot = await toPage(page, ON_CURVE)
   await dragAlong(page, testInfo, dot, { x: dot.x + PX_PER_UNIT, y: dot.y })
 
-  expectReadsCurve(await readingOf(trace), 1.5)
+  expectReadsCurve(await readingOf(page), 1.4)
 })
 
 test('a tap on empty space dismisses the readout', async ({ page }, testInfo) => {
   await openGraphWith(page, ['f(x) = x^2'])
   await tapAt(page, testInfo, await toPage(page, ON_CURVE))
-  await expect(page.locator('.plot > .trace')).toHaveCount(1)
+  await expect(page.locator('.plot > .point-label')).toHaveCount(1)
 
   await tapAt(page, testInfo, await toPage(page, EMPTY))
 
-  await expect(page.locator('.plot > .trace')).toHaveCount(0)
+  await expect(page.locator('.plot > .point-label')).toHaveCount(0)
 })
 
 test('a pinch on the curve places no marker', async ({ page }, testInfo) => {
@@ -438,7 +439,7 @@ test('a pinch on the curve places no marker', async ({ page }, testInfo) => {
   }
   await touch('touchEnd', [])
 
-  await expect(page.locator('.plot > .trace')).toHaveCount(0)
+  await expect(page.locator('.plot > .point-label')).toHaveCount(0)
 })
 
 test('the graph canvas shows a focus ring when focused from the keyboard', async ({ page }) => {
@@ -491,16 +492,13 @@ for (const [name, size] of [
         expect(world.y, 'the chosen point is on the curve').toBeGreaterThan(-2)
         await tapAt(page, testInfo, await toPage(page, world))
 
-        const trace = page.locator('.plot > .trace')
+        const label = page.locator('.plot > .point-label')
         await expectOverlaysApart(page)
-        // a high marker's readout would need the bottom left, where the error sits, so it waits for the error to clear
-        if (withError && placement === 'high') return expect(trace).toBeHidden()
-        await expect(trace).toBeVisible()
-        const reading = await readingOf(trace)
+        await expect(label).toBeVisible()
+        await expectInside(label, page.locator('.plot'))
+        const reading = await readingOf(page)
         const marker = await toPage(page, { x: reading.x, y: reading.x ** 2 - 2 })
-        expect(covers(await boxOf(trace), marker), 'readout covers the marker').toBe(false)
-        if (placement === 'high') await expect(trace).toHaveClass(/\blow\b/)
-        else await expect(trace).not.toHaveClass(/\blow\b/)
+        expect(covers(await boxOf(label), marker), 'label covers the marker').toBe(false)
       })
     }
   }
