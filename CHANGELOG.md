@@ -1,3 +1,11 @@
+## More room for the graph (#28)
+
+- The graph fills the panel, and the page no longer scrolls inside it.
+- Zoom and Reset are small buttons in the corner of the graph.
+- The function list is one row over the top of the graph that scrolls sideways.
+- Each slider is one slim line, and with many sliders only the slider area scrolls.
+- On a phone, the Graph tab hides the variable bar and the idle keyboard hint. A pending leader command still shows its hint.
+
 ## Define functions of t, m, s and b (#27)
 
 - A function can take `t`, `m`, `s` or `b` as a parameter, as in `f(t)=2t+1`, `f(t)=t^2+1`, `f(t)=sin(t)`, `f(t)=e^(-t)` or `g(m,s)=m/s`. Its definition shows the formula without a made-up number, and calling it, as in `f(2)` or `g(6 m, 2 s)`, gives the value with its units.

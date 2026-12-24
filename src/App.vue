@@ -573,7 +573,7 @@ onMounted(() => field.value?.focus())
 </script>
 
 <template>
-  <div class="calc">
+  <div class="calc" :class="{ 'on-graph': onGraph }">
     <header>
       <div>
         <h1><img :src="logo" alt="" />Summelier</h1>

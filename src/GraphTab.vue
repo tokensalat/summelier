@@ -158,50 +158,53 @@ watchEffect(() => sliders.value.forEach((n) => (params[n] ??= 1)))
 
 <template>
   <div class="graph">
-    <p v-if="graph.error" class="bad">{{ graph.error }}</p>
-    <p v-else-if="!curves.length" class="soon">Type f(x) = x^2 or a*x^2 below and press Enter.</p>
-    <ul class="curves">
-      <li v-for="(c, i) in curves" :key="i">
-        <span class="dot" :style="{ background: c.color }" />
-        <code>{{ c.src }}</code>
-        <small v-if="c.error" class="bad">{{ c.error }}</small>
-        <button
-          type="button"
-          class="chip del"
-          :aria-label="`Remove ${c.src}`"
-          @click="graph.remove(i)"
-        >
-          ×
-        </button>
-      </li>
-    </ul>
+    <div class="plot">
+      <canvas
+        ref="canvas"
+        aria-label="Graph"
+        @pointerdown="down"
+        @pointermove="move"
+        @pointerup="up"
+        @pointercancel="up"
+        @wheel.prevent="wheel"
+      />
+      <p v-if="graph.error" class="bad">{{ graph.error }}</p>
+      <p v-else-if="!curves.length" class="soon">Type f(x) = x^2 or a*x^2 below and press Enter.</p>
+      <ul class="curves">
+        <li v-for="(c, i) in curves" :key="i">
+          <span class="dot" :style="{ background: c.color }" />
+          <code>{{ c.src }}</code>
+          <small v-if="c.error" class="bad">{{ c.error }}</small>
+          <button
+            type="button"
+            class="chip del"
+            :aria-label="`Remove ${c.src}`"
+            @click="graph.remove(i)"
+          >
+            ×
+          </button>
+        </li>
+      </ul>
 
-    <canvas
-      ref="canvas"
-      aria-label="Graph"
-      @pointerdown="down"
-      @pointermove="move"
-      @pointerup="up"
-      @pointercancel="up"
-      @wheel.prevent="wheel"
-    />
-
-    <div class="zoom">
-      <button type="button" aria-label="Zoom in" @click="zoom(1.5)">+</button>
-      <button type="button" aria-label="Zoom out" @click="zoom(1 / 1.5)">−</button>
-      <button type="button" @click="reset">Reset</button>
+      <div class="zoom">
+        <button type="button" aria-label="Zoom in" @click="zoom(1.5)">+</button>
+        <button type="button" aria-label="Zoom out" @click="zoom(1 / 1.5)">−</button>
+        <button type="button" @click="reset">Reset</button>
+      </div>
     </div>
 
-    <div v-for="n in sliders" :key="n" class="slider">
-      <span>{{ n }} = {{ params[n] }}</span>
-      <input
-        v-model.number="params[n]"
-        type="range"
-        min="-10"
-        max="10"
-        step="0.1"
-        :aria-label="n"
-      />
+    <div v-if="sliders.length" class="sliders">
+      <div v-for="n in sliders" :key="n" class="slider">
+        <span>{{ n }} = {{ params[n] }}</span>
+        <input
+          v-model.number="params[n]"
+          type="range"
+          min="-10"
+          max="10"
+          step="0.1"
+          :aria-label="n"
+        />
+      </div>
     </div>
   </div>
 </template>
