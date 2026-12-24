@@ -199,6 +199,18 @@ describe('App input', () => {
       expect(value()).toBe('5')
     })
 
+    it('with the ≈ button hidden, tapping the result inserts the value, not the typed expression', async () => {
+      await submit('5 km / 3 hour')
+      const { numeric } = useCalcStore(app.pinia).history[0]
+      expect(app.wrapper.find('.entry .num').exists()).toBe(false)
+
+      await app.wrapper.get('.entry .recall-result').trigger('click')
+      await flushPromises()
+
+      expect(value()).toContain(numeric)
+      expect(value()).not.toContain('5 km')
+    })
+
     it('a result with no ans still inserts its value when its ≈ button is hidden', async () => {
       useCalcStore(app.pinia).history.push({
         input: 'x',

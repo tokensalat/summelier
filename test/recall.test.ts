@@ -332,3 +332,13 @@ test('an exact result that differs from the value and has no ans has nothing to 
     '',
   )
 })
+
+test('when the ≈ value is hidden, the exact result inserts the value rather than its ans', () => {
+  const hidden = entry({
+    numeric: '1.6666666666667 km / hour',
+    symbolic: '1.6666666666667 km / hour',
+    symbolicTex: '1.6666666666667\\,\\text{km}/\\text{hour}',
+    ans: '((5 km) / (3 hour))',
+  })
+  assert.equal(exactResultPiece(hidden), '1.6666666666667 km / hour')
+})

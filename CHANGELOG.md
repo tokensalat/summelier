@@ -2,7 +2,7 @@
 
 - A result that only repeats the exact result no longer shows a second `≈` line, so `a = 1` shows `1` once.
 - A `≈` line still shows where it adds something, such as `≈ 0.25` under `1/4`.
-- Tapping the exact result still puts it in the input, including when its `≈` line is hidden.
+- Tapping the exact result still puts it in the input. When its `≈` line is hidden, it inserts the value, such as `1.6666666666667 km / hour`, not the typed `5 km / 3 hour`.
 
 ## Trace curves on the graph (#30)
 

@@ -215,9 +215,9 @@ const repeatsExact = (entry: Entry) =>
 
 export const showsNumeric = (entry: Entry) => Boolean(entry.numeric) && !repeatsExact(entry)
 
-/** What tapping the exact result inserts: its ans, or the value that a hidden ≈ button would have inserted. */
+/** What tapping the exact result inserts: the value its hidden ≈ button would have given, else its ans. */
 export const exactResultPiece = (entry: Entry): string =>
-  entry.ans || (repeatsExact(entry) ? entry.numeric : '')
+  repeatsExact(entry) && entry.numeric ? entry.numeric : (entry.ans ?? '')
 
 const PLAIN_TERM = /^[\w.]+$/
 

@@ -143,6 +143,21 @@ for (const viewport of VIEWPORTS) {
     expect(row.x).toBeGreaterThanOrEqual(panel.x - PIXEL_SLACK)
   })
 
+  test(`history pieces never scroll vertically, so a swipe over them scrolls the history at ${size}`, async ({
+    page,
+  }) => {
+    const entries = await enterHistory(page, viewport)
+
+    for (const index of [...ROW_INDEXES, LONG_INDEX, MATRIX_INDEX]) {
+      const pieces = entries.nth(index).locator('.in, .results > *')
+      for (const piece of await pieces.all()) {
+        expect(await piece.evaluate((el) => getComputedStyle(el).overflowY)).toMatch(
+          /^(hidden|clip)$/,
+        )
+      }
+    }
+  })
+
   test(`the typed input in history is large enough to read at ${size}`, async ({ page }) => {
     const entries = await enterHistory(page, viewport)
 
