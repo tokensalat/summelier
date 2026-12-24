@@ -2,6 +2,7 @@
 import { computed, onMounted, reactive, ref, useTemplateRef, watch, watchEffect } from 'vue'
 import {
   gridLines,
+  gridPointOn,
   gridStep,
   nearestCurve,
   niceStep,
@@ -16,6 +17,7 @@ import {
   traceFields,
   traceReadout,
   type Curve,
+  type Rect,
   type Sampler,
 } from './graph'
 import { useCalcStore } from './stores/calc'
@@ -101,26 +103,53 @@ const marker = computed(() => {
   }
 })
 
-// the label's size, measured once drawn, so that it can be kept inside the plot
+// the controls over the plot, measured where they change, so the label can keep clear of them
+const plotEl = useTemplateRef('plot')
+const obstacles = ref<Rect[]>([])
+const CONTROLS = ':scope > .curves, :scope > .zoom, :scope > .x-step, :scope > .bad, :scope > .soon'
+function measureObstacles() {
+  const plot = plotEl.value
+  if (!plot) return
+  const origin = plot.getBoundingClientRect()
+  obstacles.value = [...plot.querySelectorAll<HTMLElement>(CONTROLS)]
+    .filter((el) => el.getClientRects().length > 0)
+    .map((el) => {
+      const r = el.getBoundingClientRect()
+      return { x: r.left - origin.left, y: r.top - origin.top, width: r.width, height: r.height }
+    })
+}
+// the controls change with the curves and the error message; the plot's own resize is seen in onMounted
+watch([curves, () => graph.error], measureObstacles, { flush: 'post' })
+
+// the label's size, kept current as it changes (its x field grows with the value typed into it)
 const labelEl = useTemplateRef('label')
 const labelBox = reactive({ width: 0, height: 0 })
+const measureLabel = () => {
+  const el = labelEl.value
+  if (!el) return
+  labelBox.width = el.offsetWidth
+  labelBox.height = el.offsetHeight
+}
+const labelSize = new ResizeObserver(measureLabel)
 watch(
-  marker,
-  () => {
-    const el = labelEl.value
-    if (!el) return
-    labelBox.width = el.offsetWidth
-    labelBox.height = el.offsetHeight
+  labelEl,
+  (el, before) => {
+    if (before) labelSize.unobserve(before)
+    if (el) labelSize.observe(el)
   },
   { flush: 'post' },
 )
 
-// beside the dot, or on the middle row when the curve has no y there; kept inside the plot
+// beside the dot, or on the middle row when the curve has no y there; kept inside the plot and clear of the controls
 const labelStyle = computed(() => {
   const dot = marker.value
   if (!dot) return {}
   const screen = toScreen(dot.x, dot.y ?? view.cy)
-  const [left, top] = placeLabel([screen.x, screen.y], labelBox, { width: size.w, height: size.h })
+  const [left, top] = placeLabel([screen.x, screen.y], labelBox, {
+    width: size.w,
+    height: size.h,
+    obstacles: obstacles.value,
+  })
   return { left: `${left}px`, top: `${top}px` }
 })
 
@@ -250,12 +279,26 @@ function placeProbe(p: { x: number; y: number }) {
       span: size.h / view.s,
     },
   )
-  probe.value = hit && { entry: graph.curves[hit.index], x: snappedX(hit.index, hit.x, p) }
+  const x = hit && tapX(hit.index, hit.x, p)
+  probe.value = hit && x !== undefined ? { entry: graph.curves[hit.index], x } : undefined
+  const dot = marker.value
+  if (dot) keepInView(dot.x, dot.y)
 }
 
 /**
- * The x a tap on a curve places the point at: the snapped x where the curve is drawn and the snapped
- * point is within reach of the tap, otherwise the tapped x itself.
+ * The x a tap on a curve places the point at. A fixed step always lands on its grid, at the nearest
+ * multiple the curve is drawn at, or nowhere; Auto snaps when it can.
+ */
+function tapX(index: number, x: number, tap: { x: number; y: number }): number | undefined {
+  const f = curves.value[index]?.curve
+  const step = graph.step
+  if (f && step !== 'auto') return gridPointOn(x, step, (v) => f.at(v, params))
+  return snappedX(index, x, tap)
+}
+
+/**
+ * The Auto x a tap places the point at: the snapped x where the curve is drawn and the snapped point
+ * is within reach of the tap, otherwise the tapped x itself.
  */
 function snappedX(index: number, x: number, tap: { x: number; y: number }): number {
   const snapped = snapToStep(x, stepAt(SNAP_PIXELS))
@@ -275,6 +318,23 @@ function moveMarkerTo(x: number) {
   const dot = marker.value
   if (dot) keepInView(dot.x, dot.y)
 }
+
+const probeSampler = (): Sampler | undefined => {
+  if (!probe.value) return undefined
+  const index = graph.curves.indexOf(probe.value.entry)
+  return index < 0 ? undefined : samplerOf(curves.value[index]?.curve)
+}
+
+// choosing a fixed step puts the point on its grid at once; Auto leaves it where it is
+watch(
+  () => graph.step,
+  (step) => {
+    const sample = probeSampler()
+    if (step === 'auto' || !probe.value || !sample) return
+    const x = gridPointOn(probe.value.x, step, sample)
+    if (x !== undefined) moveMarkerTo(x)
+  },
+)
 
 /**
  * Pans the view to the point when it has moved past an edge; a point with no y keeps the y view. A
@@ -417,6 +477,7 @@ onMounted(() => {
     size.w = el.clientWidth
     size.h = el.clientHeight
   }).observe(el)
+  new ResizeObserver(measureObstacles).observe(plotEl.value!)
   watchEffect(draw, { flush: 'post' })
 })
 
@@ -446,7 +507,7 @@ watchEffect(() => sliders.value.forEach((n) => (params[n] ??= 1)))
 
 <template>
   <div class="graph">
-    <div class="plot">
+    <div ref="plot" class="plot">
       <canvas
         ref="canvas"
         tabindex="0"

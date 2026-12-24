@@ -305,6 +305,22 @@ export function snapToStep(x: number, step: number): number {
   return gridValue(Math.round(x / step), step)
 }
 
+/** How many steps either side of the nearest multiple a tap on a fixed step looks for a drawn point. */
+const GRID_SEARCH = 2
+
+/**
+ * The multiple of `step` nearest x where `at` is drawn, looking GRID_SEARCH steps either side; undefined
+ * when none nearby is drawn. Keeps a tap on 1/x, where x = 0 is not drawn, on the grid.
+ */
+export function gridPointOn(x: number, step: number, at: Sampler): number | undefined {
+  const nearest = snapToStep(x, step)
+  const offsets = Array.from({ length: 2 * GRID_SEARCH + 1 }, (_, i) => i - GRID_SEARCH)
+  const multiples = offsets
+    .map((k) => snapToStep(nearest + k * step, step))
+    .sort((a, b) => Math.abs(a - x) - Math.abs(b - x))
+  return multiples.find((m) => Number.isFinite(at(m)))
+}
+
 /** The multiple of `step` one step beyond x in `direction`; a point already on the grid moves by one step. */
 export function stepBeyond(x: number, step: number, direction: 1 | -1): number {
   const ratio = x / step
@@ -330,18 +346,115 @@ export interface Box {
 
 /** The gap between a point and its label, clear of the dot's radius. */
 const LABEL_GAP = 10
+/** Half the dot's size, with a pixel to spare: the footprint a label should not cover. */
+const DOT_HALF = 6
+
+export interface Rect extends Box {
+  x: number
+  y: number
+}
+
+/** The plot a label goes in, and the controls laid over it that the label should not cover. */
+export interface LabelArea extends Box {
+  obstacles: readonly Rect[]
+}
 
 const clamp = (value: number, low: number, high: number) => Math.max(low, Math.min(high, value))
 
+const overlapArea = (a: Rect, b: Rect) =>
+  Math.max(0, Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x)) *
+  Math.max(0, Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y))
+
+const insideArea = (rect: Rect, area: Box) =>
+  rect.x >= 0 &&
+  rect.y >= 0 &&
+  rect.x + rect.width <= area.width &&
+  rect.y + rect.height <= area.height
+
+/** The four corners beside a point, in order of preference: right and below, then flipped on each axis. */
+function cornerSpots(point: Point, label: Box): Point[] {
+  const [right, left] = [point[0] + LABEL_GAP, point[0] - LABEL_GAP - label.width]
+  const [below, above] = [point[1] + LABEL_GAP, point[1] - LABEL_GAP - label.height]
+  return [
+    [right, below],
+    [left, below],
+    [right, above],
+    [left, above],
+  ]
+}
+
+/** Spots that line the label up with the point or with a control's edges, once the corners are taken. */
+function edgeSpots(point: Point, label: Box, obstacles: readonly Rect[]): Point[] {
+  const xs = [point[0] + LABEL_GAP, point[0] - LABEL_GAP - label.width]
+  const ys = [point[1] + LABEL_GAP, point[1] - LABEL_GAP - label.height]
+  for (const o of obstacles) {
+    xs.push(
+      o.x - LABEL_GAP - label.width,
+      o.x + o.width + LABEL_GAP,
+      o.x,
+      o.x + o.width - label.width,
+    )
+    ys.push(
+      o.y - LABEL_GAP - label.height,
+      o.y + o.height + LABEL_GAP,
+      o.y,
+      o.y + o.height - label.height,
+    )
+  }
+  return xs.flatMap((x) => ys.map((y): Point => [x, y]))
+}
+
+/** Nearer spots first, so a label that has to move stays close to its point. */
+function byDistanceTo(point: Point, label: Box) {
+  const distance = ([x, y]: Point) =>
+    Math.hypot(x + label.width / 2 - point[0], y + label.height / 2 - point[1])
+  return (a: Point, b: Point) => distance(a) - distance(b)
+}
+
+interface Spot {
+  shown: Rect
+  fits: boolean
+  coversDot: boolean
+  overlap: number
+}
+
+/** Negative when `a` is the better spot: off the dot, then with less of a control covered, then inside the plot. */
+const compareSpots = (a: Spot, b: Spot) =>
+  Number(a.coversDot) - Number(b.coversDot) ||
+  a.overlap - b.overlap ||
+  Number(!a.fits) - Number(!b.fits)
+
 /**
- * The top-left corner of a label beside a point: right of and below it, flipped to the left or above
- * where that would leave the plot, and kept inside the plot either way.
+ * The top-left corner of a label beside a point. Corners come first, so today's placement stays when
+ * it is free; then the spots along the controls' edges, nearest first. A spot over the dot loses, then
+ * the spot covering least of a control wins, and a spot pushed inside the plot loses a tie to one that fits.
  */
-export function placeLabel(point: Point, label: Box, plot: Box): Point {
-  const [px, py] = [clamp(point[0], 0, plot.width), clamp(point[1], 0, plot.height)]
-  const right = px + LABEL_GAP
-  const below = py + LABEL_GAP
-  const x = right + label.width <= plot.width ? right : px - LABEL_GAP - label.width
-  const y = below + label.height <= plot.height ? below : py - LABEL_GAP - label.height
-  return [clamp(x, 0, plot.width - label.width), clamp(y, 0, plot.height - label.height)]
+export function placeLabel(point: Point, label: Box, area: LabelArea): Point {
+  const [px, py] = [clamp(point[0], 0, area.width), clamp(point[1], 0, area.height)]
+  const dot: Rect = {
+    x: px - DOT_HALF,
+    y: py - DOT_HALF,
+    width: 2 * DOT_HALF,
+    height: 2 * DOT_HALF,
+  }
+  const spots = [
+    ...cornerSpots([px, py], label),
+    ...edgeSpots([px, py], label, area.obstacles).sort(byDistanceTo([px, py], label)),
+  ]
+  const scored = spots.map(([x, y]): Spot => {
+    const rect: Rect = { x, y, width: label.width, height: label.height }
+    const shown: Rect = {
+      ...rect,
+      x: clamp(x, 0, area.width - label.width),
+      y: clamp(y, 0, area.height - label.height),
+    }
+    return {
+      shown,
+      fits: insideArea(rect, area),
+      coversDot: overlapArea(shown, dot) > 0,
+      overlap: area.obstacles.reduce((sum, o) => sum + overlapArea(shown, o), 0),
+    }
+  })
+  const best = scored.reduce((a, b) => (compareSpots(b, a) < 0 ? b : a))
+  return [best.shown.x, best.shown.y]
 }

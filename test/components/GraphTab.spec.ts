@@ -699,25 +699,52 @@ describe('Graph tab', () => {
       expect(dotCentre(drawn)![0]).toBeCloseTo(200, 5)
     })
 
-    it('a tap whose snapped x has no curve keeps the tapped x', async () => {
+    it('a tap on a fixed step lands on the nearest grid point the curve is drawn at', async () => {
       await enterOnGraph('1/x')
       await app.wrapper.get('select.step-select').setValue('1')
 
-      // the tap is on 1/x at x = 0.4; a step of 1 would snap it to 0, where 1/x is undefined
+      // the tap is on 1/x at x = 0.4; a step of 1 would snap it to 0, where 1/x is undefined, so the point goes to 1
       await drawnBy(async () => tap([216, 50]))
 
-      expect(Number((xField().element as HTMLInputElement).value)).toBeCloseTo(0.4, 2)
+      expect(Number((xField().element as HTMLInputElement).value)).toBe(1)
     })
 
-    it('a tap whose snapped point is farther than the tap reach keeps the tapped x', async () => {
+    it('a tap on a fixed step is on the grid even when the tap reach would not reach it', async () => {
       await enterOnGraph('f(x) = x')
       await app.wrapper.get('select.step-select').setValue('1')
 
-      // the tap is on y = x at x = 0.5; the step of 1 would snap it to (1, 1), 28 px away
+      // the tap is on y = x at x = 0.5; a step of 1 puts the point at x = 0 or 1, both 0.5 away, and 0 comes first
       tap([220, 130])
       await flushPromises()
 
-      expect(readoutText()).toBe('f: x = 0.5, y = 0.5, slope = 1')
+      expect(readoutText()).toBe('f: x = 0, y = 0, slope = 1')
+    })
+
+    // on f(x) = x^2 the tap at (1.3, 1.69) is placed by Auto at 1.4, which is off the step of 1
+    const NEAR_CURVE: Point = [252, 82]
+
+    it('choosing a fixed step moves the point already placed onto the grid', async () => {
+      await enterOnGraph('f(x) = x^2')
+      tap(NEAR_CURVE)
+      await flushPromises()
+      expect(readoutText()).toBe('f: x = 1.4, y = 1.96, slope = 2.8')
+
+      await app.wrapper.get('select.step-select').setValue('1')
+      await flushPromises()
+
+      expect(readoutText()).toBe('f: x = 1, y = 1, slope = 2')
+    })
+
+    it('choosing Auto leaves the point where it is', async () => {
+      await enterOnGraph('f(x) = x^2')
+      tap(NEAR_CURVE)
+      await flushPromises()
+      await app.wrapper.get('select.step-select').setValue('1')
+      await flushPromises()
+      await app.wrapper.get('select.step-select').setValue('auto')
+      await flushPromises()
+
+      expect(readoutText()).toBe('f: x = 1, y = 1, slope = 2')
     })
 
     it('a drag that starts with an unentered x carries on from the x the field commits', async () => {

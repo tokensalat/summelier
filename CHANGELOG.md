@@ -1,3 +1,9 @@
+## Graph point label keeps clear of the controls (#36)
+
+- The point's label on the Graph tab no longer covers the curve chips, the zoom buttons, the x step menu or the message. It sits beside its dot on the side with room, moves along the controls' edges when every side is taken, and covers the least when nothing is free.
+- The label is measured again as its size changes, so it stays in place when the x you type makes it wider.
+- With a fixed x step, a tap on the curve always lands on the step: the nearest multiple the curve is drawn at. Choosing a fixed step moves a point already placed onto the grid at once; Auto leaves it where it is.
+
 ## Steadier preview while typing (#35)
 
 - While you type on the Calc tab, the last result stays on screen until the next one is ready, so the line no longer jumps with each key. It clears at once when the input is emptied, on Enter, when a variable it used changes, or when typing moves to something unrelated, such as `"hello`.
