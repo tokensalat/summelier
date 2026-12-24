@@ -364,6 +364,33 @@ describe('Graph tab', () => {
     })
   })
 
+  describe('slider swipe', () => {
+    const sliderValueText = () => readText(app.wrapper.get('.slider span').element)
+    const slider = () => app.wrapper.get('.slider input')
+
+    it('a swipe that the browser cancels leaves the slider at the value it had before the press', async () => {
+      await enterOnGraph('a*x^2')
+
+      await slider().trigger('pointerdown')
+      await slider().setValue(3)
+      await slider().trigger('pointercancel')
+      await flushPromises()
+
+      expect(sliderValueText()).toBe('a = 1')
+    })
+
+    it('a press that is released keeps the value it was dragged to', async () => {
+      await enterOnGraph('a*x^2')
+
+      await slider().trigger('pointerdown')
+      await slider().setValue(3)
+      await slider().trigger('pointerup')
+      await flushPromises()
+
+      expect(sliderValueText()).toBe('a = 3')
+    })
+  })
+
   describe('graph tab marker', () => {
     const calc = () => app.wrapper.get('.calc')
 

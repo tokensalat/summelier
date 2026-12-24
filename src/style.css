@@ -801,7 +801,8 @@ nav button span {
   bottom: 0.4rem;
   left: 0.4rem;
   z-index: 2;
-  max-width: calc(100% - 11rem);
+  box-sizing: border-box; /* the padding counts inside max-width, so the text cannot run into the zoom group */
+  max-width: calc(100% - 12rem);
   margin: 0;
   padding: 0.25rem 0.5rem;
   border-radius: var(--radius);

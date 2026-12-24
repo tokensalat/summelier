@@ -280,3 +280,22 @@ test('range inputs pan vertically so a vertical swipe scrolls the panel', async 
 
   await expect(page.locator('.graph .slider input').first()).toHaveCSS('touch-action', 'pan-y')
 })
+
+for (const [state, expressions] of [
+  ['empty', []],
+  ['error', [...THREE_CURVES, 'f(x) = (']],
+] as const) {
+  test(`at 360x640 the ${state} message does not overlap the zoom buttons`, async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 640 })
+    await openGraphWith(page, [...expressions])
+
+    const message = page.locator('.plot > .bad, .plot > .soon')
+    await expect(message).toBeVisible()
+    const messageBox = await boxOf(message)
+    for (const button of await page.locator('.zoom button').all()) {
+      expect(intersects(messageBox, await boxOf(button)), 'message overlaps a zoom button').toBe(
+        false,
+      )
+    }
+  })
+}

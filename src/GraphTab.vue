@@ -163,6 +163,16 @@ watch(
   { flush: 'post' },
 )
 
+// a vertical swipe on a slider scrolls the page: the browser cancels the pointer, so the value
+// the press moved to is undone
+let valueAtPress: { name: string; value: number } | undefined
+const pressSlider = (name: string) => (valueAtPress = { name, value: params[name] })
+const releaseSlider = () => (valueAtPress = undefined)
+function cancelSlider() {
+  if (valueAtPress) params[valueAtPress.name] = valueAtPress.value
+  valueAtPress = undefined
+}
+
 // sliders appear with default 1 the first time a name is used
 watchEffect(() => sliders.value.forEach((n) => (params[n] ??= 1)))
 </script>
@@ -214,6 +224,9 @@ watchEffect(() => sliders.value.forEach((n) => (params[n] ??= 1)))
           max="10"
           step="0.1"
           :aria-label="n"
+          @pointerdown="pressSlider(n)"
+          @pointerup="releaseSlider"
+          @pointercancel="cancelSlider"
         />
       </div>
     </div>
