@@ -36,8 +36,8 @@ const withoutParentheses = (node: MathNode): MathNode =>
 function symbolTex(node: SymbolNode, names: Names): string | undefined {
   if (!names.has(node.name)) return undefined
   const plain = node.toTex().trim()
-  // a name that is also a unit comes out as \mathrm, so its plain form is rebuilt
-  const bare = plain.startsWith('\\mathrm{') ? node.name.replace(/_/g, '\\_') : plain
+  // a name that is also a unit comes out as \mathrm{name}; unit names hold no _ or \, so the name inside is taken as it is
+  const bare = plain.startsWith('\\mathrm{') ? plain.slice('\\mathrm{'.length, -1) : plain
   if (bare.startsWith('\\')) return undefined
   // the space keeps a command before the symbol from running into its name
   return bare.length === 1 ? ` ${bare}` : ` \\mathit{${bare}}`

@@ -57,6 +57,10 @@ test('a unit name that is a variable is italic', () => {
   assert.equal(texOf('2/b', ['b']), '\\frac{2}{b}')
 })
 
+test('a multi-letter unit name that is a variable is italic as a whole', () => {
+  assert.equal(texOf('km', ['km']), '\\mathit{km}')
+})
+
 test('a parameter named like a unit is italic', () => {
   assert.equal(texOf('t^2', ['t']), '{t}^{2}')
 })
