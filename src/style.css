@@ -940,69 +940,92 @@ nav button span {
   outline-offset: 2px;
 }
 
-/* the point readout: a compact card beside the marker, its left and top set by GraphTab; the panel colour keeps it readable over the curves */
+/* the point readout: a compact two-row card beside the marker, its left and top set by GraphTab; the panel colour keeps it readable over the curves */
 .plot > .point-label {
   position: absolute;
   z-index: 3;
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-areas:
+    'name x remove'
+    'y slope slope';
   align-items: center;
-  gap: 0.15rem 0.5rem;
+  gap: 0.1rem 0.35rem;
   box-sizing: border-box;
+  width: max-content;
   max-width: calc(100% - 0.8rem);
-  padding: 0.2rem 0.2rem 0.2rem 0.5rem;
+  padding: 0.15rem 0.15rem 0.15rem 0.4rem;
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background: var(--panel);
   color: var(--text);
   font-family: ui-monospace, monospace;
-  font-size: 0.8rem;
+  font-size: 0.7rem;
   white-space: nowrap;
   pointer-events: auto;
 }
 
+/* a long curve name is cut with an ellipsis; the grid keeps the × beside it */
 .point-name {
-  max-width: 9rem;
+  grid-area: name;
+  min-width: 0;
+  max-width: 7rem;
   overflow: hidden;
   font-weight: 600;
   text-overflow: ellipsis;
 }
 
-/* a label is absolute by the global rule; here it sits in the readout's flow */
+/* a label is absolute by the global rule; here it is a grid cell, and its own box holds the input's tap area */
 .point-x {
-  position: static;
+  position: relative;
+  left: auto;
+  grid-area: x;
   display: inline-flex;
   align-items: center;
-  gap: 0.25rem;
+  gap: 0.2rem;
 }
 
 .plot .point-x input {
   flex: none;
   box-sizing: border-box;
-  width: 4.5rem;
-  padding: 0.1rem 0.3rem;
+  width: 3rem;
+  padding: 0.05rem 0.2rem;
   font-family: inherit;
-  font-size: 0.8rem;
+  font-size: 0.7rem;
 }
 
-/* the × reads as a button: the rose chip colour of a curve's remove button */
+/* the values are never cut: the card widens to fit them, up to the plot's width */
+.point-y,
+.point-slope {
+  color: var(--dim);
+}
+
+.point-y {
+  grid-area: y;
+}
+
+.point-slope {
+  grid-area: slope;
+}
+
+/* a small quiet × in the curve chips' rose, filled on hover; the tap area is grown on touch */
 .point-remove {
-  flex: none;
-  padding: 0 0.4rem;
+  position: relative;
+  grid-area: remove;
+  padding: 0 0.3rem;
   border: 1px solid var(--rose);
   border-radius: var(--radius);
-  background: var(--rose);
+  background: transparent;
   color: var(--rose-ink);
   font: inherit;
-  font-size: 1rem;
+  font-size: 0.8rem;
   line-height: 1.2;
   cursor: pointer;
 }
 
 .point-remove:hover {
   border-color: var(--rose-ink);
-  background: var(--rose-ink);
-  color: var(--panel);
+  background: var(--rose);
 }
 
 .point-remove:focus-visible {
@@ -1251,9 +1274,23 @@ nav button span {
     --slider-row: 2.75rem;
   }
 
-  .point-remove {
-    min-width: 2.75rem;
-    min-height: 2.75rem;
+  /* the visual stays small; a transparent pseudo-element grows the tap area to 44px */
+  .point-x::before,
+  .point-remove::before {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 2.75rem;
+    height: 2.75rem;
+    transform: translate(-50%, -50%);
+  }
+
+  .point-x::before {
+    left: 0;
+    right: 0;
+    width: auto;
+    transform: translateY(-50%);
   }
 
   .step-select {

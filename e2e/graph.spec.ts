@@ -312,8 +312,8 @@ const PX_PER_UNIT = 40
 // a point on f(x) = x^2 that sits near the middle of the plot, clear of the curve list at the top;
 // x = 0.4 is on the Auto step at this zoom (0.2), so a tap there places the point exactly
 const ON_CURVE: Point = { x: 0.4, y: 0.16 }
-// empty space: far from every curve and clear of the zoom group
-const EMPTY: Point = { x: -3, y: -1 }
+// empty space: far from every curve, and above the dot so the readout card (which sits below it) does not cover it
+const EMPTY: Point = { x: -3, y: 1.5 }
 
 type Point = { x: number; y: number }
 
