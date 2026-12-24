@@ -676,6 +676,8 @@ const DEFAULT_VARIABLE = 'x'
 interface Written {
   readonly expr: MathNode
   readonly after: readonly MathNode[]
+  /** the arguments as typed, so a hint can show the command with its variable named */
+  readonly parts: readonly string[]
 }
 
 /** diff, integrate or limit, read and ready to evaluate in `variable`. */
@@ -700,7 +702,7 @@ type Plan = Calculus | Equation
 const parseArgument = (arg: Argument) => parseAt(arg.text, arg.offset)
 
 /** `lhs = rhs`, or a lone expression, which stands for `expr = 0`. */
-function equationOf(arg: Argument): Written {
+function equationOf(arg: Argument): Pick<Written, 'expr' | 'after'> {
   const sides = sidesOf(arg.text)
   if (sides.length === 1) return { expr: parseArgument(arg), after: [parseAt('0')] }
   const [lhs, rhs] = sides
@@ -708,8 +710,12 @@ function equationOf(arg: Argument): Written {
 }
 
 function writtenOf(name: CommandName, roles: Roles): Written {
-  if (name === 'solve') return equationOf(roles.expr)
-  return { expr: parseArgument(roles.expr), after: roles.after.map(parseArgument) }
+  const parts = [roles.expr.text, ...roles.after.map((arg) => arg.text)]
+  const sides =
+    name === 'solve'
+      ? equationOf(roles.expr)
+      : { expr: parseArgument(roles.expr), after: roles.after.map(parseArgument) }
+  return { ...sides, parts }
 }
 
 /** A function name used anywhere but as a call is not a value, so a command refuses it. */
@@ -770,12 +776,26 @@ function variableNamed(name: CommandName, arg: Argument, vars: Vars): string {
   return node.name
 }
 
+/** solve with x defined: the one other written name that is still undefined is the unknown. */
+function unknownBesideX(written: readonly string[], vars: Vars): string | undefined {
+  if (!Object.hasOwn(vars, DEFAULT_VARIABLE)) return undefined
+  const undefinedNames = written.filter(
+    (name) => name !== DEFAULT_VARIABLE && !Object.hasOwn(vars, name),
+  )
+  return undefinedNames.length === 1 ? undefinedNames[0] : undefined
+}
+
 /** The only candidate for the variable, judged after expansion, else as written; undefined when there is none. */
 function variableFor(
   name: CommandName,
   nodes: readonly MathNode[],
   vars: Vars,
 ): string | undefined {
+  const written = candidatesIn(nodes)
+  const beside = name === 'solve' ? unknownBesideX(written, vars) : undefined
+  if (beside !== undefined) return beside
+  // written as x, it is the variable even when x has a value: expanding it would pick another name
+  if (written.includes(DEFAULT_VARIABLE)) return DEFAULT_VARIABLE
   const expanded = candidatesIn(nodes.map((node) => expand(node, vars)))
   const candidates = expanded.length ? expanded : candidatesIn(nodes)
   if (candidates.length > 1)
@@ -822,23 +842,40 @@ function multipliedByNumber(root: MathNode, variable: string): boolean {
   )
 }
 
+/** What checkUnits reads from a command: its parts, which variable it works in, and whether that was inferred. */
+interface UnitCheck {
+  readonly name: CommandName
+  readonly nodes: readonly MathNode[]
+  readonly variable: string | undefined
+  readonly inferred: boolean
+  readonly parts: readonly string[]
+}
+
+/** The command with `variable` written after its expression, e.g. diff(x*t, t). */
+function withVariable(name: CommandName, parts: readonly string[], variable: string): string {
+  const [expr, ...rest] = parts
+  return `${name}(${[expr, variable, ...rest].join(', ')})`
+}
+
+function unitRefusal({ name, inferred, parts }: UnitCheck, unit: string): Error {
+  if (inferred && unit.length === 1)
+    return fail(
+      `Units can't be used in ${name}`,
+      `Name the variable, e.g. ${withVariable(name, parts, unit)}.`,
+    )
+  return fail(`Units can't be used in ${name}`, `Remove ${unit}, e.g. ${COMMANDS[name].example}.`)
+}
+
 /**
  * Units are refused: a unit name left in the expression, and a name the command took for its variable
  * when a number multiplies it, since 3m reads as three metres.
  */
-function checkUnits(
-  name: CommandName,
-  nodes: readonly MathNode[],
-  variable: string | undefined,
-  inferred: boolean,
-) {
+function checkUnits(check: UnitCheck) {
+  const { name, nodes, variable, inferred } = check
   for (const node of nodes)
     node.traverse((n, path) => {
       if (isSymbolNode(n) && path !== 'fn' && isUnitName(n.name, NO_BOUND) && n.name !== variable)
-        throw fail(
-          `Units can't be used in ${name}`,
-          `Remove ${n.name}, e.g. ${COMMANDS[name].example}.`,
-        )
+        throw unitRefusal(check, n.name)
     })
   const suspect = inferred && variable !== undefined && isUnitName(variable, NO_BOUND)
   if (suspect && nodes.some((node) => multipliedByNumber(node, variable)))
@@ -887,7 +924,7 @@ function calculusPlan(
   const expr = expand(written.expr, scope)
   const [first, second] = written.after.map((node) => expand(node, scope))
   const after = [first, second].filter((node) => node !== undefined)
-  checkUnits(name, [expr, ...after], variable, inferred)
+  checkUnits({ name, nodes: [expr, ...after], variable, inferred, parts: written.parts })
   const parameters = candidatesIn([expr, ...after]).filter((n) => n !== variable)
   const problem: Problem = {
     variable,
@@ -910,7 +947,13 @@ function equationPlan(
   const [rhs] = written.after
   const lhs = expand(written.expr, scope)
   const rightSide = expand(rhs, scope)
-  checkUnits('solve', [lhs, rightSide], variable, inferred)
+  checkUnits({
+    name: 'solve',
+    nodes: [lhs, rightSide],
+    variable,
+    inferred,
+    parts: written.parts,
+  })
   checkSolvable([lhs, rightSide])
   return {
     name: 'solve',

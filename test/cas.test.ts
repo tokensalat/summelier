@@ -206,6 +206,45 @@ test('solve with an explicit variable keeps other unknowns as parameters, unstor
   assert.equal(shown.define, undefined)
 })
 
+test('a defined x stays the variable when the written expression has x', () => {
+  assert.equal(calculate('diff(x^2+1)', { x: '2 / b' }).symbolic, '2x')
+  assert.equal(calculate('limit(sin(x)/x, 0)', { x: '2 / b' }).symbolic, '1')
+  assert.equal(calculate('solve(x^2 = 4)', { x: '2 / b' }).symbolic, 'x in {2, -2}')
+  assert.equal(calculate('solve(4 = x^2)', { x: '2 / b' }).symbolic, 'x in {2, -2}')
+  assert.equal(calculate('integrate(x^2)', { x: '2 / b' }).symbolic, '1/3 * x^3')
+})
+
+test('a name defined from x is still inferred when the written expression has no x', () => {
+  assert.equal(calculate('diff(y)', { y: 'x^2' }).symbolic, '2x')
+})
+
+test('an x inside a defined name is the same free variable as the one written', () => {
+  assert.equal(calculate('diff(g*x)', { g: 'x*2', x: '2 / b' }).symbolic, '4x')
+  assert.equal(calculate('diff(h(2)*x)', { h: 'h(t) = x*t', x: '2 / b' }).symbolic, '4x')
+})
+
+test('solve takes the one other undefined name as the unknown when x has a value', () => {
+  assert.equal(calculate('solve(y = x+1)', { x: '4' }).symbolic, 'y = 5')
+  assert.equal(calculate('solve(t = x)', { x: '4' }).symbolic, 't = 4')
+  assert.equal(calculate('solve(q^2 = x)', { x: '4' }).symbolic, 'q in {2, -2}')
+})
+
+test('solve with x undefined still solves for x', () => {
+  assert.equal(calculate('solve(y = x+1)', {}).symbolic, 'x = y - 1')
+})
+
+test('diff of a*x without naming x differentiates in x', () => {
+  assert.equal(calculate('diff(a*x)', {}).symbolic, 'a')
+})
+
+test('solve of a*x = 2 without naming x solves for x', () => {
+  assert.equal(calculate('solve(a*x = 2)', {}).symbolic, 'x = 2 / a')
+})
+
+test('a single-letter unit beside an inferred x is refused with x named as the variable', () => {
+  assert.match(failure('diff(x*t)').hint ?? '', /diff\(x\*t, t\)/)
+})
+
 test('a variable with a value is still the one a command works in', () => {
   assert.equal(calculate('diff(x^2)', { x: '3' }).symbolic, '2x')
   assert.equal(calculate('solve(x^2 = 4)', { x: '3' }).symbolic, 'x in {2, -2}')
@@ -225,13 +264,13 @@ test('a bare user function is refused with the call to write', () => {
 })
 
 test('a command with several unknowns names them and shows how to give the variable', () => {
-  const error = failure('diff(a*x)')
-  assert.match(error.message, /a, x/)
+  const error = failure('diff(a*b)')
+  assert.match(error.message, /a, b/)
   assert.match(error.hint ?? '', /diff\(a\*x, x\)/)
 })
 
 test('solve with several unknowns asks for the variable too', () => {
-  assert.match(failure('solve(a*x = 2)').hint ?? '', /solve\(a\*x = 2, x\)/)
+  assert.match(failure('solve(a*b = 2)').hint ?? '', /solve\(a\*x = 2, x\)/)
 })
 
 test('a wrong number of arguments gives the usage', () => {
