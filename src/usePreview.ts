@@ -6,9 +6,9 @@ import { preview, type Preview } from './preview.ts'
 export const PREVIEW_DELAY_MS = 200
 
 /**
- * The result of the input, shown once typing pauses. Any change to the text, to whether a preview
- * is wanted, or to the scope (variables and ans) clears it at once, so a result never sits beside
- * text or values it was not made from.
+ * The result of the input, shown once typing pauses. A change to the text keeps the shown result until
+ * the next one is ready, so the line does not jump; an input with none keeps the old one. A change to the
+ * scope (variables and ans), or to whether a preview is wanted, clears it at once: it may be stale.
  */
 export function usePreview(input: Ref<string>, scope: () => Vars, wanted: () => boolean) {
   const shown = ref<Preview | null>(null)
@@ -17,20 +17,29 @@ export function usePreview(input: Ref<string>, scope: () => Vars, wanted: () => 
   function cancel() {
     clearTimeout(timer)
     timer = undefined
-    shown.value = null
   }
 
-  // sync: the clear must happen before the next key, not after a render
+  function schedule() {
+    cancel()
+    if (!wanted() || !input.value.trim()) {
+      shown.value = null
+      return
+    }
+    timer = setTimeout(() => {
+      timer = undefined
+      const next = preview(input.value, scope())
+      if (next) shown.value = next
+    }, PREVIEW_DELAY_MS)
+  }
+
+  // sync: an emptied input must clear before the next key, not after a render
+  watch(input, schedule, { flush: 'sync' })
   // the scope is read here so its reactive reads (variables, ans) re-run this watch when they change
   watch(
-    () => [input.value, wanted(), scope()] as const,
-    ([text, on, current]) => {
-      cancel()
-      if (!on || !text.trim()) return
-      timer = setTimeout(() => {
-        timer = undefined
-        shown.value = preview(text, current)
-      }, PREVIEW_DELAY_MS)
+    () => [wanted(), scope()] as const,
+    () => {
+      shown.value = null
+      schedule()
     },
     { flush: 'sync' },
   )

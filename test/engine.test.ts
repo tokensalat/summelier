@@ -704,6 +704,11 @@ test('typesetInput typesets an equation without solving it', () => {
   assert.equal(typesetInput('x+y = 2'), ' x+ y = 2')
 })
 
+test('typesetInput reports a syntax error at its 0-based position, as calculate does', () => {
+  assert.throws(() => typesetInput('2+*3'), { pos: 2 })
+  assert.throws(() => typesetInput('2+*3'), { message: 'Value expected' })
+})
+
 test('typesetInput rejects an input calculate rejects before evaluating it', () => {
   assert.throws(() => typesetInput('x^2 ='), /Nothing on one side/)
   assert.throws(() => typesetInput('sqrt('))

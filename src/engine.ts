@@ -580,6 +580,14 @@ function dispatch(input: string, vars: Vars, storeSolutions: boolean): Result {
  * preview typesets an equation or a definition this way. Throws the syntax errors calculate would.
  */
 export function typesetInput(input: string): string {
+  try {
+    return typesetParts(input)
+  } catch (e) {
+    throw withPos(e)
+  }
+}
+
+function typesetParts(input: string): string {
   const sides = sidesOf(input)
   if (sides.length === 1) return parseAt(input).toTex()
   const [lhs, rhs] = sides
@@ -603,14 +611,19 @@ export function calculate(input: string, vars: Vars, storeSolutions = false): Re
   } catch (e) {
     if (e instanceof ReservedNameError)
       throw fail(e.message, 'Pick another name for it, e.g. pi_1.')
-    const char = (e as { char?: number }).char
-    if (typeof char !== 'number') throw e
-    throw Object.assign(new Error((e as Error).message.replace(/ \(char \d+\)$/, '')), {
-      pos: char - 1,
-    })
+    throw withPos(e)
   } finally {
     ce.popScope()
   }
+}
+
+/** A math.js syntax error with `pos`, the 0-based index where parsing failed; any other error passes on. */
+function withPos(e: unknown): unknown {
+  const char = (e as { char?: number }).char
+  if (typeof char !== 'number') return e
+  return Object.assign(new Error((e as Error).message.replace(/ \(char \d+\)$/, '')), {
+    pos: char - 1,
+  })
 }
 
 /** Cut `input` around the 0-based position `pos` of a syntax error. */

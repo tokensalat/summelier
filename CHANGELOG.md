@@ -1,3 +1,10 @@
+## Steadier preview while typing (#35)
+
+- While you type on the Calc tab, the last result stays on screen until the next one is ready, so the line no longer jumps with each key. It still clears at once when the input is emptied, on Enter, or when a variable it used changes.
+- An input still being typed shows with an empty box where the rest goes, so `a=b/`, `2+`, `2^`, `*2`, `sqrt(`, `f(1,`, `[1,2;` and `10 km to` all typeset as you type. A bracket left open shows as closed. Nothing is solved or shown as a result.
+- A bare number, an unknown name, a unit or word not yet known such as `60 k`, a half-typed function name and a function or error show their typeset input with no result, instead of vanishing.
+- A half-typed exponent, such as `2e`, still keeps the previous result.
+
 ## Editable points and an x step on the graph (#34)
 
 - The Graph tab has an **x step** menu: Auto, which follows the zoom, or a fixed 1, 0.5, 0.1 or 0.01. A tap, a drag or an arrow key snaps the point to that step, and the choice is remembered.

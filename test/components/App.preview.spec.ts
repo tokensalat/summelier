@@ -89,21 +89,34 @@ describe('App live preview', () => {
     expect(preview().exists()).toBe(true)
   })
 
-  it('an incomplete input shows nothing', async () => {
+  it('an incomplete input shows its typeset input with an empty box and no value', async () => {
     await type('2+')
 
     await pause()
 
-    expect(preview().exists()).toBe(false)
+    expect(preview().find('.in .katex').exists()).toBe(true)
+    expect(preview().find('.results').exists()).toBe(false)
   })
 
-  it('changing the text clears the old value at once, before the new one is ready', async () => {
+  it('changing the text keeps the old value until the new one is ready', async () => {
     await type('2+3')
     await pause()
 
     await type('2+34')
 
-    expect(preview().exists()).toBe(false)
+    expect(preview().text()).toContain('5')
+    await pause()
+    expect(preview().text()).toContain('36')
+  })
+
+  it('an input with no preview keeps the old value shown', async () => {
+    await type('2+3')
+    await pause()
+
+    await type('2e')
+    await pause()
+
+    expect(preview().text()).toContain('5')
   })
 
   it('emptying the input clears the value', async () => {
@@ -263,7 +276,7 @@ describe('App live preview', () => {
       store().clear()
       await pause()
 
-      expect(preview().exists()).toBe(false)
+      expect(preview().find('.results').exists()).toBe(false)
     })
   })
 })

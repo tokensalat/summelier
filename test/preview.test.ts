@@ -3,6 +3,9 @@ import { test } from 'node:test'
 import { calculate, typesetInput } from '../src/engine.ts'
 import { preview } from '../src/preview.ts'
 
+// spaces are dropped, since they differ between the typesetter and what reads the same
+const shownTex = (input: string) => preview(input, {})?.inputTex.replace(/\s+/g, '')
+
 test('an empty input shows nothing', () => {
   assert.equal(preview('', {}), null)
   assert.equal(preview('   ', {}), null)
@@ -87,8 +90,9 @@ test('an equation calculate cannot solve still shows its typeset input', () => {
   assert.equal(shown?.symbolicTex, '')
 })
 
-test('an equation with nothing on one side shows nothing', () => {
-  assert.equal(preview('= 4', {}), null)
+test('an equation with nothing on the left shows an empty box there, with no result', () => {
+  assert.equal(shownTex('= 4'), '\\square=4')
+  assert.equal(preview('= 4', {})?.numeric, '')
 })
 
 test('a trailing equals sign shows the typeset left side, the equals sign and an empty box, with no result', () => {
@@ -106,19 +110,22 @@ test('a trailing equals sign shows the typeset left side, the equals sign and an
   }
 })
 
-test('an input with no left side, a second equals sign, or a comparison shows nothing', () => {
-  for (const input of [
-    '=',
-    'a ==',
-    'a !=',
-    'a <=',
-    'a >=',
-    'a = b =',
-    'a = =',
-    'a= =1',
-    '(1+ =',
-    '1; a=',
-  ]) {
+test('an input with a second equals sign, or no letter or digit, shows nothing', () => {
+  for (const input of ['=', 'a = b =', 'a = =', 'a= =1', '1; a=', '(', '+']) {
+    assert.equal(preview(input, {}), null, input)
+  }
+})
+
+test('a comparison still being typed shows an empty box after its operator, with no result', () => {
+  for (const input of ['a ==', 'a !=', 'a <=', 'a >=']) {
+    const shown = preview(input, {})
+    assert.match(shown?.inputTex ?? '', /\\square$/, input)
+    assert.equal(shown?.numeric, '', input)
+  }
+})
+
+test('an input that is invalid even with empty boxes shows nothing', () => {
+  for (const input of ['a = b = 1', ')', '2)']) {
     assert.equal(preview(input, {}), null, input)
   }
 })
@@ -138,17 +145,41 @@ test('a trailing equals sign on an input over 200 characters shows nothing', () 
   assert.equal(preview(`${'1+'.repeat(100)}1=`, {}), null)
 })
 
-test('an incomplete expression shows nothing', () => {
-  assert.equal(preview('sqrt(', {}), null)
-  assert.equal(preview('(1+2', {}), null)
+test('an incomplete input is typeset with an empty box where the rest is missing', () => {
+  const cases: [string, string][] = [
+    ['a=b/', 'a=\\frac{\\mathrm{b}}{\\square}'],
+    ['2+', '2+\\square'],
+    ['2^', '{2}^{\\square}'],
+    ['*2', '\\square\\cdot2'],
+    ['sqrt(', '\\sqrt{\\square}'],
+    ['f(1,', '\\mathrm{f}\\left(1,\\square\\right)'],
+    ['[1,2;', '\\begin{bmatrix}1&2\\\\\\square&\\square\\end{bmatrix}'],
+    ['10 km to', '10~\\mathrm{km}\\rightarrow\\square'],
+    ['x^2 = ', '{x}^{2}=\\square'],
+    ['f(x) = x^', 'f(x)={x}^{\\square}'],
+  ]
+  for (const [input, tex] of cases) {
+    assert.equal(shownTex(input), tex, input)
+    assert.equal(preview(input, {})?.numeric, '', input)
+  }
 })
 
-test('an incomplete definition shows nothing', () => {
-  assert.equal(preview('f(x) = x^', {}), null)
+test('a bracket still open is typeset as if closed, with no result', () => {
+  assert.deepEqual(preview('(1+2', {}), {
+    inputTex: '\\left(1+2\\right)',
+    numeric: '',
+    symbolic: '',
+    symbolicTex: '',
+  })
 })
 
-test('a result that contains an error shows nothing', () => {
-  assert.equal(preview('x(x+1)', {}), null)
+test('a result that contains an error shows its typeset input with no result', () => {
+  assert.deepEqual(preview('x(x+1)', {}), {
+    inputTex: calculate('x(x+1)', {}).inputTex,
+    numeric: '',
+    symbolic: '',
+    symbolicTex: '',
+  })
 })
 
 test('a result that only repeats the input shows its typeset input with no result', () => {
@@ -170,15 +201,20 @@ test('a result that only repeats the input shows its typeset input with no resul
   }
 })
 
-test('a bare number shows nothing', () => {
+test('a bare number shows its typeset input with no result', () => {
   for (const input of ['2', '12', '1e3']) {
-    assert.equal(preview(input, {}), null, input)
+    assert.deepEqual(
+      preview(input, {}),
+      { inputTex: typesetInput(input), numeric: '', symbolic: '', symbolicTex: '' },
+      input,
+    )
   }
 })
 
-test('a bare unknown name shows nothing', () => {
-  assert.equal(preview('x', {}), null)
-  assert.equal(preview('y', {}), null)
+test('a bare unknown name shows its typeset input with no result', () => {
+  assert.equal(preview('x', {})?.inputTex, typesetInput('x'))
+  assert.equal(preview('x', {})?.numeric, '')
+  assert.equal(preview('y', {})?.symbolicTex, '')
 })
 
 test('a bare name with a value shows the value', () => {
@@ -187,21 +223,28 @@ test('a bare name with a value shows the value', () => {
   assert.equal(preview('pi', {})?.numeric, '3.141592653589793')
 })
 
-test('a number then a unit or name not yet known shows nothing', () => {
-  assert.equal(preview('2 x', {}), null)
-  assert.equal(preview('60 k', {}), null)
-  assert.equal(preview('100 usd', {}), null)
-  assert.equal(preview('60 mp', {}), null)
+test('a number then a unit or name not yet known shows its typeset input with no result', () => {
+  for (const input of ['2 x', '60 k', '100 usd', '60 mp']) {
+    assert.deepEqual(
+      preview(input, {}),
+      { inputTex: typesetInput(input), numeric: '', symbolic: '', symbolicTex: '' },
+      input,
+    )
+  }
 })
 
-test('a half-typed function name shows nothing', () => {
-  assert.equal(preview('sq', {}), null)
-  assert.equal(preview('si', {}), null)
+test('a half-typed function name shows its typeset input with no result', () => {
+  for (const input of ['sq', 'si']) {
+    assert.equal(preview(input, {})?.inputTex, typesetInput(input), input)
+    assert.equal(preview(input, {})?.symbolicTex, '', input)
+  }
 })
 
-test('a bare function name shows nothing', () => {
-  assert.equal(preview('sqrt', {}), null)
-  assert.equal(preview('sin', {}), null)
+test('a bare function name shows its typeset input with no result', () => {
+  for (const input of ['sqrt', 'sin']) {
+    assert.equal(preview(input, {})?.inputTex, typesetInput(input), input)
+    assert.equal(preview(input, {})?.numeric, '', input)
+  }
 })
 
 test('an input longer than 200 characters shows nothing', () => {
@@ -237,8 +280,9 @@ test('a call to a random function shows its typeset input but no value', () => {
   }
 })
 
-test('a result that only echoes an unknown unit shows nothing', () => {
-  assert.equal(preview('60 mp', {}), null)
-  assert.equal(preview('20 de', {}), null)
-  assert.equal(preview('100 usd', {}), null)
+test('a result that only echoes an unknown unit shows its typeset input with no result', () => {
+  for (const input of ['60 mp', '20 de', '100 usd']) {
+    assert.equal(preview(input, {})?.inputTex, typesetInput(input), input)
+    assert.equal(preview(input, {})?.symbolicTex, '', input)
+  }
 })
