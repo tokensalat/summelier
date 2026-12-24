@@ -466,9 +466,9 @@ watchEffect(() => sliders.value.forEach((n) => (params[n] ??= 1)))
           x =
           <input
             v-model="xDraft"
-            @input="xDirty = true"
             type="text"
             inputmode="text"
+            @input="xDirty = true"
             @keydown.enter="commitX"
             @blur="commitX"
           />
