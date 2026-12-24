@@ -430,6 +430,7 @@ function define(name: string, rhs: string, offset: number, vars: Vars): Result {
   reserveAns(name)
   const parsed = parseAt(rhs, offset)
   const node = expand(parsed, vars)
+  checkValues([parsed, node], vars)
   if (unknowns(node).includes(name))
     throw fail(
       `${name} is defined in terms of itself`,
@@ -451,6 +452,12 @@ const NAME = /^\s*[A-Za-z_]\w*\s*$/
 
 /** `f(x, y)`: how a function is written before its `=`. */
 const headText = (name: string, params: readonly string[]) => `${name}(${params.join(', ')})`
+
+/** A lone name, bracketed or not, that is a user function: a calculation shows it rather than uses it. */
+const isFunctionName = (node: MathNode, vars: Vars) => {
+  const bare = withoutParentheses(node)
+  return isSymbolNode(bare) && funcOf(vars, bare.name) !== undefined && !isValueName(bare.name)
+}
 
 /** The function a left side defines, `f(x)`, unless it calls a built-in such as `sqrt(x)`. */
 function functionHead(lhs: string): { name: string; params: string[] } | undefined {
@@ -475,6 +482,7 @@ function defineFunction(name: string, params: string[], rhs: string, offset: num
     )
   const local = Object.fromEntries(Object.entries(vars).filter(([k]) => !params.includes(k)))
   const node = expand(parsed, local)
+  checkValues([parsed, node], local)
   const head = headText(name, params)
   const tex = typeset(parsed, namesOf(vars, ...params))
   const bound = new Set(params)
@@ -621,9 +629,14 @@ function storable(l: MathNode, r: MathNode, v: string, root: Expression): boolea
   }
 }
 
+/** A solution is stored as a value, which would overwrite a function of the same name, so a function is never stored. */
+const canStore = (name: string, vars: Vars, store: boolean) =>
+  store && funcOf(vars, name) === undefined
+
 function solve(lhs: string, rhs: string, offset: number, vars: Vars, store: boolean): Result {
   const [pl, pr] = [parseAt(lhs), parseAt(rhs, offset)]
   const [l, r] = [expand(pl, vars), expand(pr, vars)]
+  checkValues([pl, pr, l, r], vars)
   const names = namesOf(vars)
   const inputTex = `${typeset(pl, names)} = ${typeset(pr, names)}`
   const free = unknowns(l, r)
@@ -634,7 +647,7 @@ function solve(lhs: string, rhs: string, offset: number, vars: Vars, store: bool
     )
   if (!free.length) return checkedEquation(l, r, inputTex)
   refuseUnits('an equation', 'x = 3', [l, r])
-  return solutionFor(l, r, free[0], inputTex, store)
+  return solutionFor(l, r, free[0], inputTex, canStore(free[0], vars, store))
 }
 
 /** An equation with no unknown is true or false, as it stands. */
@@ -850,17 +863,70 @@ function writtenOf(name: CommandName, roles: Roles): Written {
     : { expr: parseArgument(roles.expr), after: roles.after.map(parseArgument) }
 }
 
-/** A function name used anywhere but as a call is not a value, so a command refuses it. */
-function checkNotFunctions(name: CommandName, nodes: readonly MathNode[], vars: Vars) {
-  for (const node of nodes)
-    node.traverse((n, path) => {
-      if (isSymbolNode(n) && path !== 'fn' && funcOf(vars, n.name))
-        throw fail(
-          `${n.name} is a function, not a value`,
-          `Call it with an argument, e.g. ${name}(${n.name}(x)).`,
-        )
-    })
+/** math.js functions that call a user function passed to them, by the position of that function. */
+const CALLBACK_POSITION: ReadonlyMap<string, number> = new Map([
+  ['map', 1],
+  ['filter', 1],
+  ['sort', 1],
+  ['forEach', 1],
+  ['mapSlices', 2],
+])
+
+/** The arguments in a callback position: a user function there is called by math.js, not used as a value. */
+function callbacksOf(node: MathNode): MathNode[] {
+  const callbacks: MathNode[] = []
+  node.traverse((n) => {
+    if (!isFunctionNode(n)) return
+    const position = CALLBACK_POSITION.get(n.fn.name)
+    const arg = position === undefined ? undefined : n.args[position]
+    if (arg !== undefined) callbacks.push(withoutParentheses(arg))
+  })
+  return callbacks
 }
+
+/** A unit or a constant with a value is a value, so a function of the same name does not take its place. */
+const isValueName = (name: string) => isUnitName(name, NO_BOUND) || isConstantName(name)
+
+/** The user functions named in `nodes` used as values: not a call's name, and not a node in `passed`. */
+function functionValuesIn(
+  nodes: readonly MathNode[],
+  vars: Vars,
+  passed: ReadonlySet<MathNode>,
+): FunctionAssignmentNode[] {
+  return nodes.flatMap((node) => {
+    const found: FunctionAssignmentNode[] = []
+    node.traverse((n, path) => {
+      if (!isSymbolNode(n) || path === 'fn' || passed.has(n) || isValueName(n.name)) return
+      const f = funcOf(vars, n.name)
+      if (f) found.push(f)
+    })
+    return found
+  })
+}
+
+/** A user function is not a value: a call uses it, and anything else is refused with the call `hint` writes. */
+function checkNotFunctions(
+  nodes: readonly MathNode[],
+  vars: Vars,
+  hint: (fn: FunctionAssignmentNode) => string,
+  passed: ReadonlySet<MathNode> = new Set(),
+) {
+  const [fn] = functionValuesIn(nodes, vars, passed)
+  if (fn !== undefined) throw fail(`${fn.name} is a function, not a value`, hint(fn))
+}
+
+/** The hint for a CAS command that is given a function as a value, e.g. solve(f(x)). */
+const commandHint = (name: CommandName) => (fn: FunctionAssignmentNode) =>
+  `Call it with an argument, e.g. ${name}(${fn.name}(x)).`
+
+/** Refuses a function used as a value in a calculation, definition, equation or curve. */
+export const checkValues = (nodes: readonly MathNode[], vars: Vars) =>
+  checkNotFunctions(
+    nodes,
+    vars,
+    (fn) => `Call it with an argument, e.g. ${headText(fn.name, fn.params)}.`,
+    new Set(nodes.flatMap(callbacksOf)),
+  )
 
 /** A name with a number as its value, such as e, pi or i, is a constant and never an unknown. */
 export function isConstantName(name: string): boolean {
@@ -1023,6 +1089,7 @@ function calculusPlan(
   const expr = expand(written.expr, scope)
   const [first, second] = written.after.map((node) => expand(node, scope))
   const after = [first, second].filter((node) => node !== undefined)
+  checkNotFunctions([expr, ...after], scope, commandHint(name))
   checkUnits(name, [expr, ...after])
   const parameters = candidatesIn([expr, ...after]).filter((n) => n !== variable)
   const problem: Problem = {
@@ -1042,6 +1109,7 @@ function equationPlan(written: Written, variable: string | undefined, vars: Vars
   const [rhs] = written.after
   const lhs = expand(written.expr, scope)
   const rightSide = expand(rhs, scope)
+  checkNotFunctions([lhs, rightSide], scope, commandHint('solve'))
   checkUnits('solve', [lhs, rightSide])
   checkSolvable([lhs, rightSide])
   const names = namesOf(vars, variable)
@@ -1062,7 +1130,7 @@ function planOf(call: Call, vars: Vars): Plan {
   if (call.args.some((arg) => !arg.text))
     throw fail(`Missing argument in ${call.name}`, `Use ${COMMANDS[call.name].usage}`)
   const written = writtenOf(call.name, roles)
-  checkNotFunctions(call.name, [written.expr, ...written.after], vars)
+  checkNotFunctions([written.expr, ...written.after], vars, commandHint(call.name))
   const variable = roles.variable
     ? variableNamed(call.name, roles.variable, vars)
     : variableFor(
@@ -1248,7 +1316,8 @@ function runCommand(call: Call, vars: Vars, storeSolutions: boolean): Result {
   const plan = planOf(call, vars)
   if (plan.name === 'solve') {
     if (plan.variable === undefined) return checkedEquation(plan.lhs, plan.rhs, plan.inputTex)
-    const result = solutionFor(plan.lhs, plan.rhs, plan.variable, plan.inputTex, storeSolutions)
+    const store = canStore(plan.variable, vars, storeSolutions)
+    const result = solutionFor(plan.lhs, plan.rhs, plan.variable, plan.inputTex, store)
     return withPlot(result, equationCurves(plan))
   }
   const exact = evaluateCalculus(plan)
@@ -1271,12 +1340,16 @@ function dispatch(input: string, vars: Vars, storeSolutions: boolean): Result {
   if (sides.length === 1) {
     const parsed = parseAt(input)
     const node = expand(parsed, vars)
+    // a bare function name is shown as its source, the one way a function is read on its own
+    const shown = isFunctionName(parsed, vars)
+    if (!shown) checkValues([parsed, node], vars)
     const result = describe(node, typeset(parsed, namesOf(vars)))
     const hint = unitHintOf(parsed, node)
     return {
       ...result,
       kind: 'expr',
-      ans: answerText(node, result),
+      // a function has no value, so it leaves ans as the last result had it
+      ans: shown ? undefined : answerText(node, result),
       ...(hint === undefined ? {} : { hint }),
     }
   }

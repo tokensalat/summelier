@@ -40,6 +40,23 @@ test('defined functions plot by name or by call; defined names are substituted',
   assert.equal(plan('x', vars).at(5, {}), 5) // a stored x does not freeze the plot
 })
 
+test('a function used as a value is refused as a curve, a bare name is still plotted', () => {
+  const vars = { f: 'f(x) = x ^ 2' }
+  assert.throws(() => plan('f + 1', vars), /f is a function, not a value/)
+  assert.throws(() => plan('a/f', vars), /f is a function, not a value/)
+  assert.equal(plan('f', vars).at(3, {}), 9)
+})
+
+test('a function reached through a stored name is refused as a curve', () => {
+  const vars = { f: 'f(x) = x ^ 2', k: 'f + 1' }
+  assert.throws(() => plan('k*x', vars), /f is a function, not a value/)
+})
+
+test('a parameter named like a function is not a value when its function is plotted', () => {
+  assert.equal(plan('h', { h: 'h(g) = g ^ 2', g: 'g(x) = x' }).at(3, {}), 9)
+  assert.doesNotThrow(() => plan('h', { h: 'h(h) = h ^ 2' }))
+})
+
 test('a lone other name is the variable; equations are refused', () => {
   const c = plan('sin(q)', {})
   assert.equal(c.x, 'q')

@@ -1,3 +1,9 @@
+## Functions can't be used as values (#45)
+
+- A user function is called, not used as a value: `a/f`, `f+1`, `f*f`, `k = f+1` and `f+1 = 3` are refused with `f is a function, not a value`, and the hint shows the call to write, such as `f(x)`. Before, `f+1 = 3` solved to `f = 2`.
+- The refusal covers definitions, function bodies (a parameter named like a function shadows it), equations and plotted curves, as the CAS commands already did.
+- A bare `f` still shows the function, `f(2)` still calls it, and a function passed as the callback to `map`, `filter`, `sort`, `forEach` or `mapSlices` is still accepted.
+
 ## Single-letter units are written with @ (#44)
 
 - A single-letter unit is written with `@`: `3 @m`, `10 km/@h`, `@m/@s^2`, `90 min to @h`. Longer units such as `cm`, `kg` and `min` are unchanged.

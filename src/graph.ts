@@ -1,7 +1,7 @@
 import { isSymbolNode } from './math.ts'
 import type { MathNode } from 'mathjs'
 import { checkPointsFor } from './cas.ts'
-import { expand, funcOf, parseAt, unknowns, type Vars } from './engine.ts'
+import { checkValues, expand, funcOf, parseAt, unknowns, type Vars } from './engine.ts'
 
 export type Point = [number, number]
 
@@ -118,15 +118,22 @@ export function plan(src: string, vars: Vars): Curve {
   if (src.includes('=')) throw new Error('Plot an expression like x^2, not an equation')
   let node = parseAt(src)
   let variable = 'x'
+  let params: readonly string[] = []
+  // a saved curve is written as (x) so that x reads as a value, so brackets here are not stripped
   if (isSymbolNode(node)) {
     const f = funcOf(vars, node.name)
     if (f) {
       node = parseAt(`${f.name}(${f.params.join(', ')})`)
       variable = f.params[0] ?? 'x'
+      params = f.params
     }
   }
   // a stored x (x = 2+4) must not turn the plot into a constant
-  const expanded = expand(node, Object.fromEntries(Object.entries(vars).filter(([k]) => k !== 'x')))
+  const scope = Object.fromEntries(Object.entries(vars).filter(([k]) => k !== 'x'))
+  const expanded = expand(node, scope)
+  // a parameter of the plotted function is its own name, even where a function has that name
+  const values = Object.fromEntries(Object.entries(scope).filter(([k]) => !params.includes(k)))
+  checkValues([node, expanded], values)
   return curveOf(modelOf(expanded, unknowns(expanded), variable))
 }
 
