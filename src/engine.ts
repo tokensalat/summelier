@@ -269,11 +269,8 @@ function describeWithMathJs(node: MathNode, inputTex: string, bound: Bound): Res
   try {
     value = unitNamesAsCalls(node).evaluate()
   } catch (e) {
-    const message = (e as Error).message
-    if (message.startsWith('Units do not match'))
-      throw fail(message, 'Both sides must measure the same thing, e.g. length with length.')
     // a free variable or unknown function has no value yet; the input stands in for it
-    if (!/^Undefined (symbol|function)/.test(message)) throw e
+    if (!/^Undefined (symbol|function)/.test((e as Error).message)) throw e
     return echo(node, inputTex, bound)
   }
   const numeric = formatValue(value)
@@ -1575,6 +1572,7 @@ function typesetParts(input: string, vars: Vars): string {
  * Syntax errors carry `pos`, the 0-based index in `input` where parsing failed.
  */
 export function calculate(input: string, vars: Vars, storeSolutions = false): Result {
+  if (!input.trim()) throw fail('Nothing to calculate', 'Type an expression, e.g. 2+3.')
   // a scope per input: a name typed as a function here must not stay one for the next input
   ce.pushScope()
   try {
@@ -1582,7 +1580,7 @@ export function calculate(input: string, vars: Vars, storeSolutions = false): Re
   } catch (e) {
     if (e instanceof ReservedNameError)
       throw fail(e.message, 'Pick another name for it, e.g. pi_1.')
-    throw withPos(e)
+    throw explained(withPos(e))
   } finally {
     ce.popScope()
   }
@@ -1594,6 +1592,66 @@ function withPos(e: unknown): unknown {
   if (typeof char !== 'number') return e
   return Object.assign(new Error((e as Error).message.replace(/ \(char \d+\)$/, '')), {
     pos: char - 1,
+  })
+}
+
+/** What math.js or the symbolic engine rejected, in the calculator's words, and what to write instead. */
+const REJECTIONS: readonly {
+  readonly pattern: RegExp
+  readonly message?: string
+  readonly hint: string
+}[] = [
+  {
+    pattern: /^Unsupported math\.js constant of type (string|boolean)/,
+    message: 'Text and true or false are not values here',
+    hint: 'Write a number, name or unit, e.g. 3 cm.',
+  },
+  {
+    pattern: /^Unsupported math\.js/,
+    message: 'This input is not supported here',
+    hint: 'Write numbers, names, units, brackets and + - * / ^; use = for an equation.',
+  },
+  {
+    pattern: /^Units do not match/,
+    hint: 'Both sides must measure the same thing, e.g. length with length.',
+  },
+  {
+    pattern: /^Cannot compare units/,
+    hint: 'Write both sides in the same unit, e.g. 5 km = 5000 @m.',
+  },
+  {
+    pattern:
+      /^Unexpected type of argument in function to |^The target of "to" must be a unit|^Cannot convert to a unit with a value/,
+    hint: 'Convert to a unit alone, e.g. 5 @m to km.',
+  },
+  {
+    pattern: /^Unexpected type of argument in function \w+ .*Unit/,
+    message: "A number and a unit can't be added, subtracted or compared",
+    hint: 'Give both the same unit, e.g. 3 cm + 2 cm.',
+  },
+  {
+    pattern: /^Unit in function \w+ is no angle/,
+    hint: 'A trig function takes a number, not a unit, e.g. sin(2).',
+  },
+  {
+    pattern: /dimension|must be \d+ dimensional|must be square/i,
+    hint: 'Check the sizes: matrix rows need equal length, a product needs its sizes to fit, and a power needs a square matrix.',
+  },
+  { pattern: /must be an integer/, hint: 'A matrix power takes a whole number, e.g. [1,2;3,4]^2.' },
+]
+
+/**
+ * The error with a hint when math.js or the symbolic engine rejected input the calculator reads, keeping
+ * the original as its cause. Any other error, a programming error among them, passes on unchanged.
+ */
+function explained(e: unknown): unknown {
+  if (!(e instanceof Error) || 'hint' in e) return e
+  const rejection = REJECTIONS.find(({ pattern }) => pattern.test(e.message))
+  if (!rejection) return e
+  const { pos } = e as { pos?: number }
+  return Object.assign(new Error(rejection.message ?? e.message, { cause: e }), {
+    hint: rejection.hint,
+    ...(pos === undefined ? {} : { pos }),
   })
 }
 

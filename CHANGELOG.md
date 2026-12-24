@@ -1,3 +1,10 @@
+## Clearer errors (#47)
+
+- A refused input says what is wrong and what to write: text and `true`/`false` are not values (write a number, name or unit), an empty input asks for an expression, and `3 cm + 2` says that a number and a unit can't be added, with `3 cm + 2 cm` to write.
+- `5 @m to 2` asks for a unit to convert to, a matrix whose sizes do not fit gets a size hint, and `1 @m = sqrt(1 @m) * sqrt(pi)` asks for both sides in the same unit.
+- An error with no known cause gets no hint, instead of the generic syntax hint.
+- A matrix that holds a root, such as the limit of `[sqrt(sqrt(aa))/2, 1; 1, 1]`, is written as a power, so its text reads back as the same matrix.
+
 ## Units and variables typeset after SI / ISO 80000 (#46)
 
 - Units are upright, and variables and unknown names are italic, in the history, the live preview, command results, solutions and stored variables.

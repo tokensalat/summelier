@@ -1295,3 +1295,67 @@ test('units run together are split only into unit words of three letters or more
   assert.equal(calculate('32 BitByte', {}).hint, 'Did you mean 32 bit byte?')
   assert.equal(calculate('dragbit', {}).hint, undefined)
 })
+
+const refusalOf = (input: string) => {
+  try {
+    calculate(input, {})
+  } catch (e) {
+    return e as Error & { hint?: string; pos?: number }
+  }
+  assert.fail(`${input} was not refused`)
+}
+
+test('text, true and false are refused with what to write instead', () => {
+  const text = refusalOf('"abc"')
+  assert.equal(text.message, 'Text and true or false are not values here')
+  assert.equal(text.hint, 'Write a number, name or unit, e.g. 3 cm.')
+  assert.equal(refusalOf('true').hint, 'Write a number, name or unit, e.g. 3 cm.')
+})
+
+test('an empty input is refused with an example to type', () => {
+  const empty = refusalOf('')
+  assert.equal(empty.message, 'Nothing to calculate')
+  assert.equal(empty.hint, 'Type an expression, e.g. 2+3.')
+})
+
+test('a number and a unit that are added are refused, with the same unit to write', () => {
+  const sum = refusalOf('3 cm + 2')
+  assert.equal(sum.message, "A number and a unit can't be added, subtracted or compared")
+  assert.equal(sum.hint, 'Give both the same unit, e.g. 3 cm + 2 cm.')
+})
+
+test('units that cannot be compared are refused, with the same unit to write', () => {
+  assert.equal(
+    refusalOf('1 @m = sqrt(1 @m) * sqrt(pi)').hint,
+    'Write both sides in the same unit, e.g. 5 km = 5000 @m.',
+  )
+})
+
+test('a conversion to a number is refused, with a unit to convert to', () => {
+  assert.equal(refusalOf('5 @m to 2').hint, 'Convert to a unit alone, e.g. 5 @m to km.')
+})
+
+test('a matrix whose sizes do not fit is refused with a size hint, never a syntax hint', () => {
+  const sizes = refusalOf('[1,2;3,4] * [1,2,3]')
+  assert.match(sizes.message, /^Dimension mismatch in multiplication/)
+  assert.equal(
+    sizes.hint,
+    'Check the sizes: matrix rows need equal length, a product needs its sizes to fit, and a power needs a square matrix.',
+  )
+  assert.equal(refusalOf('[1,2;3]').pos, 7)
+  assert.doesNotMatch(refusalOf('[1,2;3]').hint ?? '', /syntax/)
+})
+
+test('an error the calculator does not know is passed on unchanged', () => {
+  const vars = {}
+  Object.defineProperty(vars, 'a', {
+    enumerable: true,
+    get() {
+      throw new TypeError('a programming error')
+    },
+  })
+  assert.throws(
+    () => calculate('a+1', vars),
+    (e: unknown) => e instanceof TypeError && e.message === 'a programming error' && !('hint' in e),
+  )
+})
