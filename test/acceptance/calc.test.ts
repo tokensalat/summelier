@@ -217,6 +217,6 @@ test('repeated ans*ans in the history keeps each stored ans short', () => {
 test('a result too long for ans blocks an older ans instead of silently using it', () => {
   const app = freshApp()
   const entries = app.run(['5', 'x+1', ...Array<string>(8).fill('ans*ans')])
-  assert.match(entries.at(-1)?.error ?? '', /too long for ans/)
+  assert.match(entries.at(-1)?.error ?? '', /can't be used as ans/)
   assert.equal(app.calc.ans, '')
 })

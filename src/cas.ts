@@ -1,0 +1,399 @@
+import { ComputeEngine, type Expression, type MathJsonExpression } from '@cortex-js/compute-engine'
+import { isOperatorNode, isSymbolNode, type MathNode } from 'mathjs'
+import { mathText } from './mathtext.ts'
+import { integral } from './quadrature.ts'
+import { ReservedNameError, toMathJson } from './mathjson.ts'
+
+export type CommandName = 'diff' | 'integrate' | 'limit' | 'solve'
+
+/** What a command takes, and an example of it for the hints. */
+export const COMMANDS: Readonly<Record<CommandName, { usage: string; example: string }>> = {
+  diff: { usage: 'diff(expr [, var])', example: 'diff(a*x, x)' },
+  integrate: {
+    usage: 'integrate(expr [, var]) or integrate(expr, [var,] a, b)',
+    example: 'integrate(a*x, x)',
+  },
+  limit: { usage: 'limit(expr, [var,] point)', example: 'limit(a*x, x, 0)' },
+  solve: { usage: 'solve(lhs = rhs [, var])', example: 'solve(a*x = 2, x)' },
+}
+
+export const isCommandName = (name: string): name is CommandName => Object.hasOwn(COMMANDS, name)
+
+/** One argument as typed, `offset` where its text starts within the whole input. */
+export interface Argument {
+  readonly text: string
+  readonly offset: number
+}
+
+/** A command call in the input: `start` and `end` bound it, `closed` is false when its bracket is missing. */
+export interface Call {
+  readonly name: CommandName
+  readonly start: number
+  readonly end: number
+  readonly closed: boolean
+  readonly args: readonly Argument[]
+}
+
+/** The arguments by their part: the expression, the variable when one is given, and what follows (bounds or a point). */
+export interface Roles {
+  readonly expr: Argument
+  readonly variable: Argument | undefined
+  readonly after: readonly Argument[]
+}
+
+/**
+ * The input with its comments and strings blanked to spaces, the same length: a command written inside one
+ * is not run, and the positions still match the input.
+ */
+export function maskCode(input: string): string {
+  const chars = input.split('')
+  let state: 'code' | 'string' | 'comment' = 'code'
+  for (let i = 0; i < chars.length; i++) {
+    const c = chars[i]
+    if (state === 'comment') {
+      if (c === '\n') state = 'code'
+      else chars[i] = ' '
+    } else if (state === 'string') {
+      chars[i] = ' '
+      if (c === '\\' && i + 1 < chars.length) chars[++i] = ' '
+      else if (c === '"') state = 'code'
+    } else if (c === '"' || c === '#') {
+      state = c === '"' ? 'string' : 'comment'
+      chars[i] = ' '
+    }
+  }
+  return chars.join('')
+}
+
+const OPENERS = '([{'
+const CLOSERS = ')]}'
+// a name that is part of an identifier (x2diff) is not a call; a number before one (2diff) is
+const CALL_START = new RegExp(
+  `(?<![.])(?<![A-Za-z_]\\w*)(${Object.keys(COMMANDS).join('|')})\\s*\\(`,
+  'g',
+)
+
+/** Every command call in `input`, nested ones too, in the order they start. */
+export function findCalls(input: string): Call[] {
+  const code = maskCode(input)
+  const calls: Call[] = []
+  for (const match of code.matchAll(CALL_START)) {
+    const name = match[1]
+    if (isCommandName(name)) calls.push(callAt(code, input, name, match.index))
+  }
+  return calls
+}
+
+function callAt(code: string, input: string, name: CommandName, start: number): Call {
+  const open = code.indexOf('(', start)
+  const close = closingIndex(code, open)
+  const closed = close >= 0
+  return {
+    name,
+    start,
+    end: closed ? close + 1 : input.length,
+    closed,
+    args: argumentsIn(code, input, open + 1, closed ? close : input.length),
+  }
+}
+
+function closingIndex(code: string, open: number): number {
+  let depth = 0
+  for (let i = open; i < code.length; i++) {
+    if (OPENERS.includes(code[i])) depth++
+    else if (CLOSERS.includes(code[i])) {
+      depth--
+      if (depth === 0) return i
+    }
+  }
+  return -1
+}
+
+/** The arguments between `from` and `to`, split at commas that are not inside brackets. */
+function argumentsIn(code: string, input: string, from: number, to: number): Argument[] {
+  if (!code.slice(from, to).trim()) return []
+  const args: Argument[] = []
+  let start = from
+  let depth = 0
+  for (let i = from; i < to; i++) {
+    if (OPENERS.includes(code[i])) depth++
+    else if (CLOSERS.includes(code[i])) depth--
+    else if (code[i] === ',' && depth === 0) {
+      args.push(argumentAt(input, start, i))
+      start = i + 1
+    }
+  }
+  args.push(argumentAt(input, start, to))
+  return args
+}
+
+function argumentAt(input: string, from: number, to: number): Argument {
+  const raw = input.slice(from, to)
+  return { text: raw.trim(), offset: from + raw.length - raw.trimStart().length }
+}
+
+/** The roles of a call's arguments, or undefined when the count fits no form of the command. */
+export function rolesOf({ name, args }: Call): Roles | undefined {
+  const [expr, ...rest] = args
+  if (!expr) return undefined
+  const count = args.length
+  switch (name) {
+    case 'diff':
+    case 'solve':
+      return count <= 2 ? { expr, variable: rest[0], after: [] } : undefined
+    case 'limit':
+      if (count === 2) return { expr, variable: undefined, after: rest }
+      return count === 3 ? { expr, variable: rest[0], after: rest.slice(1) } : undefined
+    case 'integrate':
+      if (count <= 2) return { expr, variable: rest[0], after: [] }
+      if (count === 3) return { expr, variable: undefined, after: rest }
+      return count === 4 ? { expr, variable: rest[0], after: rest.slice(1) } : undefined
+  }
+}
+
+/** What a calculus command works on: the variable, the expression and its parameters, and its bounds or point. */
+export interface Problem {
+  readonly variable: string
+  /** the expression, its other names expanded and the variable left free */
+  readonly expr: MathNode
+  /** the other free names, which take sample values when a result is checked */
+  readonly parameters: readonly string[]
+  /** the bounds of an integral; absent for an indefinite one */
+  readonly bounds?: readonly [MathNode, MathNode]
+  /** the point a limit approaches */
+  readonly point?: MathNode
+}
+
+/** The exact result of a command: its text, its typeset form as Compute Engine gives it, and its value when it has no unknowns. */
+export interface Exact {
+  readonly symbolic: string
+  readonly latex: string
+  readonly numeric: string
+}
+
+/** The sample values a result with parameters is checked at, by the order of the names. */
+export const PARAMETER_VALUES = [0.7, -1.3, 0.4, -1.9]
+/** Points where an antiderivative is compared with its integrand; a point where either is undefined is skipped. */
+const CHECK_POINTS = [0.31, -0.57, 1.13, -1.77, 2.39, -0.43, 0.87, 1.41]
+const MIN_CHECKS = 3
+const SLOPE_TOLERANCE = 1e-7
+const VALUE_TOLERANCE = 1e-6
+// a computation that runs longer than this is refused, rather than left to block the page
+const TIME_LIMIT_MS = 2000
+
+export function parameterSamples(names: readonly string[]): Record<string, number> {
+  return Object.fromEntries(
+    names.map((name, i) => [name, PARAMETER_VALUES[i % PARAMETER_VALUES.length]]),
+  )
+}
+
+// Compute Engine writes what it could not do with these heads, and a failed step as these values
+const UNSOLVED_HEADS: ReadonlySet<unknown> = new Set([
+  'D',
+  'Derivative',
+  'Integrate',
+  'Limit',
+  'Apply',
+  'Error',
+])
+const UNSOLVED_VALUES: ReadonlySet<unknown> = new Set([
+  'NaN',
+  'Indeterminate',
+  'ComplexInfinity',
+  'Undefined',
+])
+const INFINITY_TEXT: Readonly<Record<string, string>> = {
+  PositiveInfinity: 'Infinity',
+  NegativeInfinity: '-Infinity',
+}
+
+const engine = new ComputeEngine()
+
+/** `work` in its own scope under the time limit; a refusal by the limit or the engine gives undefined. */
+function guarded<T>(work: () => T | undefined): T | undefined {
+  engine.pushScope()
+  try {
+    // the limit's signature is not generic over a result type, so the result is typed here
+    const run = (): T | undefined => work()
+    return engine.withTimeLimit({ ms: TIME_LIMIT_MS, label: 'cas' }, run as never) as T | undefined
+  } catch (e) {
+    if (e instanceof ReservedNameError) throw e
+    return undefined
+  } finally {
+    engine.popScope()
+  }
+}
+
+function unsolved(json: unknown): boolean {
+  if (typeof json === 'string') return UNSOLVED_VALUES.has(json)
+  return Array.isArray(json) && (UNSOLVED_HEADS.has(json[0]) || json.some(unsolved))
+}
+
+/** The first function in `json` that Compute Engine does not know: it would be left as it is. */
+export function unknownHead(json: unknown): string | undefined {
+  if (!Array.isArray(json)) return undefined
+  const [head] = json
+  if (typeof head === 'string' && !engine.lookupDefinition(head)) return head
+  for (const part of json) {
+    const found = unknownHead(part)
+    if (found !== undefined) return found
+  }
+  return undefined
+}
+
+/** The value of `json`, or undefined when it is refused or not solved. */
+function evaluated(json: MathJsonExpression): Expression | undefined {
+  if (unknownHead(json) !== undefined) return undefined
+  const value = engine.expr(json, { form: 'raw' }).evaluate()
+  return unsolved(value.json) ? undefined : value
+}
+
+/** The expression as Compute Engine reads it, with `variable` free: a name equal to a unit stays a name. */
+const jsonOf = (node: MathNode, variable: string): MathJsonExpression =>
+  toMathJson(node, new Set([variable]))
+
+const INFINITY_NAMES: ReadonlySet<string> = new Set(['Infinity', 'inf'])
+const isInfinity = (node: MathNode) => isSymbolNode(node) && INFINITY_NAMES.has(node.name)
+
+/** A bound or a point: Infinity, inf and -Infinity are the infinite values, anything else converts as usual. */
+function boundJson(node: MathNode, variable: string): MathJsonExpression {
+  if (isInfinity(node)) return 'PositiveInfinity'
+  if (isOperatorNode(node) && node.fn === 'unaryMinus' && isInfinity(node.args[0]))
+    return 'NegativeInfinity'
+  return jsonOf(node, variable)
+}
+
+type Evaluator = (values: Record<string, number>) => number | undefined
+
+/** `node` as a function of its names; undefined where math.js gives no real number. */
+function evaluatorOf(node: MathNode): Evaluator {
+  const compiled = node.compile()
+  return (values) => {
+    try {
+      const value: unknown = compiled.evaluate(values)
+      return typeof value === 'number' ? value : undefined
+    } catch {
+      return undefined
+    }
+  }
+}
+
+/** A bound's value under `values`; the infinite bounds are infinite. */
+function boundValue(node: MathNode, values: Record<string, number>): number | undefined {
+  if (isInfinity(node)) return Infinity
+  if (isOperatorNode(node) && node.fn === 'unaryMinus' && isInfinity(node.args[0])) return -Infinity
+  return evaluatorOf(node)(values)
+}
+
+/** The real value of `expr` at `values`, or undefined when it is not a finite real number there. */
+function realValue(expr: Expression, values: Record<string, number>): number | undefined {
+  const { re, im } = expr.subs(values).N()
+  return im === 0 && Number.isFinite(re) ? re : undefined
+}
+
+function agrees(a: number, b: number, tolerance: number): boolean {
+  return Math.abs(a - b) <= tolerance * (1 + Math.abs(a))
+}
+
+/** The derivative of an antiderivative matches the integrand at every point both are defined. */
+function antiderivativeHolds(
+  antiderivative: Expression,
+  problem: Problem,
+  samples: Record<string, number>,
+): boolean {
+  const slope = evaluated(['D', antiderivative.json, problem.variable])
+  if (!slope) return false
+  const integrand = evaluatorOf(problem.expr)
+  let checked = 0
+  for (const x of CHECK_POINTS) {
+    const values = { ...samples, [problem.variable]: x }
+    const want = integrand(values)
+    const got = realValue(slope, values)
+    if (want === undefined || got === undefined) continue
+    if (!agrees(want, got, SLOPE_TOLERANCE)) return false
+    checked++
+  }
+  return checked >= MIN_CHECKS
+}
+
+/** A definite value equals the quadrature of the integrand between the bounds, at the sample parameters. */
+function definiteHolds(
+  value: Expression,
+  problem: Problem,
+  samples: Record<string, number>,
+): boolean {
+  const [lower, upper] = problem.bounds ?? []
+  if (!lower || !upper) return false
+  const exact = realValue(value, samples)
+  const lo = boundValue(lower, samples)
+  const hi = boundValue(upper, samples)
+  if (exact === undefined || lo === undefined || hi === undefined) return false
+  const integrand = evaluatorOf(problem.expr)
+  const quadrature = integral((x) => integrand({ ...samples, [problem.variable]: x }), lo, hi)
+  return quadrature !== undefined && agrees(exact, quadrature, VALUE_TOLERANCE)
+}
+
+const numericText = (value: Expression): string => {
+  if (value.unknowns.length) return ''
+  const { re, im } = value.N()
+  return im === 0 ? String(re) : ''
+}
+
+/** The result as math.js writes it; Compute Engine's own text when the shape is not one this writes. */
+function symbolicText(value: Expression): string {
+  const json = value.json
+  if (typeof json === 'string' && Object.hasOwn(INFINITY_TEXT, json)) return INFINITY_TEXT[json]
+  return mathText(json) ?? value.toString()
+}
+
+function exactOf(value: Expression): Exact {
+  return { symbolic: symbolicText(value), latex: value.latex, numeric: numericText(value) }
+}
+
+/** The derivative of `problem.expr` in its variable. */
+export function differentiate(problem: Problem): Exact | undefined {
+  return guarded(() => {
+    const value = evaluated(['D', jsonOf(problem.expr, problem.variable), problem.variable])
+    return value && exactOf(value)
+  })
+}
+
+/** The integrand, simplified first so that Compute Engine integrates the same function. */
+function simplifiedIntegrand(problem: Problem): MathJsonExpression {
+  return engine.expr(jsonOf(problem.expr, problem.variable), { form: 'raw' }).simplify().json
+}
+
+/**
+ * The antiderivative of `problem.expr`, or its definite integral between the bounds. A result is shown
+ * only when it checks: the derivative of an antiderivative, or the quadrature of a definite integral.
+ */
+export function integrate(problem: Problem): Exact | undefined {
+  const { variable, bounds } = problem
+  return guarded(() => {
+    const samples = parameterSamples(problem.parameters)
+    const integrand = simplifiedIntegrand(problem)
+    const limits: MathJsonExpression = bounds
+      ? ['Limits', variable, boundJson(bounds[0], variable), boundJson(bounds[1], variable)]
+      : ['Limits', variable, 'Nothing', 'Nothing']
+    const value = evaluated(['Integrate', ['Function', integrand, variable], limits])
+    if (!value) return undefined
+    const holds = bounds
+      ? definiteHolds(value, problem, samples)
+      : antiderivativeHolds(value, problem, samples)
+    return holds ? exactOf(value) : undefined
+  })
+}
+
+/** The limit of `problem.expr` as its variable approaches `problem.point`. */
+export function limit(problem: Problem): Exact | undefined {
+  return guarded(() => {
+    if (!problem.point) return undefined
+    const json: MathJsonExpression = [
+      'Limit',
+      ['Function', jsonOf(problem.expr, problem.variable), problem.variable],
+      boundJson(problem.point, problem.variable),
+    ]
+    const value = evaluated(json)
+    return value && exactOf(value)
+  })
+}

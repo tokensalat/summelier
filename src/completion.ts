@@ -1,3 +1,4 @@
+import { COMMANDS } from './cas.ts'
 import { funcOf, type Vars } from './engine.ts'
 import type { TextEdit } from './recall.ts'
 
@@ -50,6 +51,9 @@ export const MATH_FUNCTIONS: readonly string[] = [
   'lcm',
   'mod',
 ]
+
+// the CAS commands are typed on the Calc tab only: a graph cannot plot them yet
+export const COMMAND_NAMES: readonly string[] = Object.keys(COMMANDS)
 
 export const UNITS: readonly string[] = [
   'm',
@@ -145,6 +149,7 @@ export function candidatesFor(vars: Vars, hasAns: boolean): Completion[] {
     ...userNames,
     ...named(hasAns ? ['ans'] : [], 'ans'),
     ...named(MATH_FUNCTIONS, 'function'),
+    ...named(COMMAND_NAMES, 'function'),
     ...named(['pi'], 'constant'),
     ...named(UNITS, 'unit').filter((c) => !userNameSet.has(c.name)),
   ]
@@ -174,7 +179,9 @@ export function acceptCompletion(
 /** The candidates a tab completes from: units are left out on the Graph tab, where they would not plot. */
 export function poolFor(vars: Vars, hasAns: boolean, tab: 'calc' | 'graph'): Completion[] {
   const all = candidatesFor(vars, hasAns)
-  return tab === 'graph' ? all.filter((c) => c.kind !== 'unit') : all
+  return tab === 'graph'
+    ? all.filter((c) => c.kind !== 'unit' && !COMMAND_NAMES.includes(c.name))
+    : all
 }
 
 /** The chip text: a function shows its brackets, so the chip says it takes arguments. */

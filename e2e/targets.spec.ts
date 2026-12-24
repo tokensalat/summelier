@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 
-const TABS = ['Calc', 'Graph', 'CAS', 'Matrix', 'Vars', 'Docs', 'Settings'] as const
+const TABS = ['Calc', 'Graph', 'Matrix', 'Vars', 'Docs', 'Settings'] as const
 const MIN_TARGET_PX = 44
 const CONTROLS =
   'button, a[href], [role=tab], [role=button], [role=option], input:not([type=hidden]), select, textarea, summary'

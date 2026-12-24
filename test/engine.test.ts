@@ -564,7 +564,7 @@ test('a free-variable result too long for ans stores a marker, and using it is a
     }
   }
   assert.equal(ans, '')
-  assert.match(failure?.message ?? '', /too long for ans/)
+  assert.match(failure?.message ?? '', /can't be used as ans/)
 })
 
 test('a free-variable result is stored as text only when it is short, however it is combined', () => {

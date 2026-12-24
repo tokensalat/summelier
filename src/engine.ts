@@ -8,6 +8,7 @@ import {
   FunctionNode,
   isArrayNode,
   isComplex,
+  isConstantNode,
   isFunctionAssignmentNode,
   isFunctionNode,
   isOperatorNode,
@@ -21,6 +22,24 @@ import {
   type MathNumericType,
   type MathType,
 } from 'mathjs'
+import {
+  COMMANDS,
+  differentiate,
+  findCalls,
+  integrate,
+  limit,
+  maskCode,
+  rolesOf,
+  PARAMETER_VALUES,
+  unknownHead,
+  type Argument,
+  type Call,
+  type CommandName,
+  type Exact,
+  type Problem,
+  type Roles,
+} from './cas.ts'
+import { isEvaluable } from './mathtext.ts'
 import {
   hasEngineValue,
   isUnitName,
@@ -91,7 +110,7 @@ export function withAns(vars: Vars, ans: string | undefined): Vars {
   return ans === undefined ? vars : { ...vars, [ANS]: ans }
 }
 
-/** `ans` is in `vars` only once a result exists; an empty one was too long to keep. */
+/** `ans` is in `vars` only once a result exists; an empty one could not be kept. */
 function readAns(vars: Vars) {
   if (!Object.hasOwn(vars, ANS))
     throw fail(
@@ -99,7 +118,7 @@ function readAns(vars: Vars) {
       'Calculate something first, e.g. 2+3, then ans*2.',
     )
   if (vars[ANS] === '')
-    throw fail('previous result is too long for ans', 'Type the expression again instead of ans.')
+    throw fail("previous result can't be used as ans", 'Type the expression again instead of ans.')
 }
 
 /** `ans` is a name the last result fills, so it cannot be defined, called or used as a parameter. */
@@ -375,11 +394,18 @@ function subexpressions(node: MathNode): MathNode[] {
  * (a pole, 0/0, log(0)), or a branch-sensitive power differs from the other side. A root math.js
  * cannot evaluate, or one too large for a double, is kept.
  */
-function refutedAt(l: MathNode, r: MathNode, v: string, root: Expression): boolean {
+function refutedAt(
+  l: MathNode,
+  r: MathNode,
+  v: string,
+  root: Expression,
+  parameters: Record<string, number> = {},
+): boolean {
   try {
-    const value = numericValueOf(root)
-    if (!isUsable(root, value)) return false
-    const scope = { [v]: value }
+    const at = root.subs(parameters)
+    const value = numericValueOf(at)
+    if (!isUsable(at, value)) return false
+    const scope = { ...parameters, [v]: value }
     const nodes = [l, r].flatMap(subexpressions)
     if (nodes.some((n) => isBroken(n.evaluate(scope)))) return true
     const branchSensitive = nodes.some((n) => isComplexPower(n, scope))
@@ -401,14 +427,25 @@ function isUsable(root: Expression, value: MathType): boolean {
   return Number.isFinite(size) && (size !== 0 || root.isSame(0) === true)
 }
 
-/** Roots of `l = r` for `v` that are not refuted; undefined when none remain or a free symbol is left. */
+/** Roots of `l = r` for `v` that are not refuted; undefined when none remain. The equation's other unknowns may stay in a root as parameters. */
 function rootsOf(l: MathNode, r: MathNode, v: string): Expression[] | undefined {
   try {
+    const parameters = unknowns(l, r).filter((name) => name !== v)
     const found = ce
       .expr(['Equal', toMathJson(l), toMathJson(r)], { form: 'raw' })
       .canonical.solve(v)
-    if (isRootList(found) && found.every((root) => root.unknowns.length === 0)) {
-      const kept = found.filter((root) => !refutedAt(l, r, v, root))
+    if (
+      isRootList(found) &&
+      found.every((root) => root.unknowns.every((name) => parameters.includes(name)))
+    ) {
+      // a parameter that makes a root a pole, or a non-solution, drops it for every value it takes
+      const kept = found.filter(
+        (root) =>
+          !refutedAt(l, r, v, root) &&
+          PARAMETER_VALUES.every((value) =>
+            parameters.every((p) => !refutedAt(l, r, v, root, { [p]: value })),
+          ),
+      )
       if (kept.length) return kept
     }
   } catch (e) {
@@ -466,16 +503,28 @@ function solve(lhs: string, rhs: string, offset: number, vars: Vars, store: bool
   const [l, r] = [expand(pl, vars), expand(pr, vars)]
   const inputTex = `${pl.toTex()} = ${pr.toTex()}`
   const free = unknowns(l, r)
-  if (!free.length) {
-    const ok = String(equal(l.evaluate(), r.evaluate()))
-    return { inputTex, kind: 'eq', numeric: '', symbolic: ok, symbolicTex: `\\text{${ok}}` }
-  }
   if (free.length > 1)
     throw fail(
       `Can't solve for several unknowns (${free.join(', ')})`,
       'Define all but one first, e.g. y = 2, then solve again.',
     )
-  const [v] = free
+  return free.length ? solutionFor(l, r, free[0], inputTex, store) : checkedEquation(l, r, inputTex)
+}
+
+/** An equation with no unknown is true or false, as it stands. */
+function checkedEquation(l: MathNode, r: MathNode, inputTex: string): Result {
+  const ok = String(equal(l.evaluate(), r.evaluate()))
+  return { inputTex, kind: 'eq', numeric: '', symbolic: ok, symbolicTex: `\\text{${ok}}` }
+}
+
+/** The roots of `l = r` for `v`, as one value or a set; a single root can be stored as v's value. */
+function solutionFor(
+  l: MathNode,
+  r: MathNode,
+  v: string,
+  inputTex: string,
+  store: boolean,
+): Result {
   const roots = rootsOf(l, r, v)
   if (!roots)
     throw fail(
@@ -558,7 +607,381 @@ function sidesOf(input: string): string[] {
   return sides
 }
 
+/** math.js's diff of a list is finite differences, so a list argument keeps math.js's diff. */
+function holdsList(text: string, vars: Vars): boolean {
+  try {
+    return someNode(expand(parse(text), vars), (n) => isArrayNode(n))
+  } catch {
+    return false // the command reports what is wrong with its argument
+  }
+}
+
+/** `solve(x) = x^2 - 4` defines a function named solve, so its head is not a call. */
+function isDefinitionHead(call: Call, input: string): boolean {
+  const equals = EQ.exec(maskCode(input))
+  if (!equals || call.start > equals.index) return false
+  const head = input.slice(0, equals.index).trim()
+  return head === input.slice(call.start, call.end) && functionHead(head) !== undefined
+}
+
+/** A call the engine evaluates: not a user function of its name, not a definition's head, not diff of a list. */
+function isCasCall(call: Call, input: string, vars: Vars): boolean {
+  const [first] = call.args
+  if (funcOf(vars, call.name) || isDefinitionHead(call, input)) return false
+  return !(call.name === 'diff' && first !== undefined && holdsList(first.text, vars))
+}
+
+const casCalls = (input: string, vars: Vars): Call[] =>
+  findCalls(input).filter((call) => isCasCall(call, input, vars))
+
+/** True when nothing but spaces, comments and strings-free code surround the call. */
+const isWhole = (call: Call, input: string) => {
+  const code = maskCode(input)
+  return !code.slice(0, call.start).trim() && !code.slice(call.end).trim()
+}
+
+/** The CAS command an input is, or undefined; a command that is not the whole input is refused. */
+function commandOf(input: string, vars: Vars): Call | undefined {
+  const calls = casCalls(input, vars)
+  const unclosed = calls.find((call) => !call.closed)
+  if (unclosed)
+    throw Object.assign(
+      fail(
+        `Missing ")" after ${unclosed.name}(`,
+        `Close the bracket, e.g. ${COMMANDS[unclosed.name].example}.`,
+      ),
+      { pos: input.length },
+    )
+  const [only] = calls
+  if (only === undefined) return undefined
+  if (calls.length === 1 && isWhole(only, input)) return only
+  const inner = calls.find((call) => !isWhole(call, input)) ?? only
+  throw fail(
+    `${inner.name} must stand alone`,
+    `Write ${inner.name}(...) by itself, then use its result with ans.`,
+  )
+}
+
+/** The CAS command an input calls, or undefined; the graph plots none of them. */
+export function commandIn(input: string, vars: Vars): CommandName | undefined {
+  return casCalls(input, vars).at(0)?.name
+}
+
+const DEFAULT_VARIABLE = 'x'
+
+/** The parts of a command as typed: its expression (or left side) and what follows it. */
+interface Written {
+  readonly expr: MathNode
+  readonly after: readonly MathNode[]
+}
+
+/** diff, integrate or limit, read and ready to evaluate in `variable`. */
+interface Calculus {
+  readonly name: 'diff' | 'integrate' | 'limit'
+  readonly variable: string
+  readonly problem: Problem
+  readonly inputTex: string
+}
+
+/** solve: an equation for `variable`, or only checked when there is no unknown to solve for. */
+interface Equation {
+  readonly name: 'solve'
+  readonly variable: string | undefined
+  readonly lhs: MathNode
+  readonly rhs: MathNode
+  readonly inputTex: string
+}
+
+type Plan = Calculus | Equation
+
+const parseArgument = (arg: Argument) => parseAt(arg.text, arg.offset)
+
+/** `lhs = rhs`, or a lone expression, which stands for `expr = 0`. */
+function equationOf(arg: Argument): Written {
+  const sides = sidesOf(arg.text)
+  if (sides.length === 1) return { expr: parseArgument(arg), after: [parseAt('0')] }
+  const [lhs, rhs] = sides
+  return { expr: parseAt(lhs, arg.offset), after: [parseAt(rhs, arg.offset + lhs.length + 1)] }
+}
+
+function writtenOf(name: CommandName, roles: Roles): Written {
+  if (name === 'solve') return equationOf(roles.expr)
+  return { expr: parseArgument(roles.expr), after: roles.after.map(parseArgument) }
+}
+
+/** A function name used anywhere but as a call is not a value, so a command refuses it. */
+function checkNotFunctions(name: CommandName, nodes: readonly MathNode[], vars: Vars) {
+  for (const node of nodes)
+    node.traverse((n, path) => {
+      if (isSymbolNode(n) && path !== 'fn' && funcOf(vars, n.name))
+        throw fail(
+          `${n.name} is a function, not a value`,
+          `Call it with an argument, e.g. ${name}(${n.name}(x)).`,
+        )
+    })
+}
+
+/** A name with a number as its value, such as e, pi or i, is a constant and never an unknown. */
+function isConstantName(name: string): boolean {
+  if (hasEngineValue(name)) return true
+  try {
+    const value: unknown = evaluate(name)
+    return typeof value === 'number' || isComplex(value)
+  } catch {
+    return false
+  }
+}
+
+/**
+ * The names a command could take for its variable. A single-letter unit name (t, m, s) is a name here;
+ * a longer one is a unit, which the command refuses.
+ */
+function candidatesIn(nodes: readonly MathNode[]): string[] {
+  const names = new Set<string>()
+  for (const node of nodes)
+    node.traverse((n, path) => {
+      if (!isSymbolNode(n) || path === 'fn' || isConstantName(n.name)) return
+      if (isUnitName(n.name, NO_BOUND) && n.name.length > 1) return
+      names.add(n.name)
+    })
+  return [...names]
+}
+
+function variableNamed(name: CommandName, arg: Argument, vars: Vars): string {
+  const node = parseArgument(arg)
+  if (!isSymbolNode(node))
+    throw fail(
+      'The variable must be a name',
+      `Give a variable name, e.g. ${COMMANDS[name].example}.`,
+    )
+  if (funcOf(vars, node.name))
+    throw fail(
+      `${node.name} is a function, not a variable`,
+      `Name a variable, e.g. ${COMMANDS[name].example}.`,
+    )
+  if (isConstantName(node.name))
+    throw fail(
+      `${node.name} is a constant, not a variable`,
+      `Name a variable, e.g. ${COMMANDS[name].example}.`,
+    )
+  return node.name
+}
+
+/** The only candidate for the variable, judged after expansion, else as written; undefined when there is none. */
+function variableFor(
+  name: CommandName,
+  nodes: readonly MathNode[],
+  vars: Vars,
+): string | undefined {
+  const expanded = candidatesIn(nodes.map((node) => expand(node, vars)))
+  const candidates = expanded.length ? expanded : candidatesIn(nodes)
+  if (candidates.length > 1)
+    throw fail(
+      `Can't tell which variable to use (${candidates.join(', ')})`,
+      `Name the variable, e.g. ${COMMANDS[name].example}.`,
+    )
+  return candidates[0]
+}
+
+/** `vars` without `name`, so the variable a command works in stays free. */
+const withoutName = (vars: Vars, name: string | undefined): Vars =>
+  Object.fromEntries(Object.entries(vars).filter(([key]) => key !== name))
+
+/** An equation is over numbers and expressions: a list or text, or a function math.js lacks, is refused. */
+function checkSolvable(nodes: readonly MathNode[]) {
+  const listOrText = nodes.some((node) =>
+    someNode(node, (n) => isArrayNode(n) || (isConstantNode(n) && typeof n.value === 'string')),
+  )
+  if (listOrText)
+    throw fail(
+      "Can't solve an equation with a list or text",
+      'Compare numbers or expressions, e.g. solve(x^2 = 4).',
+    )
+  for (const node of nodes) {
+    const name = unknownHead(toMathJson(node, NO_BOUND))
+    if (name !== undefined)
+      throw fail(
+        `${name} is not a function`,
+        'Use a function math.js knows, e.g. sin(x), exp(x) or ln(x).',
+      )
+  }
+}
+
+/** A number multiplies a term holding `variable`, as in 3m: a length, not a variable times a number. */
+function multipliedByNumber(root: MathNode, variable: string): boolean {
+  return someNode(
+    root,
+    (n) =>
+      isOperatorNode(n) &&
+      n.fn === 'multiply' &&
+      n.args.some((arg) => isConstantNode(arg)) &&
+      n.args.some((arg) => someNode(arg, (m) => isSymbolNode(m) && m.name === variable)),
+  )
+}
+
+/**
+ * Units are refused: a unit name left in the expression, and a name the command took for its variable
+ * when a number multiplies it, since 3m reads as three metres.
+ */
+function checkUnits(
+  name: CommandName,
+  nodes: readonly MathNode[],
+  variable: string | undefined,
+  inferred: boolean,
+) {
+  for (const node of nodes)
+    node.traverse((n, path) => {
+      if (isSymbolNode(n) && path !== 'fn' && isUnitName(n.name, NO_BOUND) && n.name !== variable)
+        throw fail(
+          `Units can't be used in ${name}`,
+          `Remove ${n.name}, e.g. ${COMMANDS[name].example}.`,
+        )
+    })
+  const suspect = inferred && variable !== undefined && isUnitName(variable, NO_BOUND)
+  if (suspect && nodes.some((node) => multipliedByNumber(node, variable)))
+    throw fail(
+      `${variable} may be a unit, multiplied by a number`,
+      `Name the variable after the expression, e.g. ${COMMANDS[name].example}.`,
+    )
+}
+
+function typesetCalculus(name: Calculus['name'], variable: string, written: Written): string {
+  const body = written.expr.toTex()
+  const [first, second] = written.after
+  switch (name) {
+    case 'diff':
+      return `\\frac{\\mathrm{d}}{\\mathrm{d}${variable}}\\left(${body}\\right)`
+    case 'integrate':
+      return written.after.length === 2
+        ? `\\int_{${first.toTex()}}^{${second.toTex()}} ${body}\\,\\mathrm{d}${variable}`
+        : `\\int ${body}\\,\\mathrm{d}${variable}`
+    case 'limit':
+      return `\\lim_{${variable} \\to ${first.toTex()}} ${body}`
+  }
+}
+
+function calculusPlan(
+  name: Calculus['name'],
+  written: Written,
+  variable: string,
+  vars: Vars,
+  inferred: boolean,
+): Calculus {
+  reserveAns(variable)
+  const scope = withoutName(vars, variable)
+  const expr = expand(written.expr, scope)
+  const [first, second] = written.after.map((node) => expand(node, scope))
+  const after = [first, second].filter((node) => node !== undefined)
+  checkUnits(name, [expr, ...after], variable, inferred)
+  const parameters = candidatesIn([expr, ...after]).filter((n) => n !== variable)
+  const problem: Problem = {
+    variable,
+    expr,
+    parameters,
+    bounds: after.length === 2 ? [first, second] : undefined,
+    point: name === 'limit' ? first : undefined,
+  }
+  return { name, variable, problem, inputTex: typesetCalculus(name, variable, written) }
+}
+
+function equationPlan(
+  written: Written,
+  variable: string | undefined,
+  vars: Vars,
+  inferred: boolean,
+): Equation {
+  if (variable !== undefined) reserveAns(variable)
+  const scope = withoutName(vars, variable)
+  const [rhs] = written.after
+  const lhs = expand(written.expr, scope)
+  const rightSide = expand(rhs, scope)
+  checkUnits('solve', [lhs, rightSide], variable, inferred)
+  checkSolvable([lhs, rightSide])
+  return {
+    name: 'solve',
+    variable,
+    lhs,
+    rhs: rightSide,
+    inputTex: `${written.expr.toTex()} = ${rhs.toTex()}`,
+  }
+}
+
+/** A command read as far as it can be without evaluating it: its variable chosen and its parts expanded. */
+function planOf(call: Call, vars: Vars): Plan {
+  const roles = rolesOf(call)
+  if (!roles)
+    throw fail(`Wrong number of arguments for ${call.name}`, `Use ${COMMANDS[call.name].usage}`)
+  if (call.args.some((arg) => !arg.text))
+    throw fail(`Missing argument in ${call.name}`, `Use ${COMMANDS[call.name].usage}`)
+  const written = writtenOf(call.name, roles)
+  checkNotFunctions(call.name, [written.expr, ...written.after], vars)
+  const inferred = roles.variable === undefined
+  const variable = roles.variable
+    ? variableNamed(call.name, roles.variable, vars)
+    : variableFor(
+        call.name,
+        call.name === 'solve' ? [written.expr, ...written.after] : [written.expr],
+        vars,
+      )
+  if (call.name === 'solve') return equationPlan(written, variable, vars, inferred)
+  return calculusPlan(call.name, written, variable ?? DEFAULT_VARIABLE, vars, inferred)
+}
+
+const UNSOLVED: Readonly<Record<Calculus['name'], { message: string; hint: string }>> = {
+  diff: {
+    message: "Can't find the derivative",
+    hint: 'Try a simpler form, e.g. diff(x^2) or diff(sin(x)*x).',
+  },
+  integrate: {
+    message: "Can't find the integral",
+    hint: 'Try a simpler form, e.g. integrate(x^2, x) or integrate(x^2, x, 0, 1).',
+  },
+  limit: {
+    message: "Can't find the limit",
+    hint: 'Try a simpler form, e.g. limit(sin(x)/x, x, 0).',
+  },
+}
+
+function evaluateCalculus(plan: Calculus): Exact | undefined {
+  switch (plan.name) {
+    case 'diff':
+      return differentiate(plan.problem)
+    case 'integrate':
+      return integrate(plan.problem)
+    case 'limit':
+      return limit(plan.problem)
+  }
+}
+
+/** The exact text as math.js typesets it, which is how the value reads; Compute Engine's typesetting when math.js cannot read it. */
+const symbolicTexOf = (exact: Exact) =>
+  parses(exact.symbolic) ? parse(exact.symbolic).toTex() : exact.latex
+
+/** A command's exact text as `ans` while math.js can evaluate it and it is short; else the marker. */
+const commandAns = (symbolic: string) =>
+  symbolic.length <= ANS_TEXT_LIMIT && isEvaluable(symbolic) ? symbolic : ''
+
+function runCommand(call: Call, vars: Vars, storeSolutions: boolean): Result {
+  const plan = planOf(call, vars)
+  if (plan.name === 'solve')
+    return plan.variable === undefined
+      ? checkedEquation(plan.lhs, plan.rhs, plan.inputTex)
+      : solutionFor(plan.lhs, plan.rhs, plan.variable, plan.inputTex, storeSolutions)
+  const exact = evaluateCalculus(plan)
+  if (!exact) throw fail(UNSOLVED[plan.name].message, UNSOLVED[plan.name].hint)
+  return {
+    inputTex: plan.inputTex,
+    kind: 'expr',
+    numeric: exact.numeric,
+    symbolic: exact.symbolic,
+    symbolicTex: symbolicTexOf(exact),
+    ans: commandAns(exact.symbolic),
+  }
+}
+
 function dispatch(input: string, vars: Vars, storeSolutions: boolean): Result {
+  const command = commandOf(input, vars)
+  if (command) return runCommand(command, vars, storeSolutions)
   const sides = sidesOf(input)
   if (sides.length === 1) {
     const parsed = parseAt(input)
@@ -579,15 +1002,17 @@ function dispatch(input: string, vars: Vars, storeSolutions: boolean): Result {
  * The tex calculate shows for `input` as its entry's input, without evaluating or solving it: a
  * preview typesets an equation or a definition this way. Throws the syntax errors calculate would.
  */
-export function typesetInput(input: string): string {
+export function typesetInput(input: string, vars: Vars = {}): string {
   try {
-    return typesetParts(input)
+    return typesetParts(input, vars)
   } catch (e) {
     throw withPos(e)
   }
 }
 
-function typesetParts(input: string): string {
+function typesetParts(input: string, vars: Vars): string {
+  const command = commandOf(input, vars)
+  if (command) return planOf(command, vars).inputTex
   const sides = sidesOf(input)
   if (sides.length === 1) return parseAt(input).toTex()
   const [lhs, rhs] = sides

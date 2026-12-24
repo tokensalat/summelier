@@ -38,6 +38,7 @@ const CONSTANT_NAMES: ReadonlyMap<string, string> = new Map([
 
 const FUNCTION_NAMES: ReadonlyMap<string, string> = new Map([
   ['sin', 'Sin'],
+  ['ln', 'Ln'],
   ['cos', 'Cos'],
   ['tan', 'Tan'],
   ['asin', 'Arcsin'],
