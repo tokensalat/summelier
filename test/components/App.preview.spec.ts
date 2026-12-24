@@ -184,4 +184,55 @@ describe('App live preview', () => {
 
     expect(scrollTo).not.toHaveBeenCalled()
   })
+  describe('when the variables or ans change under a shown value', () => {
+    async function showValue(text: string) {
+      await type(text)
+      await pause()
+      expect(preview().exists()).toBe(true)
+    }
+
+    it('a redefined variable is clear at once and then shows the new value', async () => {
+      store().evaluate('a = 2')
+      await showValue('a+1')
+      expect(preview().text()).toContain('3')
+
+      store().evaluate('a = 5')
+      await nextTick()
+      expect(preview().exists()).toBe(false)
+
+      await pause()
+      expect(preview().text()).toContain('6')
+    })
+
+    it('a deleted variable no longer shows its old value', async () => {
+      store().evaluate('a = 2')
+      await showValue('a+1')
+
+      store().remove('a')
+      await pause()
+
+      expect(preview().exists()).toBe(false)
+    })
+
+    it('clearing all variables no longer shows the old value', async () => {
+      store().evaluate('a = 2')
+      await showValue('a+1')
+
+      store().clearVars()
+      await pause()
+
+      expect(preview().exists()).toBe(false)
+    })
+
+    it('clearing the history, which removes ans, no longer shows a value that used it', async () => {
+      store().evaluate('4')
+      await showValue('ans+1')
+      expect(preview().text()).toContain('5')
+
+      store().clear()
+      await pause()
+
+      expect(preview().exists()).toBe(false)
+    })
+  })
 })
