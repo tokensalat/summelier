@@ -5,9 +5,9 @@ import {
   isParenthesisNode,
   isSymbolNode,
   parse,
-  type MathNode,
-  type SymbolNode,
-} from 'mathjs'
+  UNIT_MARK,
+} from './math.ts'
+import type { MathNode, SymbolNode } from 'mathjs'
 import { isUnitName, NO_BOUND } from './mathjson.ts'
 
 /** Names written in italics: variables, function parameters and the command's variable. */
@@ -19,7 +19,7 @@ interface TexOptions {
   readonly handler: (node: MathNode, options: TexOptions) => string | undefined
 }
 
-// a unit is a name that is not one of `names`, so a variable named like a unit is not one
+// a unit is a name that is not one of `names`, so a variable or parameter named like a unit is not one
 const isUnitSymbol = (node: MathNode, names: Names) =>
   isSymbolNode(node) && !names.has(node.name) && isUnitName(node.name, NO_BOUND)
 
@@ -32,8 +32,9 @@ const isNumber = (node: MathNode) => isConstantNode(node) && typeof node.value =
 const withoutParentheses = (node: MathNode): MathNode =>
   isParenthesisNode(node) ? withoutParentheses(node.content) : node
 
-/** A name in `names` is italic, a multi-letter one as \mathit; anything else keeps the default. */
+/** A name in `names` is italic, a multi-letter one as \mathit; a unit written with @ is upright without it. */
 function symbolTex(node: SymbolNode, names: Names): string | undefined {
+  if (node.name.startsWith(UNIT_MARK)) return `\\mathrm{${node.name.slice(UNIT_MARK.length)}}`
   if (!names.has(node.name)) return undefined
   const plain = node.toTex().trim()
   // a name that is also a unit comes out as \mathrm{name}; unit names hold no _ or \, so the name inside is taken as it is
@@ -106,7 +107,7 @@ function ownTex(node: MathNode, names: Names, options: TexOptions): string | und
 
 /**
  * A stored definition as LaTeX. Its expression is already expanded, so only a function's
- * parameters are variables; any other name left in it is a unit.
+ * parameters are bound; a name left in it is a variable, and a unit is written with @ or is a longer name.
  */
 export function storedTex(name: string, expr: string): string {
   const node = parse(expr)

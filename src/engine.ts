@@ -6,6 +6,7 @@ import {
   equal,
   evaluate,
   FunctionNode,
+  formatValue,
   isArrayNode,
   isComplex,
   isConstantNode,
@@ -14,17 +15,16 @@ import {
   isOperatorNode,
   isParenthesisNode,
   isSymbolNode,
-  isUnit,
+  isSingleLetterUnit,
   OperatorNode,
   parse,
   SymbolNode,
   subtract,
   Unit,
-  type FunctionAssignmentNode,
-  type MathNode,
-  type MathNumericType,
-  type MathType,
-} from 'mathjs'
+  UNIT_MARK,
+  unitNameOf,
+} from './math.ts'
+import type { FunctionAssignmentNode, MathNode, MathNumericType, MathType } from 'mathjs'
 import {
   COMMANDS,
   differentiate,
@@ -55,6 +55,7 @@ import {
   type Bound,
 } from './mathjson.ts'
 import { typeset, type Names } from './typeset.ts'
+import { markSavedUnits } from './savedUnits.ts'
 
 /** Defined names → expression string (already fully expanded); functions are stored as `f(x) = body`. */
 export type Vars = Record<string, string>
@@ -92,7 +93,7 @@ export interface Where {
   rest: string
 }
 
-export type Result = Omit<Entry, 'input' | 'error' | 'hint' | 'where'> & {
+export type Result = Omit<Entry, 'input' | 'error' | 'where'> & {
   define?: { name: string; expr: string }
 }
 
@@ -196,7 +197,7 @@ function someNode(node: MathNode, test: (n: MathNode, path: string) => boolean):
   return found
 }
 
-/** `in`/`to` parse to a `to` operator; a bare unit name is a symbol isUnitName accepts. */
+/** `in`/`to` parse to a `to` operator; a unit is a symbol isUnitName accepts. */
 function involvesUnits(node: MathNode, bound: Bound): boolean {
   return someNode(
     node,
@@ -268,7 +269,7 @@ function describeWithMathJs(node: MathNode, inputTex: string, bound: Bound): Res
     if (!/^Undefined (symbol|function)/.test(message)) throw e
     return echo(node, inputTex, bound)
   }
-  const numeric = isUnit(value) ? value.format({ precision: 14 }) : String(value)
+  const numeric = formatValue(value)
   // an object or a list of lists prints as text math.js cannot read back, so the input stands in
   if (!parses(numeric) || numeric.includes('[object '))
     return { ...echo(node, inputTex, bound), numeric }
@@ -290,10 +291,83 @@ function symbolicOf(node: MathNode, bound: Bound) {
   return { symbolic: simplified.toString(), symbolicTex: simplified.latex }
 }
 
+/** The free single letters that may be units in `node`: a parameter of the function being read is not one. */
+function unitLetters(node: MathNode, bound: Bound): Set<string> {
+  const letters = new Set<string>()
+  node.traverse((n, path) => {
+    if (isSymbolNode(n) && path !== 'fn' && !bound.has(n.name) && isSingleLetterUnit(n.name))
+      letters.add(n.name)
+  })
+  return letters
+}
+
+/** A unit letter that is a free name here, such as m in 3m. */
+const isLetter = (node: MathNode, letters: ReadonlySet<string>): boolean =>
+  isSymbolNode(node) && letters.has(node.name)
+
+/** A unit letter as a name in the tree at `path`; the function part of a call is never one. */
+const isUnitLetter = (node: MathNode, path: string, letters: ReadonlySet<string>): boolean =>
+  isSymbolNode(node) && path !== 'fn' && letters.has(node.name)
+
+/** The node without brackets or a minus sign, which do not change what it measures. */
+function stripSign(node: MathNode): MathNode {
+  if (isParenthesisNode(node)) return stripSign(node.content)
+  if (isOperatorNode(node) && node.fn === 'unaryMinus') return stripSign(node.args[0])
+  return node
+}
+
+const isNumber = (node: MathNode): boolean => isConstantNode(node) && typeof node.value === 'number'
+
+/** A number times a unit letter as a whole, in either order: 3m, -3m, m*3. */
+function isNumberTimesLetter(node: MathNode, letters: ReadonlySet<string>): boolean {
+  const whole = stripSign(node)
+  if (!isOperatorNode(whole) || whole.fn !== 'multiply') return false
+  const [left, right] = whole.args.map(stripSign)
+  return (
+    (isNumber(left) && isLetter(right, letters)) || (isNumber(right) && isLetter(left, letters))
+  )
+}
+
+/** A conversion whose target is a unit letter, as in 90 min to h. */
+const isConversionToLetter = (node: MathNode, letters: ReadonlySet<string>): boolean =>
+  someNode(
+    node,
+    (n) => isOperatorNode(n) && n.fn === 'to' && isLetter(stripSign(n.args[1]), letters),
+  )
+
+/** A real unit, such as km or @h, anywhere in `node`: a unit letter beside it is likely a unit too. */
+const hasRealUnit = (node: MathNode, bound: Bound): boolean =>
+  someNode(node, (n, path) => isSymbolNode(n) && path !== 'fn' && isUnitName(n.name, bound))
+
 /**
- * A body with a parameter in it has no value to show, and math.js would read the parameter's name
- * as a unit (t is tonne). Its symbolic form is given, or the input as written when math.js alone
- * can read it (units, lists, complex powers).
+ * The hint for input that reads a unit letter as a variable: a conversion to a letter, a letter beside a
+ * real unit, or a number times a letter on its own (3m, -3m, m*3). Algebra such as 2a+4b gets none. The
+ * hint is the input as typed, with its unit letters marked.
+ */
+function unitHintOf(
+  parsed: MathNode,
+  expanded: MathNode,
+  bound: Bound = NO_BOUND,
+): string | undefined {
+  const letters = unitLetters(expanded, bound)
+  if (letters.size === 0) return undefined
+  const suspicious =
+    hasRealUnit(expanded, bound) ||
+    isConversionToLetter(expanded, letters) ||
+    isNumberTimesLetter(expanded, letters)
+  if (!suspicious) return undefined
+  // a unit only reached by expanding a name is not in the input, so there is nothing to mark
+  if (!someNode(parsed, (n, path) => isUnitLetter(n, path, letters))) return undefined
+  const marked = parsed.transform((n, path) =>
+    isSymbolNode(n) && isUnitLetter(n, path, letters) ? new SymbolNode(UNIT_MARK + n.name) : n,
+  )
+  return `Did you mean ${marked.toString()}?`
+}
+
+/**
+ * A body with a parameter in it has no value to show, and math.js would read a parameter named like
+ * a unit (min is minute) as that unit. Its symbolic form is given, or the input as written when math.js
+ * alone can read it (units, lists, complex powers).
  */
 function describe(node: MathNode, inputTex: string, bound: Bound = NO_BOUND): Result {
   const parameters = (n: MathNode, path: string) =>
@@ -309,17 +383,43 @@ function describe(node: MathNode, inputTex: string, bound: Bound = NO_BOUND): Re
   if (parametric) return { inputTex, numeric: '', ...symbolicOf(node, bound) }
   let numeric = ''
   try {
-    numeric = String(node.evaluate())
+    numeric = formatValue(node.evaluate())
   } catch {
     // free variables: no numeric value, symbolic result still useful
   }
   return { inputTex, numeric, ...symbolicOf(node, bound) }
 }
 
+/** `@` marks a single-letter unit only: `@m` is the metre, and any other `@` name is refused with what to write. */
+function checkMarks(node: MathNode) {
+  node.traverse((n) => {
+    if (!isSymbolNode(n)) return
+    // a name ending in @ and a unit, as in x@m, is one symbol that is neither
+    if (n.name.indexOf(UNIT_MARK) > 0)
+      throw fail(
+        `${UNIT_MARK} can't follow a name`,
+        `Write a space before ${UNIT_MARK}, e.g. 2 x ${UNIT_MARK}m.`,
+      )
+    if (!n.name.startsWith(UNIT_MARK) || unitNameOf(n.name) !== undefined) return
+    const unit = n.name.slice(UNIT_MARK.length)
+    if (Unit.isValuelessUnit(unit))
+      throw fail(
+        `${UNIT_MARK} is only for single-letter units`,
+        `Write ${unit} without ${UNIT_MARK}, e.g. 3 ${unit}.`,
+      )
+    throw fail(
+      `${n.name} is not a unit`,
+      `Only a single-letter unit takes ${UNIT_MARK}, e.g. 3 ${UNIT_MARK}m.`,
+    )
+  })
+}
+
 /** Parse `src`, which starts at `offset` within the full input, so error positions stay absolute. */
-function parseAt(src: string, offset = 0): MathNode {
+export function parseAt(src: string, offset = 0): MathNode {
   try {
-    return parse(src)
+    const node = parse(src)
+    checkMarks(node)
+    return node
   } catch (e) {
     if (typeof (e as { char?: number }).char === 'number') (e as { char: number }).char += offset
     throw e
@@ -336,11 +436,13 @@ function define(name: string, rhs: string, offset: number, vars: Vars): Result {
       `Give ${name} a value first, or use another name.`,
     )
   const result = describe(node, `${name} = ${typeset(parsed, namesOf(vars))}`)
+  const hint = unitHintOf(parsed, node)
   return {
     ...result,
     kind: 'def',
     define: { name, expr: str(node) },
     ans: answerText(node, result),
+    ...(hint === undefined ? {} : { hint }),
   }
 }
 
@@ -375,10 +477,13 @@ function defineFunction(name: string, params: string[], rhs: string, offset: num
   const node = expand(parsed, local)
   const head = headText(name, params)
   const tex = typeset(parsed, namesOf(vars, ...params))
+  const bound = new Set(params)
+  const hint = unitHintOf(parsed, node, bound)
   return {
-    ...describe(node, `${head} = ${tex}`, new Set(params)),
+    ...describe(node, `${head} = ${tex}`, bound),
     kind: 'def' as const,
     define: { name, expr: `${head} = ${str(node)}` },
+    ...(hint === undefined ? {} : { hint }),
   }
 }
 
@@ -527,13 +632,29 @@ function solve(lhs: string, rhs: string, offset: number, vars: Vars, store: bool
       `Can't solve for several unknowns (${free.join(', ')})`,
       'Define all but one first, e.g. y = 2, then solve again.',
     )
-  return free.length ? solutionFor(l, r, free[0], inputTex, store) : checkedEquation(l, r, inputTex)
+  if (!free.length) return checkedEquation(l, r, inputTex)
+  refuseUnits('an equation', 'x = 3', [l, r])
+  return solutionFor(l, r, free[0], inputTex, store)
 }
 
 /** An equation with no unknown is true or false, as it stands. */
 function checkedEquation(l: MathNode, r: MathNode, inputTex: string): Result {
-  const ok = String(equal(l.evaluate(), r.evaluate()))
+  const ok = String(equalSides(l, r))
   return { inputTex, kind: 'eq', numeric: '', symbolic: ok, symbolicTex: `\\text{${ok}}` }
+}
+
+/** Units compare only with units of the same kind; a unit against a number has no answer, so it is refused. */
+function equalSides(l: MathNode, r: MathNode) {
+  const [left, right] = [l.evaluate(), r.evaluate()]
+  try {
+    return equal(left, right)
+  } catch (e) {
+    if (!(e instanceof TypeError)) throw e
+    throw fail(
+      `Can't compare ${str(l)} with ${str(r)}`,
+      'Write both sides in the same unit, e.g. 5 km = 5000 @m.',
+    )
+  }
 }
 
 /** The roots of `l = r` for `v`, as one value or a set; a single root can be stored as v's value. */
@@ -692,8 +813,6 @@ const DEFAULT_VARIABLE = 'x'
 interface Written {
   readonly expr: MathNode
   readonly after: readonly MathNode[]
-  /** the arguments as typed, so a hint can show the command with its variable named */
-  readonly parts: readonly string[]
 }
 
 /** diff, integrate or limit, read and ready to evaluate in `variable`. */
@@ -726,12 +845,9 @@ function equationOf(arg: Argument): Pick<Written, 'expr' | 'after'> {
 }
 
 function writtenOf(name: CommandName, roles: Roles): Written {
-  const parts = [roles.expr.text, ...roles.after.map((arg) => arg.text)]
-  const sides =
-    name === 'solve'
-      ? equationOf(roles.expr)
-      : { expr: parseArgument(roles.expr), after: roles.after.map(parseArgument) }
-  return { ...sides, parts }
+  return name === 'solve'
+    ? equationOf(roles.expr)
+    : { expr: parseArgument(roles.expr), after: roles.after.map(parseArgument) }
 }
 
 /** A function name used anywhere but as a call is not a value, so a command refuses it. */
@@ -757,16 +873,13 @@ export function isConstantName(name: string): boolean {
   }
 }
 
-/**
- * The names a command could take for its variable. A single-letter unit name (t, m, s) is a name here;
- * a longer one is a unit, which the command refuses.
- */
+/** The names a command could take for its variable: a bare letter is one, whatever unit it may be. */
 function candidatesIn(nodes: readonly MathNode[]): string[] {
   const names = new Set<string>()
   for (const node of nodes)
     node.traverse((n, path) => {
       if (!isSymbolNode(n) || path === 'fn' || isConstantName(n.name)) return
-      if (isUnitName(n.name, NO_BOUND) && n.name.length > 1) return
+      if (isUnitName(n.name, NO_BOUND)) return
       names.add(n.name)
     })
   return [...names]
@@ -778,6 +891,11 @@ function variableNamed(name: CommandName, arg: Argument, vars: Vars): string {
     throw fail(
       'The variable must be a name',
       `Give a variable name, e.g. ${COMMANDS[name].example}.`,
+    )
+  if (isUnitName(node.name, NO_BOUND))
+    throw fail(
+      `${node.name} is a unit, not a variable`,
+      `Name a variable, e.g. ${COMMANDS[name].example}.`,
     )
   if (funcOf(vars, node.name))
     throw fail(
@@ -846,59 +964,20 @@ function checkSolvable(nodes: readonly MathNode[]) {
   }
 }
 
-/** A number multiplies a term holding `variable`, as in 3m: a length, not a variable times a number. */
-function multipliedByNumber(root: MathNode, variable: string): boolean {
-  return someNode(
-    root,
-    (n) =>
-      isOperatorNode(n) &&
-      n.fn === 'multiply' &&
-      n.args.some((arg) => isConstantNode(arg)) &&
-      n.args.some((arg) => someNode(arg, (m) => isSymbolNode(m) && m.name === variable)),
-  )
-}
-
-/** What checkUnits reads from a command: its parts, which variable it works in, and whether that was inferred. */
-interface UnitCheck {
-  readonly name: CommandName
-  readonly nodes: readonly MathNode[]
-  readonly variable: string | undefined
-  readonly inferred: boolean
-  readonly parts: readonly string[]
-}
-
-/** The command with `variable` written after its expression, e.g. diff(x*t, t). */
-function withVariable(name: CommandName, parts: readonly string[], variable: string): string {
-  const [expr, ...rest] = parts
-  return `${name}(${[expr, variable, ...rest].join(', ')})`
-}
-
-function unitRefusal({ name, inferred, parts }: UnitCheck, unit: string): Error {
-  if (inferred && unit.length === 1)
-    return fail(
-      `Units can't be used in ${name}`,
-      `Name the variable, e.g. ${withVariable(name, parts, unit)}.`,
-    )
-  return fail(`Units can't be used in ${name}`, `Remove ${unit}, e.g. ${COMMANDS[name].example}.`)
-}
-
 /**
- * Units are refused: a unit name left in the expression, and a name the command took for its variable
- * when a number multiplies it, since 3m reads as three metres.
+ * A unit name left in the expression, such as @m or cm, is refused where the unknown is a bare letter:
+ * in a command or an equation. The example shows what to write instead.
  */
-function checkUnits(check: UnitCheck) {
-  const { name, nodes, variable, inferred } = check
+function refuseUnits(context: string, example: string, nodes: readonly MathNode[]) {
   for (const node of nodes)
     node.traverse((n, path) => {
-      if (isSymbolNode(n) && path !== 'fn' && isUnitName(n.name, NO_BOUND) && n.name !== variable)
-        throw unitRefusal(check, n.name)
+      if (isSymbolNode(n) && path !== 'fn' && isUnitName(n.name, NO_BOUND))
+        throw fail(`Units can't be used in ${context}`, `Remove ${n.name}, e.g. ${example}.`)
     })
-  const suspect = inferred && variable !== undefined && isUnitName(variable, NO_BOUND)
-  if (suspect && nodes.some((node) => multipliedByNumber(node, variable)))
-    throw fail(
-      `${variable} may be a unit, multiplied by a number`,
-      `Name the variable after the expression, e.g. ${COMMANDS[name].example}.`,
-    )
+}
+
+function checkUnits(name: CommandName, nodes: readonly MathNode[]) {
+  refuseUnits(name, COMMANDS[name].example, nodes)
 }
 
 // a parenthesis around the whole body adds nothing the typesetting does not already show
@@ -938,14 +1017,13 @@ function calculusPlan(
   written: Written,
   variable: string,
   vars: Vars,
-  inferred: boolean,
 ): Calculus {
   reserveAns(variable)
   const scope = withoutName(vars, variable)
   const expr = expand(written.expr, scope)
   const [first, second] = written.after.map((node) => expand(node, scope))
   const after = [first, second].filter((node) => node !== undefined)
-  checkUnits({ name, nodes: [expr, ...after], variable, inferred, parts: written.parts })
+  checkUnits(name, [expr, ...after])
   const parameters = candidatesIn([expr, ...after]).filter((n) => n !== variable)
   const problem: Problem = {
     variable,
@@ -958,24 +1036,13 @@ function calculusPlan(
   return { name, variable, problem, inputTex }
 }
 
-function equationPlan(
-  written: Written,
-  variable: string | undefined,
-  vars: Vars,
-  inferred: boolean,
-): Equation {
+function equationPlan(written: Written, variable: string | undefined, vars: Vars): Equation {
   if (variable !== undefined) reserveAns(variable)
   const scope = withoutName(vars, variable)
   const [rhs] = written.after
   const lhs = expand(written.expr, scope)
   const rightSide = expand(rhs, scope)
-  checkUnits({
-    name: 'solve',
-    nodes: [lhs, rightSide],
-    variable,
-    inferred,
-    parts: written.parts,
-  })
+  checkUnits('solve', [lhs, rightSide])
   checkSolvable([lhs, rightSide])
   const names = namesOf(vars, variable)
   return {
@@ -996,7 +1063,6 @@ function planOf(call: Call, vars: Vars): Plan {
     throw fail(`Missing argument in ${call.name}`, `Use ${COMMANDS[call.name].usage}`)
   const written = writtenOf(call.name, roles)
   checkNotFunctions(call.name, [written.expr, ...written.after], vars)
-  const inferred = roles.variable === undefined
   const variable = roles.variable
     ? variableNamed(call.name, roles.variable, vars)
     : variableFor(
@@ -1004,8 +1070,8 @@ function planOf(call: Call, vars: Vars): Plan {
         call.name === 'solve' ? [written.expr, ...written.after] : [written.expr],
         vars,
       )
-  if (call.name === 'solve') return equationPlan(written, variable, vars, inferred)
-  return calculusPlan(call.name, written, variable ?? DEFAULT_VARIABLE, vars, inferred)
+  if (call.name === 'solve') return equationPlan(written, variable, vars)
+  return calculusPlan(call.name, written, variable ?? DEFAULT_VARIABLE, vars)
 }
 
 const UNSOLVED: Readonly<Record<Calculus['name'], { message: string; hint: string }>> = {
@@ -1206,7 +1272,13 @@ function dispatch(input: string, vars: Vars, storeSolutions: boolean): Result {
     const parsed = parseAt(input)
     const node = expand(parsed, vars)
     const result = describe(node, typeset(parsed, namesOf(vars)))
-    return { ...result, kind: 'expr', ans: answerText(node, result) }
+    const hint = unitHintOf(parsed, node)
+    return {
+      ...result,
+      kind: 'expr',
+      ans: answerText(node, result),
+      ...(hint === undefined ? {} : { hint }),
+    }
   }
   const [lhs, rhs] = sides
   const offset = lhs.length + 1 // position of rhs within the input
@@ -1357,10 +1429,13 @@ function withSavedPlot(entry: Entry): Entry {
   return kept
 }
 
+/** The version of saved state: 2 writes single-letter units with @. Older saves are marked once, on load. */
+export const STATE_VERSION = 2
+
 /** Rebuild saved state, dropping anything malformed (storage may be stale or hand-edited). */
-export function restore(raw: unknown): { history: Entry[]; vars: Vars } {
+export function restore(raw: unknown): { history: Entry[]; vars: Vars; migrated: boolean } {
   const { history, vars } = isObj(raw) ? raw : {}
-  return {
+  const kept = {
     history: Array.isArray(history) ? history.filter(isEntry).map(withSavedPlot) : [],
     vars: Object.fromEntries(
       Object.entries(isObj(vars) && !Array.isArray(vars) ? vars : {}).filter(
@@ -1368,4 +1443,7 @@ export function restore(raw: unknown): { history: Entry[]; vars: Vars } {
       ),
     ),
   }
+  const current = isObj(raw) && typeof raw.version === 'number' && raw.version >= STATE_VERSION
+  if (!isObj(raw) || current) return { ...kept, migrated: false }
+  return { ...markSavedUnits(kept), migrated: true }
 }

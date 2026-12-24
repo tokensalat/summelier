@@ -5,8 +5,8 @@ import {
   isFunctionNode,
   isOperatorNode,
   isSymbolNode,
-  type MathNode,
-} from 'mathjs'
+} from './math.ts'
+import type { MathNode } from 'mathjs'
 import { mathText } from './mathtext.ts'
 import { integral } from './quadrature.ts'
 import { ReservedNameError, toMathJson } from './mathjson.ts'

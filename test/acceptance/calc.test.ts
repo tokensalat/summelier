@@ -27,7 +27,7 @@ test('after a reload, run and calc both use the restored store', async () => {
   const app = freshApp()
   app.run(['x=2'])
   await nextTick() // the first save lands before another page load overwrites storage
-  app.storage.set('summelier:state', JSON.stringify({ history: [], vars: { x: '4' } }))
+  app.storage.set('summelier:state:v2', JSON.stringify({ history: [], vars: { x: '4' } }))
   await app.reload()
   assert.deepEqual(outputs(app.run(['x*3'])), ['12'])
   assert.equal(app.calc.vars.x, '4')

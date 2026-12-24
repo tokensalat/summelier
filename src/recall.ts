@@ -154,7 +154,7 @@ export function pasteAt(
   const after = text.slice(end)
   const inserted = insertedText(before, after, form, piece)
   // an operand right after the piece multiplies on, as one typed next to it would
-  const times = /[\w)]$/.test(inserted) && /^[\w(]/.test(after) ? '*' : ''
+  const times = /[\w)]$/.test(inserted) && /^[\w(@]/.test(after) ? '*' : ''
   const joined = before + inserted
   return { text: joined + times + after, caret: joined.length }
 }

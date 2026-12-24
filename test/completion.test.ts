@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { evaluate, Unit } from 'mathjs'
+import { evaluate } from '../src/math.ts'
+import { unitNameOf } from '../src/math.ts'
 import {
   MATH_FUNCTIONS,
   UNITS,
@@ -173,8 +174,47 @@ test('pi is a number in math.js', () => {
   assert.equal(typeof evaluate('pi'), 'number')
 })
 
-test('every suggested unit is a valueless unit in math.js', () => {
-  for (const name of UNITS) assert.equal(Unit.isValuelessUnit(name), true, name)
+test('every suggested unit names a unit', () => {
+  for (const name of UNITS) assert.notEqual(unitNameOf(name), undefined, name)
+})
+
+test('a single-letter unit is suggested with @, and not as a bare letter', () => {
+  assert.ok(UNITS.includes('@m'))
+  assert.ok(UNITS.includes('cm'))
+  assert.equal(UNITS.includes('m'), false)
+})
+
+test('a name with @ after it is completed from the single-letter units', () => {
+  assert.deepEqual(identifierAt('10 @', 4), { start: 3, end: 4, word: '@', afterNumber: true })
+  assert.deepEqual(identifierAt('10 @h', 5), { start: 3, end: 5, word: '@h', afterNumber: true })
+})
+
+test('@ alone offers the single-letter units, each written with @', () => {
+  const offered = completionsFor(
+    typed('@'),
+    candidatesFor({}, false).filter((c) => c.kind === 'unit'),
+  )
+  assert.ok(offered.length > 0)
+  assert.ok(
+    offered.every((c) => c.name.startsWith('@')),
+    JSON.stringify(offered),
+  )
+})
+
+test('@h completes to @h, and a complete @h offers nothing more', () => {
+  assert.deepEqual(completionsFor(typed('@h'), [unit('@h'), unit('@hz')]), [
+    unit('@h'),
+    unit('@hz'),
+  ])
+  assert.deepEqual(completionsFor(typed('@h'), [unit('@h')]), [])
+})
+
+test('a bare letter is never offered as a unit', () => {
+  const offered = candidatesFor({}, false).filter((c) => c.kind === 'unit')
+  assert.equal(
+    offered.some((c) => c.name === 'm'),
+    false,
+  )
 })
 
 test('a function inserts its name and an opening bracket, with the caret after the bracket', () => {
@@ -260,4 +300,10 @@ test('the CAS commands complete as functions on the calc pool, not on the graph'
 
 test('a variable named like a command still completes on the Graph tab', () => {
   assert.ok(poolFor({ limit: '2' }, false, 'graph').some((c) => c.name === 'limit'))
+})
+
+test('a unit may follow a digit at once: 3@ offers the units with @', () => {
+  const typed = identifierAt('3@', 2)
+  assert.equal(typed?.word, '@')
+  assert.ok(completionsFor(typed!, poolFor({}, false, 'calc')).some((c) => c.name === '@m'))
 })

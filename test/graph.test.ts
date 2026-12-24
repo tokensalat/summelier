@@ -96,31 +96,31 @@ test('e, i and pi stay constants, and multi-letter units still plot', () => {
 })
 
 test('a plot with a unit in it evaluates the unit as math.js does', () => {
-  assert.deepEqual(plan('x m/cm', {}).free, [])
-  assert.equal(plan('x m/cm', {}).at(2, {}), 200)
-  assert.equal(plan('x h/s', {}).at(2, {}), 7200)
+  assert.deepEqual(plan('x @m/cm', {}).free, [])
+  assert.equal(plan('x @m/cm', {}).at(2, {}), 200)
+  assert.equal(plan('x @h/@s', {}).at(2, {}), 7200)
 })
 
 test('a stored value with units does not make a slider, and keeps its units', () => {
-  const c = plan('x*d/cm', { d: '5 m' })
+  const c = plan('x*d/cm', { d: '5 @m' })
   assert.deepEqual(c.free, [])
   assert.equal(c.at(2, {}), 1000)
-  assert.deepEqual(plan('x+b', { b: '3 b' }).free, [])
+  assert.deepEqual(plan('x+b', { b: '3 @b' }).free, [])
 })
 
 test('a stored function with units keeps them when plotted by name', () => {
-  const c = plan('f', { f: 'f(x) = x*(1 m)/(1 cm)' })
+  const c = plan('f', { f: 'f(x) = x*(1 @m)/(1 cm)' })
   assert.deepEqual(c.free, [])
   assert.equal(c.at(2, {}), 200)
 })
 
 test('a conversion that draws nothing gives sliders for its unit letters', () => {
-  assert.deepEqual(plan('(x+b) to m', {}).free, ['b', 'm'])
-  assert.deepEqual(plan('number(x+b, m)', {}).free, ['b', 'm'])
+  assert.deepEqual(plan('(x+b) to @m', {}).free, ['b'])
+  assert.deepEqual(plan('number(x+b, @m)', {}).free, ['b'])
 })
 
 test('a slider of another curve does not replace a unit of the same name', () => {
-  assert.equal(plan('x m/cm', {}).at(2, { m: 7 }), 200)
+  assert.equal(plan('x @m/cm', {}).at(2, { m: 7 }), 200)
 })
 
 test('the first name in the input is the variable when there is no x', () => {
@@ -136,8 +136,8 @@ test('a number times a one-letter name is a parameter, not a unit', () => {
   assert.equal(plan('3t+a', {}).x, 't')
   assert.deepEqual(plan('3t+a', {}).free, ['a'])
   assert.equal(plan('3t+a', {}).at(2, { a: 1 }), 7)
-  assert.deepEqual(plan('5 N*x/(1 N)', {}).free, [])
-  assert.equal(plan('5 N*x/(1 N)', {}).at(2, {}), 10)
+  assert.deepEqual(plan('5 @N*x/(1 @N)', {}).free, [])
+  assert.equal(plan('5 @N*x/(1 @N)', {}).at(2, {}), 10)
 })
 
 test('a unit letter multiplied in by juxtaposition with no value is a slider', () => {
@@ -177,19 +177,19 @@ test('a stored function whose body has unit letters is plotted with sliders', ()
 })
 
 test('a stored unit value gives no slider and keeps its units', () => {
-  const c = plan('x*d/s', { d: '5 h' })
+  const c = plan('x*d/@s', { d: '5 @h' })
   assert.deepEqual(c.free, [])
   assert.equal(c.at(2, {}), 36000)
 })
 
 test('a product of hours over seconds is 7200 at x = 2', () => {
-  const c = plan('x*(1 h)/(1 s)', {})
+  const c = plan('x*(1 @h)/(1 @s)', {})
   assert.deepEqual(c.free, [])
   assert.equal(c.at(2, {}), 7200)
 })
 
 test('x*1 m/m has no slider', () => {
-  const c = plan('x*1 m/m', {})
+  const c = plan('x*1 @m/@m', {})
   assert.deepEqual(c.free, [])
   assert.equal(c.at(2, {}), 2)
 })
@@ -209,13 +209,13 @@ test('a bare stored function with a unit letter in it plots against its paramete
 })
 
 test('a curve that draws only near zero keeps its unit and has no slider', () => {
-  const c = plan('sqrt(1-(x m/cm)^2)', {})
+  const c = plan('sqrt(1-(x @m/cm)^2)', {})
   assert.deepEqual(c.free, [])
   assert.ok(Math.abs(c.at(0.001, {}) - Math.sqrt(0.99)) < 1e-12)
 })
 
 test('a curve real only on a narrow band keeps its unit and has no slider', () => {
-  const c = plan('sqrt(1-((x-3) m/cm)^2)', {})
+  const c = plan('sqrt(1-((x-3) @m/cm)^2)', {})
   assert.deepEqual(c.free, [])
   assert.equal(c.at(3, {}), 1)
 })
@@ -661,4 +661,13 @@ test('two small-valued curves that differ by a tiny offset are both kept', () =>
 
 test('two curves that are both zero at every sample are kept once', () => {
   assert.deepEqual(distinctCurves(['0 * x', 'x - x']), ['0 * x'])
+})
+
+test('an @ inside a name is refused in a plot, so the curve is not drawn', () => {
+  assert.throws(() => plan('x@m', {}), /@/)
+  assert.equal(drawable('x@m'), false)
+})
+
+test('a unit with no number is not drawn', () => {
+  assert.equal(drawable('3 @m'), false)
 })

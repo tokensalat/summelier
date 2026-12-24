@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { ComputeEngine } from '@cortex-js/compute-engine'
-import { parse } from 'mathjs'
+import { parse } from '../src/math.ts'
 import { toMathJson } from '../src/mathjson.ts'
 
 const ce = new ComputeEngine()
@@ -90,15 +90,15 @@ test('a number followed by a unit is a Quantity', () => {
 })
 
 test('a sum of quantities keeps each quantity', () => {
-  assert.deepEqual(toJson('5 km + 2 m'), ['Add', ['Quantity', 5, 'km'], ['Quantity', 2, 'm']])
+  assert.deepEqual(toJson('5 km + 2 @m'), ['Add', ['Quantity', 5, 'km'], ['Quantity', 2, 'm']])
 })
 
 test('a compound unit is a unit expression inside a Quantity', () => {
-  assert.deepEqual(toJson('3 (m/s)'), ['Quantity', 3, ['Divide', 'm', 's']])
+  assert.deepEqual(toJson('3 (@m/@s)'), ['Quantity', 3, ['Divide', 'm', 's']])
 })
 
 test('to converts a quantity into the named unit', () => {
-  assert.deepEqual(toJson('5 cm to m'), ['UnitConvert', ['Quantity', 5, 'cm'], 'm'])
+  assert.deepEqual(toJson('5 cm to @m'), ['UnitConvert', ['Quantity', 5, 'cm'], 'm'])
 })
 
 test('assignments are out of scope', () => {
@@ -126,11 +126,11 @@ test('sqrt(2)*3 numerically evaluates to about 4.2426', () => {
 })
 
 test('5 km + 2 m evaluates to 5.002 km', () => {
-  assert.deepEqual(boxed('5 km + 2 m').evaluate().json, ['Quantity', 5.002, 'km'])
+  assert.deepEqual(boxed('5 km + 2 @m').evaluate().json, ['Quantity', 5.002, 'km'])
 })
 
 test('5 cm to m evaluates to 0.05 m', () => {
-  assert.deepEqual(boxed('5 cm to m').evaluate().json, ['Quantity', 0.05, 'm'])
+  assert.deepEqual(boxed('5 cm to @m').evaluate().json, ['Quantity', 0.05, 'm'])
 })
 
 test('determinant of a matrix literal evaluates to -2', () => {
@@ -154,19 +154,19 @@ test('a user function call is kept as a function application', () => {
 })
 
 test('a number times a unit power is a Quantity of that power', () => {
-  assert.deepEqual(toJson('2 m^2'), ['Quantity', 2, ['Power', 'm', 2]])
+  assert.deepEqual(toJson('2 @m^2'), ['Quantity', 2, ['Power', 'm', 2]])
 })
 
 test('a number over a unit is a Quantity of the quotient', () => {
-  assert.deepEqual(toJson('3 m/s'), ['Quantity', 3, ['Divide', 'm', 's']])
+  assert.deepEqual(toJson('3 @m/@s'), ['Quantity', 3, ['Divide', 'm', 's']])
 })
 
 test('a power in a quotient stays inside the Quantity unit', () => {
-  assert.deepEqual(toJson('9.8 m/s^2'), ['Quantity', 9.8, ['Divide', 'm', ['Power', 's', 2]]])
+  assert.deepEqual(toJson('9.8 @m/@s^2'), ['Quantity', 9.8, ['Divide', 'm', ['Power', 's', 2]]])
 })
 
 test('a product of units over a power is one Quantity unit', () => {
-  assert.deepEqual(toJson('5 kg*m/s^2'), [
+  assert.deepEqual(toJson('5 kg*@m/@s^2'), [
     'Quantity',
     5,
     ['Divide', ['Multiply', 'kg', 'm'], ['Power', 's', 2]],
@@ -174,35 +174,35 @@ test('a product of units over a power is one Quantity unit', () => {
 })
 
 test('a unit quotient without a number stays a plain Divide', () => {
-  assert.deepEqual(toJson('m/s'), ['Divide', 'm', 's'])
+  assert.deepEqual(toJson('@m/@s'), ['Divide', 'm', 's'])
 })
 
 test('a compound unit is accepted as the target of to', () => {
-  assert.deepEqual(toJson('3 m/s to km/h'), [
+  assert.deepEqual(toJson('3 @m/@s to km/@h'), [
     'UnitConvert',
     ['Quantity', 3, ['Divide', 'm', 's']],
     ['Divide', 'km', 'h'],
   ])
 })
 
-test('3 m/s evaluates through CE as a Quantity', () => {
-  assert.deepEqual(boxed('3 m/s').evaluate().json, ['Quantity', 3, ['Divide', 'm', 's']])
+test('3 @m/@s evaluates through CE as a Quantity', () => {
+  assert.deepEqual(boxed('3 @m/@s').evaluate().json, ['Quantity', 3, ['Divide', 'm', 's']])
 })
 
-test('2 m^2 evaluates through CE as a Quantity', () => {
-  assert.deepEqual(boxed('2 m^2').evaluate().json, ['Quantity', 2, ['Power', 'm', 2]])
+test('2 @m^2 evaluates through CE as a Quantity', () => {
+  assert.deepEqual(boxed('2 @m^2').evaluate().json, ['Quantity', 2, ['Power', 'm', 2]])
 })
 
-test('9.8 m/s^2 evaluates through CE as a Quantity', () => {
-  assert.deepEqual(boxed('9.8 m/s^2').evaluate().json, [
+test('9.8 @m/@s^2 evaluates through CE as a Quantity', () => {
+  assert.deepEqual(boxed('9.8 @m/@s^2').evaluate().json, [
     'Quantity',
     9.8,
     ['Divide', 'm', ['Power', 's', 2]],
   ])
 })
 
-test('3 m/s converted to km/h evaluates through CE to about 10.8', () => {
-  const [, amount] = boxed('3 m/s to km/h').evaluate().json as [string, number]
+test('3 @m/@s converted to km/h evaluates through CE to about 10.8', () => {
+  const [, amount] = boxed('3 @m/@s to km/@h').evaluate().json as [string, number]
   assert.ok(Math.abs(amount - 10.8) < 1e-9, `got ${amount}`)
 })
 
@@ -243,4 +243,13 @@ test('a real unit beside a bound name is still a Quantity', () => {
 test('a bound constant name is a symbol, not the constant', () => {
   assert.deepEqual(toMathJson(parse('2i+1'), new Set(['i'])), ['Add', ['Multiply', 2, 'i'], 1])
   assert.deepEqual(toMathJson(parse('e^2'), new Set(['e'])), ['Power', 'e', 2])
+})
+
+test('a number times a @ unit is a Quantity, and a bare letter is a plain symbol', () => {
+  assert.deepEqual(toJson('3 @m'), ['Quantity', 3, 'm'])
+  assert.deepEqual(toJson('3 m'), ['Multiply', 3, 'm'])
+})
+
+test('a @ unit converts to the unit it names', () => {
+  assert.deepEqual(toJson('5 cm to @m'), ['UnitConvert', ['Quantity', 5, 'cm'], 'm'])
 })

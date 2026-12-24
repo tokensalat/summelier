@@ -147,7 +147,7 @@ test('a trailing equals sign on an input over 200 characters shows nothing', () 
 
 test('an incomplete input is typeset with an empty box where the rest is missing', () => {
   const cases: [string, string][] = [
-    ['a=b/', 'a=\\frac{\\mathrm{b}}{\\square}'],
+    ['a=b/', 'a=\\frac{b}{\\square}'],
     ['2+', '2+\\square'],
     ['2^', '{2}^{\\square}'],
     ['*2', '\\square\\cdot2'],

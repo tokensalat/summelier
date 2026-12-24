@@ -1,5 +1,6 @@
 import { COMMANDS } from './cas.ts'
 import { funcOf, type Vars } from './engine.ts'
+import { UNIT_MARK } from './math.ts'
 import type { TextEdit } from './recall.ts'
 
 /** A name the input can complete: a user name, `ans`, a math.js function, a constant or a unit. */
@@ -55,7 +56,7 @@ export const MATH_FUNCTIONS: readonly string[] = [
 // the CAS commands are typed on the Calc tab only: a graph cannot plot them yet
 export const COMMAND_NAMES: readonly string[] = Object.keys(COMMANDS)
 
-export const UNITS: readonly string[] = [
+const UNIT_NAMES: readonly string[] = [
   'm',
   'cm',
   'mm',
@@ -93,8 +94,14 @@ export const UNITS: readonly string[] = [
   'deg',
 ]
 
-// a name that starts right after a digit or a dot is part of a number, not a name
-const NAME_BEFORE_CARET = /(?<![\w.])[A-Za-z_]\w*$/
+// a single-letter unit is written with @, since a bare letter is a variable
+export const UNITS: readonly string[] = UNIT_NAMES.map((name) =>
+  name.length === 1 ? UNIT_MARK + name : name,
+)
+
+// a name that starts right after a digit or a dot is part of a number, not a name; @ starts a unit name
+// a unit may follow a digit, as in 3@m, but a name may not come before its @
+const NAME_BEFORE_CARET = /(?<![\w.@])[A-Za-z_]\w*$|(?<![A-Za-z_.])@\w*$/
 const NUMBER_BEFORE_SPACE = /\d[ \t]+$/
 
 /** The name that ends at `caret`, or undefined when the caret is inside or after no name. */
@@ -124,7 +131,8 @@ function unitsFirst(candidates: readonly Completion[]): Completion[] {
  * below MIN_PREFIX, and none when the only match is the word itself.
  */
 export function completionsFor(typed: Identifier, candidates: readonly Completion[]): Completion[] {
-  if (typed.word.length < MIN_PREFIX) return []
+  // a unit typed with @ has been asked for by that mark alone
+  if (typed.word.length < MIN_PREFIX && !typed.word.startsWith(UNIT_MARK)) return []
   const ordered = typed.afterNumber ? unitsFirst(candidates) : candidates
   const matches = ordered.filter((c) => c.name.startsWith(typed.word))
   const exact = matches.filter((c) => c.name === typed.word)

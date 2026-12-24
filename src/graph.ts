@@ -1,6 +1,7 @@
-import { isComplex, isFunctionNode, isSymbolNode, parse, Unit, type MathNode } from 'mathjs'
+import { isSymbolNode } from './math.ts'
+import type { MathNode } from 'mathjs'
 import { checkPointsFor } from './cas.ts'
-import { expand, funcOf, unknowns, type Vars } from './engine.ts'
+import { expand, funcOf, parseAt, unknowns, type Vars } from './engine.ts'
 
 export type Point = [number, number]
 
@@ -10,46 +11,6 @@ export interface Curve {
   /** other free names; each becomes a slider */
   free: string[]
   at(x: number, params: Record<string, number>): number
-}
-
-/** x values at which a plot is tried, with every slider at 1, to see what kind of value it gives. */
-const SAMPLES = [-2.5, -0.5, 0.5, 2.5]
-
-/** A one-letter unit such as b (bit) or m (metre); e and i are not units. */
-const isUnitLetter = (name: string) => name.length === 1 && Unit.isValuelessUnit(name)
-
-/** The written input and the bodies of the stored functions it calls: what the user typed. */
-function writtenTrees(node: MathNode, vars: Vars, seen: Set<string> = new Set()): MathNode[] {
-  const bodies: MathNode[] = []
-  node.traverse((n) => {
-    if (!isFunctionNode(n) || seen.has(n.fn.name)) return
-    const f = funcOf(vars, n.fn.name)
-    if (!f) return
-    seen.add(n.fn.name)
-    bodies.push(...writtenTrees(f.expr, vars, seen))
-  })
-  return [node, ...bodies]
-}
-
-/** One-letter unit names typed in the input or a called function; a stored variable of the name wins. */
-function typedUnitLetters(node: MathNode, vars: Vars): Set<string> {
-  const names = new Set<string>()
-  for (const tree of writtenTrees(node, vars))
-    tree.traverse((n, path) => {
-      if (isSymbolNode(n) && path !== 'fn' && isUnitLetter(n.name) && !Object.hasOwn(vars, n.name))
-        names.add(n.name)
-    })
-  return names
-}
-
-/** The names among `wanted` that appear in `node`, in source order. */
-function namesInOrder(node: MathNode, wanted: ReadonlySet<string>): string[] {
-  const names: string[] = []
-  node.traverse((n, path) => {
-    if (isSymbolNode(n) && path !== 'fn' && wanted.has(n.name) && !names.includes(n.name))
-      names.push(n.name)
-  })
-  return names
 }
 
 /** A compiled plot: its variable, its sliders, and the code that evaluates it. */
@@ -74,15 +35,6 @@ function valueOf(model: Model, scope: Record<string, number>): unknown {
   }
 }
 
-/** A unit reading is kept when some sample is a number (NaN included) or complex; a Unit or a throw is not. */
-function readsAsNumbers(model: Model): boolean {
-  const sliders = Object.fromEntries(model.free.map((name) => [name, 1]))
-  return SAMPLES.some((v) => {
-    const y = valueOf(model, { ...sliders, [model.x]: v })
-    return typeof y === 'number' || isComplex(y)
-  })
-}
-
 function curveOf(model: Model): Curve {
   return {
     x: model.x,
@@ -105,7 +57,7 @@ const SCALE_SAMPLES = Array.from({ length: 81 }, (_, i) => 10 ** (-4 + i / 10)).
 
 /** The x values a curve is tried at: the shared ranges, and points anchored on the constants of each source. */
 function samplesOf(...srcs: readonly string[]): number[] {
-  const anchored = srcs.flatMap((src) => checkPointsFor(parse(src)))
+  const anchored = srcs.flatMap((src) => checkPointsFor(parseAt(src)))
   return [...LINEAR_SAMPLES, ...SCALE_SAMPLES, ...anchored]
 }
 
@@ -141,7 +93,7 @@ export function distinctCurves(srcs: readonly string[]): string[] {
 /** A curve as math.js writes it, so `x^2` and `x ^ 2` are the same curve; the text itself when it does not parse. */
 export function canonicalCurve(src: string): string {
   try {
-    return parse(src).toString()
+    return parseAt(src).toString()
   } catch {
     return src
   }
@@ -164,23 +116,18 @@ export function curveLabel(src: string): string {
 /** Turn an expression (or a bare function name like `f`) into something callable. */
 export function plan(src: string, vars: Vars): Curve {
   if (src.includes('=')) throw new Error('Plot an expression like x^2, not an equation')
-  let node = parse(src)
+  let node = parseAt(src)
   let variable = 'x'
   if (isSymbolNode(node)) {
     const f = funcOf(vars, node.name)
     if (f) {
-      node = parse(`${f.name}(${f.params.join(', ')})`)
+      node = parseAt(`${f.name}(${f.params.join(', ')})`)
       variable = f.params[0] ?? 'x'
     }
   }
   // a stored x (x = 2+4) must not turn the plot into a constant
   const expanded = expand(node, Object.fromEntries(Object.entries(vars).filter(([k]) => k !== 'x')))
-  const names = unknowns(expanded)
-  const master = modelOf(expanded, names, variable)
-  if (readsAsNumbers(master)) return curveOf(master)
-  // no sample reads as a number: a unit letter the user typed was read as a unit, so it is a slider
-  const wanted = new Set([...names, ...typedUnitLetters(node, vars)])
-  return curveOf(modelOf(expanded, namesInOrder(expanded, wanted), variable))
+  return curveOf(modelOf(expanded, unknowns(expanded), variable))
 }
 
 /**
