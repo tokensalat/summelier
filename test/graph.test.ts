@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
   gridLines,
+  gridPointOn,
   gridStep,
   isStepChoice,
   nearestCurve,
@@ -9,12 +10,15 @@ import {
   parseCoordinate,
   placeLabel,
   plan,
+  revealedCentre,
   slopeAt,
   snapToStep,
   stepBeyond,
   trace,
   traceFields,
   traceReadout,
+  type Point,
+  type Rect,
   type Sampler,
 } from '../src/graph.ts'
 
@@ -401,8 +405,13 @@ test('the x and y texts of a reading are what traceReadout joins', () => {
   assert.deepEqual(traceFields(reading, 0.025), { x: '1.235', y: '2', slope: undefined })
 })
 
-const PLOT = { width: 400, height: 300 }
+const PLOT = { width: 400, height: 300, obstacles: [] }
 const LABEL = { width: 50, height: 20 }
+const withObstacles = (...obstacles: Rect[]) => ({ ...PLOT, obstacles })
+const overlapArea = (a: Rect, b: Rect) =>
+  Math.max(0, Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x)) *
+  Math.max(0, Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y))
+const labelAt = ([x, y]: Point): Rect => ({ x, y, ...LABEL })
 
 test('a label sits right of and below its point when it fits', () => {
   assert.deepEqual(placeLabel([100, 100], LABEL, PLOT), [110, 110])
@@ -423,6 +432,79 @@ test('a point off the plot is taken to its edge, and the label stays inside the 
 
 test('a label bigger than the plot sits at the top left corner', () => {
   assert.deepEqual(placeLabel([100, 100], { width: 500, height: 400 }, PLOT), [0, 0])
+})
+
+test('a control far from the point leaves the label where it would be', () => {
+  const far = { x: 0, y: 0, width: 20, height: 20 }
+  assert.deepEqual(placeLabel([100, 100], LABEL, withObstacles(far)), [110, 110])
+})
+
+test('a label moves to the other side when a control takes its right below spot', () => {
+  const control = { x: 110, y: 110, width: 60, height: 30 }
+  assert.deepEqual(placeLabel([100, 100], LABEL, withObstacles(control)), [40, 110])
+})
+
+test('a label takes a free spot beside a control when every corner beside its point is taken', () => {
+  const control = { x: 130, y: 110, width: 100, height: 60 }
+  const dot = { x: 194, y: 144, width: 12, height: 12 }
+  const [x, y] = placeLabel([200, 150], LABEL, withObstacles(control))
+  const placed = labelAt([x, y])
+  assert.equal(overlapArea(placed, control), 0)
+  assert.equal(overlapArea(placed, dot), 0)
+  assert.ok(x >= 0 && y >= 0 && x + LABEL.width <= PLOT.width && y + LABEL.height <= PLOT.height)
+})
+
+test('a label that cannot avoid every control takes the least overlap', () => {
+  const control = { x: 0, y: 0, width: 360, height: 300 }
+  const [x, y] = placeLabel([100, 100], LABEL, withObstacles(control))
+  assert.equal(x, 350)
+  assert.equal(overlapArea(labelAt([x, y]), control), 200)
+})
+
+test('a label keeps the side it had while that side is still free', () => {
+  assert.deepEqual(placeLabel([100, 100], LABEL, { ...PLOT, kept: [-60, 10] }), [40, 110])
+})
+
+test('a label leaves the side it had once a control takes that side', () => {
+  const control = { x: 40, y: 110, width: 60, height: 30 }
+  const area = { ...withObstacles(control), kept: [-60, 10] as Point }
+  assert.deepEqual(placeLabel([100, 100], LABEL, area), [110, 110])
+})
+
+test('a view pans only as far as needed to show a value, with the margin from its edge', () => {
+  // a view 100 px wide at 1 px per unit, centred on 50: 95 is pulled in to 10 px from the right edge
+  assert.equal(revealedCentre(95, { centre: 50, extent: 100, scale: 1 }, 10), 55)
+  assert.equal(revealedCentre(-5, { centre: 50, extent: 100, scale: 1 }, 10), 35)
+})
+
+test('a view does not pan for a value already shown, or with no view to show it in', () => {
+  assert.equal(revealedCentre(30, { centre: 50, extent: 100, scale: 1 }, 10), 50)
+  assert.equal(revealedCentre(500, { centre: 50, extent: 0, scale: 1 }, 10), 50)
+})
+
+test('a tap on a fixed step lands on the multiple nearest where the curve is drawn', () => {
+  assert.equal(
+    gridPointOn(0.4, 0.1, (x) => x * x),
+    0.4,
+  )
+  assert.equal(
+    gridPointOn(0.3000001, 0.1, (x) => x),
+    0.3,
+  )
+})
+
+test('a tap on a fixed step skips a multiple where the curve is not drawn', () => {
+  assert.equal(
+    gridPointOn(0.03, 0.1, (x) => 1 / x),
+    0.1,
+  )
+})
+
+test('a tap on a fixed step places nothing when no multiple nearby is drawn', () => {
+  assert.equal(
+    gridPointOn(0, 1, () => Number.NaN),
+    undefined,
+  )
 })
 
 test('grid lines are the multiples of the step in range, and end even where a step is lost to rounding', () => {
