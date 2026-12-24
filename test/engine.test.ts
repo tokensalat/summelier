@@ -261,14 +261,19 @@ test('a free variable next to a unit has no numeric value and does not throw', (
   const r = calculate('x * 5 km', {})
   assert.equal(r.numeric, '')
   assert.equal(r.symbolic, 'x * 5 km')
-  assert.equal(r.symbolicTex, 'x\\cdot5~\\mathrm{km}')
+  assert.equal(r.symbolicTex, 'x\\cdot5\\,\\mathrm{km}')
 })
 
 test('a substituted variable next to a unit renders without parentheses', () => {
   const r = calculate('x * y km', { y: '3' })
   assert.equal(r.numeric, '')
   assert.equal(r.symbolic, 'x * 3 km')
-  assert.equal(r.symbolicTex, 'x\\cdot3~\\mathrm{km}')
+  assert.equal(r.symbolicTex, 'x\\cdot3\\,\\mathrm{km}')
+})
+
+test('an implicit product keeps the brackets around a substituted factor', () => {
+  const r = calculate('2x km y', { x: '3' })
+  assert.equal(r.symbolicTex.replace(/\s/g, ''), '2\\left(3\\right)\\,\\mathrm{km}\\,y')
 })
 
 test('a stored root must evaluate in math.js, since later input is computed there', () => {
@@ -734,7 +739,7 @@ test('a command result is typeset as Compute Engine writes it', () => {
 test('a command result falls back to math.js typesetting when Compute Engine writes \\times', () => {
   assert.equal(
     calculate('integrate(sqrt(x), x)', {}).symbolicTex,
-    '\\frac{2}{3}\\cdot{ x}^{\\left(\\frac{3}{2}\\right)}',
+    '\\frac{2}{3}\\cdot{ x}^{\\frac{3}{2}}',
   )
 })
 
@@ -795,4 +800,52 @@ test('typesetInput does not bracket a product under an integral', () => {
 
 test('typesetInput unwraps a parenthesised diff body', () => {
   assert.equal(compactTex(typesetInput('diff((x+1), x)')), compactTex(typesetInput('diff(x+1, x)')))
+})
+
+// the same corpus of inputs, each with the variables it is typed against
+const TYPESET_CORPUS: [string, Record<string, string>][] = [
+  ['x = 2/b', { b: '3' }],
+  ['x = 2/b', {}],
+  ['f(x) = (x+1)/(x-1)', {}],
+  ['f(t) = 2t km', {}],
+  ['2 km + 3 m', {}],
+  ['(x+1)^2 = 4', {}],
+  ['x^(2+1)', {}],
+  ['(5)', {}],
+  ['integrate(x^2, x, 0, 1)', {}],
+  ['diff(s^2, s)', {}],
+  ['limit(sin(x)/x, x, 0)', {}],
+  ['solve(x^2 = 4)', {}],
+  ['x y', {}],
+  ['2x', {}],
+]
+
+test('calculate and typesetInput give the same input tex for every corpus input', () => {
+  for (const [input, vars] of TYPESET_CORPUS) {
+    assert.equal(typesetInput(input, vars), calculate(input, vars).inputTex, input)
+  }
+})
+
+test('the input tex of a definition italicises a variable named like a unit', () => {
+  assert.equal(compactTex(calculate('x = 2/b', { b: '3' }).inputTex), 'x=\\frac{2}{b}')
+})
+
+test('the input tex keeps a unit upright when no variable has its name', () => {
+  assert.equal(compactTex(calculate('x = 2/b', {}).inputTex), 'x=\\frac{2}{\\mathrm{b}}')
+})
+
+test('the input tex of a fraction shows no brackets around its parts', () => {
+  assert.equal(compactTex(calculate('(x+1)/(x-1)', {}).inputTex), '\\frac{x+1}{x-1}')
+})
+
+test('the input tex of a typed bracket around a number stays', () => {
+  assert.equal(compactTex(calculate('(5)', {}).inputTex), '\\left(5\\right)')
+})
+
+test('every input tex and symbolic tex in the corpus parses with KaTeX', () => {
+  for (const [input, vars] of TYPESET_CORPUS) {
+    const r = calculate(input, vars)
+    assert.ok(parsesTex(r.inputTex), `${input}: ${r.inputTex}`)
+    assert.ok(parsesTex(r.symbolicTex), `${input}: ${r.symbolicTex}`)
+  }
 })

@@ -2,7 +2,7 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue'
 import GraphTab from './GraphTab.vue'
 import { renderFullSizeTex, renderTex } from './tex.ts'
-import { parse } from 'mathjs'
+import { storedTex } from './typeset.ts'
 import { useRegisterSW } from 'virtual:pwa-register/vue'
 import {
   ansLead,
@@ -103,12 +103,7 @@ function acceptFinder(index?: number) {
   markRecalled()
 }
 
-const varTex = (name: string, expr: string) => {
-  const node = parse(expr)
-  return renderTex(
-    node.type === 'FunctionAssignmentNode' ? node.toTex() : `${name} = ${node.toTex()}`,
-  )
-}
+const varTex = (name: string, expr: string) => renderTex(storedTex(name, expr))
 
 const PASTE_FORM_OPTIONS: readonly { form: PasteForm; label: string }[] = [
   { form: 'name', label: 'Name' },

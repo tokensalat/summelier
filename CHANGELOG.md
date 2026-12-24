@@ -1,3 +1,10 @@
+## Tidier spacing and italics (#41)
+
+- A unit is set apart from its number by a thin space, so `2 km` and `3 b` read as quantities, while `2x` keeps its number and name together.
+- Variables are italic, and a multi-letter variable is italic as a whole, such as `speed`; units stay upright, so `x = 2/b` shows `b` in italics when `b` is a variable.
+- A fraction loses the brackets around its parts, so `(x+1)/(x-1)` shows no brackets, and a power loses the brackets around its exponent, while the brackets around its base stay.
+- Brackets you type around a number, such as `(5)`, are shown as typed.
+
 ## Commands keep x as their variable (#40)
 
 - When `diff`, `integrate`, `limit` or `solve` is written with `x` and no variable, `x` is the variable even if `x` has a value, so `diff(x^2+1)` gives `2x`.

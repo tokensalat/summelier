@@ -51,6 +51,7 @@ import {
   toMathJson,
   type Bound,
 } from './mathjson.ts'
+import { typeset, type Names } from './typeset.ts'
 
 /** Defined names → expression string (already fully expanded); functions are stored as `f(x) = body`. */
 export type Vars = Record<string, string>
@@ -235,19 +236,22 @@ function unitNamesAsCalls(node: MathNode): MathNode {
   )
 }
 
-/** The input as written, for when math.js has no value to show. */
-function echo(node: MathNode, inputTex: string): Result {
+/**
+ * The input as written, for when math.js has no value to show. Its substituted values are bracketed,
+ * so the tex is typeset as auto, which leaves those brackets out.
+ */
+function echo(node: MathNode, inputTex: string, bound: Bound): Result {
   const opts = { parenthesis: 'auto' } as const
   return {
     inputTex,
     numeric: '',
     symbolic: node.toString(opts),
-    symbolicTex: node.toTex(opts).trim(),
+    symbolicTex: typeset(node, bound, 'auto').trim(),
   }
 }
 
 /** Evaluated by math.js alone, so units, list shapes and complex values survive. */
-function describeWithMathJs(node: MathNode, inputTex: string): Result {
+function describeWithMathJs(node: MathNode, inputTex: string, bound: Bound): Result {
   let value: unknown
   try {
     value = unitNamesAsCalls(node).evaluate()
@@ -257,18 +261,23 @@ function describeWithMathJs(node: MathNode, inputTex: string): Result {
       throw fail(message, 'Both sides must measure the same thing, e.g. length with length.')
     // a free variable or unknown function has no value yet; the input stands in for it
     if (!/^Undefined (symbol|function)/.test(message)) throw e
-    return echo(node, inputTex)
+    return echo(node, inputTex, bound)
   }
   const numeric = isUnit(value) ? value.format({ precision: 14 }) : String(value)
   // an object or a list of lists prints as text math.js cannot read back, so the input stands in
-  if (!parses(numeric) || numeric.includes('[object ')) return { ...echo(node, inputTex), numeric }
+  if (!parses(numeric) || numeric.includes('[object '))
+    return { ...echo(node, inputTex, bound), numeric }
   return {
     inputTex,
     numeric,
     symbolic: numeric,
-    symbolicTex: numeric && parse(numeric).toTex(),
+    symbolicTex: numeric && typeset(parse(numeric), bound),
   }
 }
+
+/** The names typeset writes in italics: the defined ones, plus any given (a parameter, a command's variable). */
+const namesOf = (vars: Vars, ...extra: (string | undefined)[]): Names =>
+  new Set([...Object.keys(vars), ...extra.filter((name): name is string => name !== undefined)])
 
 /** The symbolic form Compute Engine gives `node`, with `bound` names kept as plain symbols. */
 function symbolicOf(node: MathNode, bound: Bound) {
@@ -290,8 +299,8 @@ function describe(node: MathNode, inputTex: string, bound: Bound = NO_BOUND): Re
     node,
     (n, path) => isSymbolNode(n) && parameters(n, path) && hasEngineValue(n.name),
   )
-  if (parametric && (shadowed || needsMathJs(node, bound))) return echo(node, inputTex)
-  if (needsMathJs(node, bound)) return describeWithMathJs(node, inputTex)
+  if (parametric && (shadowed || needsMathJs(node, bound))) return echo(node, inputTex, bound)
+  if (needsMathJs(node, bound)) return describeWithMathJs(node, inputTex, bound)
   if (parametric) return { inputTex, numeric: '', ...symbolicOf(node, bound) }
   let numeric = ''
   try {
@@ -321,7 +330,7 @@ function define(name: string, rhs: string, offset: number, vars: Vars): Result {
       `${name} is defined in terms of itself`,
       `Give ${name} a value first, or use another name.`,
     )
-  const result = describe(node, `${name} = ${parsed.toTex()}`)
+  const result = describe(node, `${name} = ${typeset(parsed, namesOf(vars))}`)
   return {
     ...result,
     kind: 'def',
@@ -360,8 +369,9 @@ function defineFunction(name: string, params: string[], rhs: string, offset: num
   const local = Object.fromEntries(Object.entries(vars).filter(([k]) => !params.includes(k)))
   const node = expand(parsed, local)
   const head = headText(name, params)
+  const tex = typeset(parsed, namesOf(vars, ...params))
   return {
-    ...describe(node, `${head} = ${parsed.toTex()}`, new Set(params)),
+    ...describe(node, `${head} = ${tex}`, new Set(params)),
     kind: 'def' as const,
     define: { name, expr: `${head} = ${str(node)}` },
   }
@@ -504,7 +514,8 @@ function storable(l: MathNode, r: MathNode, v: string, root: Expression): boolea
 function solve(lhs: string, rhs: string, offset: number, vars: Vars, store: boolean): Result {
   const [pl, pr] = [parseAt(lhs), parseAt(rhs, offset)]
   const [l, r] = [expand(pl, vars), expand(pr, vars)]
-  const inputTex = `${pl.toTex()} = ${pr.toTex()}`
+  const names = namesOf(vars)
+  const inputTex = `${typeset(pl, names)} = ${typeset(pr, names)}`
   const free = unknowns(l, r)
   if (free.length > 1)
     throw fail(
@@ -893,22 +904,27 @@ const isSum = (node: MathNode) =>
   isOperatorNode(node) && (node.fn === 'add' || node.fn === 'subtract')
 
 // a sum under \int or \lim is bracketed once, so that its terms all read as inside the operator
-function bodyTex(node: MathNode): string {
+function bodyTex(node: MathNode, names: Names): string {
   const inner = withoutParentheses(node)
-  return isSum(inner) ? `\\left(${inner.toTex()}\\right)` : node.toTex()
+  return isSum(inner) ? `\\left(${typeset(inner, names)}\\right)` : typeset(node, names)
 }
 
-function typesetCalculus(name: Calculus['name'], variable: string, written: Written): string {
+function typesetCalculus(
+  name: Calculus['name'],
+  variable: string,
+  written: Written,
+  names: Names,
+): string {
   const [first, second] = written.after
   switch (name) {
     case 'diff':
-      return `\\frac{\\mathrm{d}}{\\mathrm{d}${variable}}\\left(${withoutParentheses(written.expr).toTex()}\\right)`
+      return `\\frac{\\mathrm{d}}{\\mathrm{d}${variable}}\\left(${typeset(withoutParentheses(written.expr), names)}\\right)`
     case 'integrate':
       return written.after.length === 2
-        ? `\\int_{${first.toTex()}}^{${second.toTex()}} ${bodyTex(written.expr)}\\,\\mathrm{d}${variable}`
-        : `\\int ${bodyTex(written.expr)}\\,\\mathrm{d}${variable}`
+        ? `\\int_{${typeset(first, names)}}^{${typeset(second, names)}} ${bodyTex(written.expr, names)}\\,\\mathrm{d}${variable}`
+        : `\\int ${bodyTex(written.expr, names)}\\,\\mathrm{d}${variable}`
     case 'limit':
-      return `\\lim_{${variable} \\to ${first.toTex()}} ${bodyTex(written.expr)}`
+      return `\\lim_{${variable} \\to ${typeset(first, names)}} ${bodyTex(written.expr, names)}`
   }
 }
 
@@ -933,7 +949,8 @@ function calculusPlan(
     bounds: after.length === 2 ? [first, second] : undefined,
     point: name === 'limit' ? first : undefined,
   }
-  return { name, variable, problem, inputTex: typesetCalculus(name, variable, written) }
+  const inputTex = typesetCalculus(name, variable, written, namesOf(vars, variable))
+  return { name, variable, problem, inputTex }
 }
 
 function equationPlan(
@@ -955,12 +972,13 @@ function equationPlan(
     parts: written.parts,
   })
   checkSolvable([lhs, rightSide])
+  const names = namesOf(vars, variable)
   return {
     name: 'solve',
     variable,
     lhs,
     rhs: rightSide,
-    inputTex: `${written.expr.toTex()} = ${rhs.toTex()}`,
+    inputTex: `${typeset(written.expr, names)} = ${typeset(rhs, names)}`,
   }
 }
 
@@ -1067,9 +1085,9 @@ const readableTex = (exact: Exact) =>
  * Compute Engine's typesetting, which is exact, when it reads well and KaTeX parses it; else the text
  * as math.js typesets it, which is how the value reads, and Compute Engine's when math.js cannot read it.
  */
-const symbolicTexOf = (exact: Exact) => {
+const symbolicTexOf = (exact: Exact, names: Names) => {
   if (readableTex(exact)) return exact.latex
-  return parses(exact.symbolic) ? parse(exact.symbolic).toTex() : exact.latex
+  return parses(exact.symbolic) ? typeset(parse(exact.symbolic), names) : exact.latex
 }
 
 /** A command's exact text as `ans` while math.js can evaluate it and it is short; else the marker. */
@@ -1089,7 +1107,7 @@ function runCommand(call: Call, vars: Vars, storeSolutions: boolean): Result {
     kind: 'expr',
     numeric: exact.numeric,
     symbolic: exact.symbolic,
-    symbolicTex: symbolicTexOf(exact),
+    symbolicTex: symbolicTexOf(exact, namesOf(vars, plan.variable)),
     ans: commandAns(exact.symbolic),
   }
 }
@@ -1101,7 +1119,7 @@ function dispatch(input: string, vars: Vars, storeSolutions: boolean): Result {
   if (sides.length === 1) {
     const parsed = parseAt(input)
     const node = expand(parsed, vars)
-    const result = describe(node, parsed.toTex())
+    const result = describe(node, typeset(parsed, namesOf(vars)))
     return { ...result, kind: 'expr', ans: answerText(node, result) }
   }
   const [lhs, rhs] = sides
@@ -1129,13 +1147,14 @@ function typesetParts(input: string, vars: Vars): string {
   const command = commandOf(input, vars)
   if (command) return planOf(command, vars).inputTex
   const sides = sidesOf(input)
-  if (sides.length === 1) return parseAt(input).toTex()
+  if (sides.length === 1) return typeset(parseAt(input), namesOf(vars))
   const [lhs, rhs] = sides
-  const right = parseAt(rhs, lhs.length + 1).toTex()
   const fn = functionHead(lhs)
+  const names = namesOf(vars, ...(fn?.params ?? []))
+  const right = typeset(parseAt(rhs, lhs.length + 1), names)
   if (fn) return `${headText(fn.name, fn.params)} = ${right}`
   if (NAME.test(lhs)) return `${lhs.trim()} = ${right}`
-  return `${parseAt(lhs).toTex()} = ${right}`
+  return `${typeset(parseAt(lhs), names)} = ${right}`
 }
 
 /**
