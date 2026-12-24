@@ -291,6 +291,121 @@ describe('Graph tab', () => {
     })
   })
 
+  describe('layout', () => {
+    it('the plot holds the canvas first, with the function list and zoom laid over it', async () => {
+      await enterOnGraph('f(x) = x^2')
+
+      const plot = app.wrapper.get('.graph > .plot').element
+      expect(plot.firstElementChild?.tagName).toBe('CANVAS')
+      expect(plot.querySelector(':scope > ul.curves')).not.toBeNull()
+      expect(plot.querySelector(':scope > .zoom')).not.toBeNull()
+    })
+
+    it('the error and empty messages are inside the plot, so they can be laid over it', async () => {
+      expect(app.wrapper.find('.graph > .plot > .soon').exists()).toBe(true)
+
+      await enterOnGraph('f(x) = (')
+
+      expect(app.wrapper.find('.graph > .plot > .bad').exists()).toBe(true)
+    })
+
+    it('the sliders share one area, which holds each slider', async () => {
+      await enterOnGraph('a*x^2 + p*x')
+
+      const area = app.wrapper.get('.graph > .sliders')
+      expect(area.findAll(':scope > .slider')).toHaveLength(2)
+    })
+
+    it('there is no sliders area while no function has a free name', async () => {
+      await enterOnGraph('f(x) = x^2')
+
+      expect(app.wrapper.find('.sliders').exists()).toBe(false)
+    })
+  })
+
+  describe('function list', () => {
+    // the row is 500 px wide inside a 400 px plot, so it can scroll sideways
+    const list = () => app.wrapper.get('ul.curves').element as HTMLUListElement
+
+    beforeEach(() => {
+      Object.defineProperty(HTMLUListElement.prototype, 'scrollWidth', {
+        configurable: true,
+        get: () => 500,
+      })
+    })
+
+    it('a newly added curve scrolls the row to show it', async () => {
+      await enterOnGraph('f(x) = x^2')
+
+      await enterOnGraph('g(x) = 2x')
+
+      expect(list().scrollLeft).toBe(500)
+    })
+
+    it('removing a curve leaves the row where it is', async () => {
+      await enterOnGraph('f(x) = x^2')
+      await enterOnGraph('g(x) = 2x')
+      list().scrollLeft = 0
+
+      await app.wrapper.get('button[aria-label="Remove g"]').trigger('click')
+      await flushPromises()
+
+      expect(list().scrollLeft).toBe(0)
+    })
+
+    it('re-planning a curve leaves the row where it is', async () => {
+      await enterOnGraph('a*x^2')
+      list().scrollLeft = 0
+
+      await app.wrapper.get('.slider input').setValue(3)
+      await flushPromises()
+
+      expect(list().scrollLeft).toBe(0)
+    })
+  })
+
+  describe('slider swipe', () => {
+    const sliderValueText = () => readText(app.wrapper.get('.slider span').element)
+    const slider = () => app.wrapper.get('.slider input')
+
+    it('a swipe that the browser cancels leaves the slider at the value it had before the press', async () => {
+      await enterOnGraph('a*x^2')
+
+      await slider().trigger('pointerdown')
+      await slider().setValue(3)
+      await slider().trigger('pointercancel')
+      await flushPromises()
+
+      expect(sliderValueText()).toBe('a = 1')
+    })
+
+    it('a press that is released keeps the value it was dragged to', async () => {
+      await enterOnGraph('a*x^2')
+
+      await slider().trigger('pointerdown')
+      await slider().setValue(3)
+      await slider().trigger('pointerup')
+      await flushPromises()
+
+      expect(sliderValueText()).toBe('a = 3')
+    })
+  })
+
+  describe('graph tab marker', () => {
+    const calc = () => app.wrapper.get('.calc')
+
+    it('the app is marked on the Graph tab, so the phone layout can hide the variable bar', () => {
+      expect(calc().classes()).toContain('on-graph')
+    })
+
+    it('the marker is gone on other tabs', async () => {
+      await app.wrapper.get('[role=tab][aria-label=Calc]').trigger('click')
+      await flushPromises()
+
+      expect(calc().classes()).not.toContain('on-graph')
+    })
+  })
+
   describe('mouse drag', () => {
     it('a diagonal drag moves the view by the pointer distance in units', async () => {
       await enterOnGraph('f(x) = x^2')

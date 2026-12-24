@@ -782,19 +782,59 @@ nav button span {
   min-height: 0;
 }
 
+/* the graph tab never scrolls the panel: the plot takes whatever height the sliders leave */
+.calc.on-graph .screen {
+  overflow: hidden;
+}
+
+/* the canvas and overlays sit inside the plot, so their size never pushes the layout; the plot's floor keeps them apart and the sliders give way first */
+.plot {
+  position: relative;
+  flex: 1 0 auto;
+  min-height: 8.5rem;
+}
+
+/* the message sits on the bottom edge, clear of the zoom buttons, above the other overlays and never takes a tap */
+.plot > .soon,
+.plot > .bad {
+  position: absolute;
+  bottom: 0.4rem;
+  left: 0.4rem;
+  z-index: 2;
+  box-sizing: border-box; /* the padding counts inside max-width, so the text cannot run into the zoom group */
+  max-width: calc(100% - 12rem);
+  margin: 0;
+  padding: 0.25rem 0.5rem;
+  border-radius: var(--radius);
+  background: var(--panel);
+  pointer-events: none;
+}
+
+/* one sideways-scrolling row over the top of the plot; the panel colour keeps the names readable over the curves */
 .curves {
+  position: absolute;
+  top: 0.4rem;
+  left: 0.4rem;
+  z-index: 1;
+  width: max-content;
+  max-width: calc(100% - 0.8rem);
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 0.4rem 0.8rem;
   margin: 0;
-  padding: 0;
+  padding: 0.15rem 0.3rem;
+  overflow-x: auto;
+  border-radius: var(--radius);
+  background: var(--panel);
   list-style: none;
 }
 
 .curves li {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 0.3rem;
+  white-space: nowrap;
 }
 
 .curves .dot {
@@ -808,26 +848,50 @@ nav button span {
   color: var(--rose-ink);
 }
 
-.graph canvas {
-  flex: 1;
+.plot canvas {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
   width: 100%;
-  min-height: 12rem;
+  height: 100%;
   touch-action: none; /* we handle pan and pinch ourselves */
   cursor: grab;
   border: 1px solid var(--line);
   border-radius: var(--radius);
 }
 
+/* small buttons in the bottom-right corner, lifted clear of the x-axis labels along the bottom edge */
 .zoom {
+  position: absolute;
+  right: 0.4rem;
+  bottom: 1.75rem;
+  z-index: 1;
   display: flex;
   gap: 0.4rem;
 }
 
+/* one slim line per slider: the list shows two and scrolls the rest */
+.sliders {
+  --slider-row: 1.5rem;
+
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-height: var(--slider-row);
+  max-height: calc(2 * var(--slider-row) + 0.25rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
 .slider {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 0.8rem;
+  min-height: var(--slider-row);
   font-family: ui-monospace, monospace;
+  font-size: 0.85rem;
 }
 
 .slider span {
@@ -844,8 +908,14 @@ nav button span {
   cursor: pointer;
 }
 
+/* the global input padding made each range 42px tall, and the range default margin adds 2px per side; a slim line needs neither.
+   pan-y: a vertical swipe scrolls the panel, a horizontal one moves the value */
 .graph .slider input {
   flex: 1;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  touch-action: pan-y;
 }
 
 .pastemenu {
@@ -999,6 +1069,10 @@ nav button span {
     min-height: 2.75rem;
   }
 
+  .sliders {
+    --slider-row: 2.75rem;
+  }
+
   /* the finder sits above the dock (hint, key rows, prompt): 16.25rem of room keeps its top edge on screen from 480px tall */
   .matches {
     max-height: min(28rem, calc(var(--vh, 100vh) - 16.25rem));
@@ -1071,4 +1145,42 @@ nav button span {
 /* the idle hint is the first thing to go; a pending command still shows */
 :root[data-short] .keyhint:not(.active) {
   display: none;
+}
+
+/* short viewport: one slider line, the rest scroll, so the plot keeps a usable height */
+:root[data-short] .sliders {
+  max-height: var(--slider-row);
+}
+
+/* short viewport: the zoom buttons would cover the curve remove buttons; pinch and wheel still zoom.
+   Reset stays, moved to the top right beside the curve list */
+:root[data-short] .zoom {
+  top: 0.4rem;
+  bottom: auto;
+}
+
+:root[data-short] .zoom [aria-label^='Zoom'] {
+  display: none;
+}
+
+:root[data-short] .curves {
+  max-width: calc(100% - 6.5rem);
+}
+
+/* no zoom group here, so the plot can go down to the curve row plus a message */
+:root[data-short] .plot {
+  min-height: 6rem;
+}
+
+:root[data-short] .plot > .soon,
+:root[data-short] .plot > .bad {
+  max-width: calc(100% - 0.8rem);
+}
+
+/* phones and short landscape phones: the variable bar and idle key hint go, so the plot gets the room */
+@media (width <= 600px), (pointer: coarse) and (orientation: landscape) and (height <= 500px) {
+  .calc.on-graph .varbar,
+  .calc.on-graph .keyhint:not(.active) {
+    display: none;
+  }
 }

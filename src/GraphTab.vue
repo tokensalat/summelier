@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, useTemplateRef, watchEffect } from 'vue'
+import { computed, onMounted, reactive, useTemplateRef, watch, watchEffect } from 'vue'
 import { niceStep, plan, trace, type Curve } from './graph'
 import { useCalcStore } from './stores/calc'
 import { useGraphStore } from './stores/graph'
@@ -7,6 +7,7 @@ import { useGraphStore } from './stores/graph'
 const store = useCalcStore()
 const graph = useGraphStore()
 const canvas = useTemplateRef('canvas')
+const curveRow = useTemplateRef('curveRow')
 const params = reactive<Record<string, number>>({})
 // world coordinates at the canvas centre, and pixels per unit
 const view = reactive({ cx: 0, cy: 0, s: 40 })
@@ -152,56 +153,82 @@ onMounted(() => {
   watchEffect(draw, { flush: 'post' })
 })
 
+// a new curve is appended to the row, so scroll to the end to show it
+watch(
+  () => graph.curves.length,
+  (count, before) => {
+    if (count <= before || !curveRow.value) return
+    curveRow.value.scrollLeft = curveRow.value.scrollWidth
+  },
+  { flush: 'post' },
+)
+
+// a vertical swipe on a slider scrolls the page: the browser cancels the pointer, so the value
+// the press moved to is undone
+let valueAtPress: { name: string; value: number } | undefined
+const pressSlider = (name: string) => (valueAtPress = { name, value: params[name] })
+const releaseSlider = () => (valueAtPress = undefined)
+function cancelSlider() {
+  if (valueAtPress) params[valueAtPress.name] = valueAtPress.value
+  valueAtPress = undefined
+}
+
 // sliders appear with default 1 the first time a name is used
 watchEffect(() => sliders.value.forEach((n) => (params[n] ??= 1)))
 </script>
 
 <template>
   <div class="graph">
-    <p v-if="graph.error" class="bad">{{ graph.error }}</p>
-    <p v-else-if="!curves.length" class="soon">Type f(x) = x^2 or a*x^2 below and press Enter.</p>
-    <ul class="curves">
-      <li v-for="(c, i) in curves" :key="i">
-        <span class="dot" :style="{ background: c.color }" />
-        <code>{{ c.src }}</code>
-        <small v-if="c.error" class="bad">{{ c.error }}</small>
-        <button
-          type="button"
-          class="chip del"
-          :aria-label="`Remove ${c.src}`"
-          @click="graph.remove(i)"
-        >
-          ×
-        </button>
-      </li>
-    </ul>
+    <div class="plot">
+      <canvas
+        ref="canvas"
+        aria-label="Graph"
+        @pointerdown="down"
+        @pointermove="move"
+        @pointerup="up"
+        @pointercancel="up"
+        @wheel.prevent="wheel"
+      />
+      <p v-if="graph.error" class="bad">{{ graph.error }}</p>
+      <p v-else-if="!curves.length" class="soon">Type f(x) = x^2 or a*x^2 below and press Enter.</p>
+      <ul ref="curveRow" class="curves">
+        <li v-for="(c, i) in curves" :key="i">
+          <span class="dot" :style="{ background: c.color }" />
+          <code>{{ c.src }}</code>
+          <small v-if="c.error" class="bad">{{ c.error }}</small>
+          <button
+            type="button"
+            class="chip del"
+            :aria-label="`Remove ${c.src}`"
+            @click="graph.remove(i)"
+          >
+            ×
+          </button>
+        </li>
+      </ul>
 
-    <canvas
-      ref="canvas"
-      aria-label="Graph"
-      @pointerdown="down"
-      @pointermove="move"
-      @pointerup="up"
-      @pointercancel="up"
-      @wheel.prevent="wheel"
-    />
-
-    <div class="zoom">
-      <button type="button" aria-label="Zoom in" @click="zoom(1.5)">+</button>
-      <button type="button" aria-label="Zoom out" @click="zoom(1 / 1.5)">−</button>
-      <button type="button" @click="reset">Reset</button>
+      <div class="zoom">
+        <button type="button" aria-label="Zoom in" @click="zoom(1.5)">+</button>
+        <button type="button" aria-label="Zoom out" @click="zoom(1 / 1.5)">−</button>
+        <button type="button" @click="reset">Reset</button>
+      </div>
     </div>
 
-    <div v-for="n in sliders" :key="n" class="slider">
-      <span>{{ n }} = {{ params[n] }}</span>
-      <input
-        v-model.number="params[n]"
-        type="range"
-        min="-10"
-        max="10"
-        step="0.1"
-        :aria-label="n"
-      />
+    <div v-if="sliders.length" class="sliders">
+      <div v-for="n in sliders" :key="n" class="slider">
+        <span>{{ n }} = {{ params[n] }}</span>
+        <input
+          v-model.number="params[n]"
+          type="range"
+          min="-10"
+          max="10"
+          step="0.1"
+          :aria-label="n"
+          @pointerdown="pressSlider(n)"
+          @pointerup="releaseSlider"
+          @pointercancel="cancelSlider"
+        />
+      </div>
     </div>
   </div>
 </template>
