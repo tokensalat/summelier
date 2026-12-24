@@ -2,6 +2,7 @@ import katex from 'katex'
 import {
   EQ,
   calculate,
+  commandIn,
   hasEquation,
   splitStatements,
   typesetInput,
@@ -58,10 +59,11 @@ export function preview(input: string, vars: Vars): Preview | null {
     return null
   if (HALF_EXPONENT.test(input)) return null
   if (splitStatements(input).length !== 1) return null
-  const completion = typesetCompleted(input)
+  const completion = typesetCompleted(input, vars)
   if (completion === null || !renders(completion.tex)) return null
   const { tex: inputTex, completed } = completion
-  if (completed || hasEquation(input) || RANDOM_CALL.test(input)) return { inputTex, ...NO_RESULT }
+  if (completed || hasEquation(input) || RANDOM_CALL.test(input) || commandIn(input, vars))
+    return { inputTex, ...NO_RESULT }
   return { inputTex, ...valueOf(input, vars) }
 }
 
@@ -81,12 +83,12 @@ function boxName(input: string): string {
 }
 
 /** The tex of `input` with an empty box where something is missing, or null when it cannot be typeset even so. */
-function typesetCompleted(input: string): Completion | null {
+function typesetCompleted(input: string, vars: Vars): Completion | null {
   const box = boxName(input)
   let text = closeBrackets(fillEmptySides(input, box), box)
   for (let repairs = 0; repairs <= MAX_REPAIRS; repairs++) {
     try {
-      const tex = typesetInput(text).replace(new RegExp(`\\s*${box}`, 'g'), ' \\square')
+      const tex = typesetInput(text, vars).replace(new RegExp(`\\s*${box}`, 'g'), ' \\square')
       return { tex, completed: text !== input }
     } catch (error) {
       const repaired = repair(text, error, box)

@@ -1,0 +1,355 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { evaluate } from 'mathjs'
+import { calculate, typesetInput } from '../src/engine.ts'
+
+const failure = (input: string, vars: Record<string, string> = {}) => {
+  try {
+    calculate(input, vars)
+  } catch (e) {
+    return e as Error & { hint?: string; pos?: number }
+  }
+  assert.fail(`${input} should throw`)
+}
+
+test('diff differentiates in the variable it is given, with symbols left free', () => {
+  assert.equal(calculate('diff(x^2)', {}).symbolic, '2x')
+  assert.equal(calculate('diff(a*x^2, x)', {}).symbolic, '2a * x')
+})
+
+test('diff of a constant is zero in x', () => {
+  const shown = calculate('diff(3)', {})
+  assert.equal(shown.symbolic, '0')
+  assert.equal(shown.numeric, '0')
+})
+
+test('an indefinite integral has no + C and no numeric value', () => {
+  const shown = calculate('integrate(x)', {})
+  assert.equal(shown.symbolic, '1/2 * x^2')
+  assert.equal(shown.numeric, '')
+})
+
+test('a definite integral gives the exact result and its value', () => {
+  const shown = calculate('integrate(x^2, 0, 1)', {})
+  assert.equal(shown.symbolic, '1/3')
+  assert.equal(shown.numeric, String(1 / 3))
+})
+
+test('a definite integral takes the variable as its fourth argument', () => {
+  assert.equal(calculate('integrate(x^2, x, 0, 1)', {}).symbolic, '1/3')
+})
+
+test('a definite integral to Infinity is read as an improper integral', () => {
+  assert.equal(calculate('integrate(1/x^2, x, 1, Infinity)', {}).symbolic, '1')
+})
+
+test('a divergent integral is refused, not given a value', () => {
+  assert.throws(() => calculate('integrate(1/x^2, x, 0, 1)', {}), /Can't find the integral/)
+})
+
+test('an antiderivative is checked, so 1/x/x and 1/(x*x) give -1/x, not 2 ln|x|', () => {
+  assert.equal(calculate('integrate(1/x/x)', {}).symbolic, '-1/x')
+  assert.equal(calculate('integrate(1/(x*x))', {}).symbolic, '-1/x')
+  assert.equal(calculate('integrate(1/x*1/x)', {}).symbolic, '-1/x')
+})
+
+test('a definite integral of 1/(x*x) from 1 to 2 is 1/2', () => {
+  assert.equal(calculate('integrate(1/(x*x), x, 1, 2)', {}).numeric, '0.5')
+})
+
+test('a divergent integral through a singularity is refused, not given a finite value', () => {
+  assert.throws(() => calculate('integrate(e^(1/x)/x^2, x, -1, 1)', {}), /Can't find the integral/)
+  assert.throws(
+    () => calculate('integrate(1/(x^2*(1+e^(1/x))), x, -1, 1)', {}),
+    /Can't find the integral/,
+  )
+})
+
+test('a Gaussian over the whole line is sqrt(pi)', () => {
+  const shown = calculate('integrate(e^(-x^2), x, -Infinity, Infinity)', {})
+  assert.equal(shown.symbolic, 'sqrt(pi)')
+  assert.ok(Math.abs(Number(shown.numeric) - Math.sqrt(Math.PI)) < 1e-9)
+})
+
+test('a unit-named unknown is the variable, so diff(t^2) is 2t', () => {
+  assert.equal(calculate('diff(t^2)', {}).symbolic, '2t')
+})
+
+test('a unit name multiplied by a number is a unit, so the command refuses it', () => {
+  assert.match(failure('diff(3 m)').message, /unit/)
+})
+
+test('a constant is refused as the variable', () => {
+  assert.match(failure('diff(e^x, e)').message, /constant/)
+  assert.match(failure('diff(pi*x, pi)').message, /constant/)
+})
+
+test('a function the engine does not know is refused, not substituted', () => {
+  assert.match(failure('limit(sign(x), x, 0)').message, /Can't find the limit/)
+  assert.match(failure('limit(round(x), x, 0)').message, /Can't find the limit/)
+  assert.match(failure('limit(foo(x), x, 0)').message, /Can't find the limit/)
+})
+
+test('diff keeps math.js differences of lists, however the list is reached', () => {
+  const cases: [string, Record<string, string>, string][] = [
+    ['diff(2*[1, 4, 9])', {}, '[6, 10]'],
+    ['diff(([1, 4, 9]))', {}, '[3, 5]'],
+    ['diff(diff([1, 4, 9]))', {}, '[2]'],
+    ['diff(sort([3, 1, 7]))', {}, '[2, 4]'],
+    ['diff(2*v)', { v: '[1, 4, 9]' }, '[6, 10]'],
+    ['diff(v)', { v: '2 * [1, 4, 9]' }, '[6, 10]'],
+    ['diff(g(2))', { g: 'g(x) = [x, x^2]' }, '[2]'],
+    ["diff([1, 4, 9]')", {}, '[3, 5]'],
+  ]
+  for (const [input, vars, numeric] of cases)
+    assert.equal(calculate(input, vars).numeric, numeric, input)
+})
+
+test('a command inside a comment is not run', () => {
+  assert.equal(calculate('2+2 # solve(x)', {}).numeric, '4')
+})
+
+test('a command written right after a number is still a command', () => {
+  assert.match(failure('2integrate(x)').hint ?? '', /by itself/)
+  assert.match(failure('2diff(x^2)').hint ?? '', /by itself/)
+  assert.match(failure('3solve(x=2)').message, /solve must stand alone/)
+})
+
+test('units are refused in a calculus command', () => {
+  assert.match(failure('diff(x cm)').message, /Units/)
+})
+
+test('a name with an underscore keeps its name in the result and in ans', () => {
+  assert.equal(calculate('diff(x_1^2)', {}).symbolic, '2x_1')
+  assert.equal(calculate('diff(x_1^2)', {}).ans, '2x_1')
+})
+
+test('a function name must be called, wherever it is used', () => {
+  const vars = { f: 'f(x) = x^2' }
+  assert.match(failure('diff(2f)', vars).message, /function/)
+  assert.match(failure('diff(x, f)', vars).message, /function/)
+})
+
+test('solve solves for a unit-named unknown', () => {
+  assert.equal(calculate('solve(t^2 = 4)', {}).symbolic, 't in {2, -2}')
+  assert.equal(calculate('solve(t = 2)', {}).symbolic, 't = 2')
+})
+
+test('solve refuses an equation it cannot check, with a hint', () => {
+  for (const input of [
+    'solve(2 cm = 3 s)',
+    'solve(foo(2) = 3)',
+    'solve("a" = 2)',
+    'solve(2 = [1, 2])',
+  ])
+    assert.ok(failure(input).hint, input)
+})
+
+test('a parametric root that is a pole at some parameter value is refused, not shown', () => {
+  assert.throws(() => calculate('solve((x^2-a^2)/(x-a) = 0, x)', {}), /Can't solve for x/)
+})
+
+test('results use math.js names for abs, ln and roots, so ans can use them', () => {
+  assert.equal(calculate('integrate(1/x)', {}).symbolic, 'log(abs(x))')
+  assert.equal(calculate('integrate(1/x)', {}).ans, 'log(abs(x))')
+  assert.equal(calculate('diff(x^(4/3))', {}).symbolic, '4/3 * x^(1/3)')
+  assert.equal(calculate('integrate(x^(-2/3))', {}).symbolic, '3x^(1/3)')
+  assert.equal(calculate('integrate(x^(-2/3))', {}).ans, '3x^(1/3)')
+})
+
+test('a result math.js cannot evaluate has no ans', () => {
+  assert.equal(calculate('integrate(e^(x^2))', {}).ans, '')
+})
+
+test('ln is read as the natural logarithm', () => {
+  assert.equal(calculate('diff(ln(x))', {}).symbolic, '1/x')
+})
+
+test('an ans that cannot be used says so', () => {
+  assert.throws(() => calculate('ans*2', { ans: '' }), /can't be used as ans/)
+})
+
+test('a limit gives its value at the point', () => {
+  assert.equal(calculate('limit(sin(x)/x, x, 0)', {}).symbolic, '1')
+  assert.equal(calculate('limit(x^2, x, 2)', {}).numeric, '4')
+})
+
+test('a limit at Infinity or inf gives the infinite value', () => {
+  assert.equal(calculate('limit(x^2, x, Infinity)', {}).symbolic, 'Infinity')
+  assert.equal(calculate('limit(x^3, x, inf)', {}).symbolic, 'Infinity')
+  assert.equal(calculate('limit(x^3, x, -Infinity)', {}).symbolic, '-Infinity')
+})
+
+test('a limit that does not exist is an error, not the value at a point it misses', () => {
+  const error = failure('limit(1/x, x, 0)')
+  assert.match(error.message, /Can't find the limit/)
+  assert.match(error.hint ?? '', /limit\(sin\(x\)\/x, x, 0\)/)
+  assert.throws(() => calculate('limit(abs(x)/x, x, 0)', {}), /Can't find the limit/)
+})
+
+test('solve lists the roots of an equation, or of an expression equal to zero', () => {
+  const shown = calculate('solve(x^2 = 4)', {})
+  assert.equal(shown.kind, 'eq')
+  assert.equal(shown.symbolic, 'x in {2, -2}')
+  assert.equal(calculate('solve(x^2 - 4)', {}).symbolic, 'x in {2, -2}')
+})
+
+test('solve sets no ans and stores no solution', () => {
+  const shown = calculate('solve(x+2 = 4)', {}, true)
+  assert.equal(shown.ans, undefined)
+  assert.deepEqual(shown.define, { name: 'x', expr: '2' })
+})
+
+test('solve with an explicit variable keeps other unknowns as parameters, unstored', () => {
+  const shown = calculate('solve(a*x = 2, x)', {}, true)
+  assert.equal(shown.symbolic, 'x = 2 / a')
+  assert.equal(shown.define, undefined)
+})
+
+test('a variable with a value is still the one a command works in', () => {
+  assert.equal(calculate('diff(x^2)', { x: '3' }).symbolic, '2x')
+  assert.equal(calculate('solve(x^2 = 4)', { x: '3' }).symbolic, 'x in {2, -2}')
+})
+
+test('other defined names are expanded before a command works', () => {
+  assert.equal(calculate('diff(a*x)', { a: '3' }).symbolic, '3')
+})
+
+test('a user function is expanded inside a command', () => {
+  assert.equal(calculate('diff(f(x))', { f: 'f(x) = x^2' }).symbolic, '2x')
+})
+
+test('a bare user function is refused with the call to write', () => {
+  const error = failure('diff(f)', { f: 'f(x) = x^2' })
+  assert.match(error.hint ?? '', /diff\(f\(x\)\)/)
+})
+
+test('a command with several unknowns names them and shows how to give the variable', () => {
+  const error = failure('diff(a*x)')
+  assert.match(error.message, /a, x/)
+  assert.match(error.hint ?? '', /diff\(a\*x, x\)/)
+})
+
+test('solve with several unknowns asks for the variable too', () => {
+  assert.match(failure('solve(a*x = 2)').hint ?? '', /solve\(a\*x = 2, x\)/)
+})
+
+test('a wrong number of arguments gives the usage', () => {
+  assert.match(failure('diff(x, x, x)').hint ?? '', /diff\(expr \[, var\]\)/)
+  assert.match(failure('limit(x)').hint ?? '', /limit\(expr, \[var,\] point\)/)
+})
+
+test('an empty argument is refused with the usage, not read as a missing value', () => {
+  const error = failure('limit(x, x, )')
+  assert.match(error.message, /Missing argument/)
+  assert.match(error.hint ?? '', /limit\(expr, \[var,\] point\)/)
+})
+
+test('the variable must be a name', () => {
+  assert.match(failure('diff(x^2, 3)').hint ?? '', /variable/)
+})
+
+test('an unsolved integral is an error with a hint, never the raw engine result', () => {
+  const error = failure('integrate(f(x), x)')
+  assert.match(error.message, /Can't find the integral/)
+  assert.match(error.hint ?? '', /integrate/)
+})
+
+test('an undefined definite integral is an error', () => {
+  assert.throws(() => calculate('integrate(1/x, x, -1, 1)', {}), /Can't find the integral/)
+})
+
+test('a command used inside a larger expression must stand alone', () => {
+  assert.match(failure('2*integrate(x)').hint ?? '', /by itself/)
+  assert.match(failure('diff(integrate(x))').message, /integrate must stand alone/)
+})
+
+test('a command on the right of a definition must stand alone', () => {
+  assert.match(failure('a = diff(x^2)').message, /diff must stand alone/)
+})
+
+test('a user function named like a command still defines and calls as before', () => {
+  assert.equal(calculate('solve(x) = x^2 - 4', {}).define?.name, 'solve')
+  assert.equal(calculate('solve(2)', { solve: 'solve(x) = x^2 - 4' }).symbolic, '0')
+})
+
+test('diff of a list keeps math.js differences', () => {
+  assert.equal(calculate('diff([1, 4, 9])', {}).numeric, '[3, 5]')
+  assert.equal(calculate('diff(v)', { v: '[1, 4, 9]' }).numeric, '[3, 5]')
+})
+
+test('a syntax error inside a command points into the full input', () => {
+  assert.equal(failure('diff(2 + *3)').pos, 9)
+})
+
+test('a command result keeps its exact text as ans', () => {
+  assert.equal(calculate('diff(x^2)', {}).ans, '2x')
+  assert.equal(calculate('integrate(x^2, 0, 1)', {}).ans, '1/3')
+})
+
+test('an infinite result is kept as ans in a form math.js reads', () => {
+  assert.equal(calculate('limit(x^2, x, Infinity)', {}).ans, 'Infinity')
+})
+
+test('typesetting a command shows it as math without evaluating it', () => {
+  assert.equal(
+    typesetInput('diff(x^2)', {}),
+    '\\frac{\\mathrm{d}}{\\mathrm{d}x}\\left({ x}^{2}\\right)',
+  )
+  assert.equal(typesetInput('integrate(x^2, 0, 1)', {}), '\\int_{0}^{1} { x}^{2}\\,\\mathrm{d}x')
+  assert.equal(typesetInput('integrate(x^2)', {}), '\\int { x}^{2}\\,\\mathrm{d}x')
+  assert.match(typesetInput('limit(sin(x)/x, x, 0)', {}), /^\\lim_\{x \\to 0\}/)
+  assert.equal(typesetInput('solve(x^2 = 4)', {}), '{ x}^{2} = 4')
+})
+
+test('the inputTex of a command result is its typeset form', () => {
+  assert.equal(calculate('integrate(x^2)', {}).inputTex, typesetInput('integrate(x^2)', {}))
+})
+
+test('an antiderivative is checked where the integrand is defined, so sqrt(x-10) is integrated', () => {
+  assert.notEqual(calculate('integrate(sqrt(x-10), x)', {}).symbolic, '')
+})
+
+test('an antiderivative is checked on the side of a domain it lies on, so sqrt(-x-10) is integrated', () => {
+  assert.notEqual(calculate('integrate(sqrt(-x-10), x)', {}).symbolic, '')
+})
+
+test('an antiderivative is checked far from zero, so ln(x-100) is integrated', () => {
+  assert.notEqual(calculate('integrate(ln(x-100), x)', {}).symbolic, '')
+})
+
+test('a string before the command makes it not stand alone', () => {
+  assert.match(failure('"hello" diff(x^2)').message, /must stand alone/)
+})
+
+test('a string after the command makes it not stand alone', () => {
+  assert.match(failure('diff(x^2) "hello"').message, /must stand alone/)
+})
+
+test('a trailing comment after the command is still allowed', () => {
+  assert.equal(calculate('diff(x^2) # the derivative', {}).symbolic, '2x')
+})
+
+const between = (input: string, from: number, to: number) => {
+  const { symbolic } = calculate(input, {})
+  return evaluate(symbolic, { x: to }) - evaluate(symbolic, { x: from })
+}
+
+test('an antiderivative with a shifted domain is checked, so sqrt(x-1000) gives its value', () => {
+  // the integral of sqrt(u) from 1 to 2 with u = x - 1000
+  assert.ok(Math.abs(between('integrate(sqrt(x-1000), x)', 1001, 1002) - 1.2189514164974602) < 1e-6)
+})
+
+test('an antiderivative with a shifted domain is checked, so ln(x-5000) gives its value', () => {
+  // the integral of ln(u) from 1 to 2 with u = x - 5000
+  assert.ok(
+    Math.abs(between('integrate(ln(x-5000), x)', 5001, 5002) - (2 * Math.log(2) - 1)) < 1e-6,
+  )
+})
+
+test('an antiderivative with a shifted domain on the left is checked, so sqrt(-x-1000) gives its value', () => {
+  // the integral of sqrt(-x-1000) from -1002 to -1001, the same as sqrt(u) from 1 to 2
+  assert.ok(
+    Math.abs(between('integrate(sqrt(-x-1000), x)', -1002, -1001) - 1.2189514164974602) < 1e-6,
+  )
+})

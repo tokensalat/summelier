@@ -1,3 +1,11 @@
+## Derivatives, integrals, limits and solving (#37)
+
+- On the Calc tab, `diff`, `integrate`, `limit` and `solve` work as typed commands, each on its own in the input: `diff(expr [, var])`, `integrate(expr [, var])`, `integrate(expr, [var,] a, b)`, `limit(expr, [var,] point)` (point may be `Infinity` or `-Infinity`), and `solve(lhs = rhs [, var])`.
+- The variable may be left out when there is only one unknown. Naming it in `solve` lets the other unknowns stay as parameters.
+- Unsupported input gives an error with a hint. `diff` of a list still gives math.js's differences.
+- The CAS tab is removed. Its commands now go on the Calc tab.
+- The Graph tab does not plot these commands yet.
+
 ## Graph point label keeps clear of the controls (#36)
 
 - The point's label on the Graph tab no longer covers the curve chips, the zoom buttons, the x step menu or the message. It sits beside its dot on the side it had while that side is free, moves along the controls' edges when every side is taken, and covers the least when nothing is free. On a phone at 360x640 the label is too wide to clear every control with a high or low point, so it may cover one of them; it never covers the point.

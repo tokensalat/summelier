@@ -74,3 +74,17 @@ test('a saved x step that is not a choice falls back to Auto', () => {
   setActivePinia(createPinia())
   assert.equal(useGraphStore().step, 'auto')
 })
+
+test('a CAS command is not plotted; the graph says to run it on the Calc tab', () => {
+  const g = useGraphStore()
+  g.submit('diff(x^2)')
+  assert.deepEqual(g.curves, [])
+  assert.equal(g.error, 'Run diff on the Calc tab')
+})
+
+test('a CAS command with an equation is not sent to the calculator from the graph', () => {
+  const g = useGraphStore()
+  g.submit('solve(x^2 = 4)')
+  assert.equal(g.error, 'Run solve on the Calc tab')
+  assert.equal(useCalcStore().history.length, 0)
+})

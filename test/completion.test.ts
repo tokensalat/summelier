@@ -246,3 +246,18 @@ test('a function label shows its brackets, a value label does not', () => {
   assert.equal(labelOf(fn('sin')), 'sin()')
   assert.equal(labelOf(variable('cm')), 'cm')
 })
+
+test('the CAS commands complete as functions on the calc pool, not on the graph', () => {
+  const calc = poolFor({}, false, 'calc')
+  for (const name of ['diff', 'integrate', 'limit', 'solve']) {
+    assert.ok(
+      calc.some((c) => c.name === name && c.kind === 'function'),
+      name,
+    )
+    assert.ok(!poolFor({}, false, 'graph').some((c) => c.name === name), name)
+  }
+})
+
+test('a variable named like a command still completes on the Graph tab', () => {
+  assert.ok(poolFor({ limit: '2' }, false, 'graph').some((c) => c.name === 'limit'))
+})

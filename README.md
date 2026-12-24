@@ -15,6 +15,8 @@ Type an expression such as `x^2 + 2x + x^2` or `sqrt(2)*3`. Each entry in the hi
 
 `=` follows one rule: a plain name on the left defines it (`x = 2+4`, listed in the Vars tab and usable afterwards); anything else is an equation, checked if it has no unknowns (`2+4 = 6` → true) or solved if it has one (`2+4 = x` → `x = 6`, `x^2 = 4` → `x ∈ {2, -2}`). math.js is the only parser and owns the variables; Compute Engine only receives converted expressions. With **Store solutions** switched on (Settings tab, off by default), an equation with a single solution also defines its unknown.
 
+On the Calc tab, type these commands each on its own in the input: `diff(expr [, var])`, `integrate(expr [, var])`, `integrate(expr, [var,] a, b)`, `limit(expr, [var,] point)` (point may be `Infinity` or `-Infinity`), and `solve(lhs = rhs [, var])`. The variable may be left out when there is only one unknown; naming it in `solve` lets the other unknowns stay as parameters. Unsupported input gives an error with a hint. `diff` of a list is still math.js's differences.
+
 History (last 200 entries) and variables are saved in `localStorage` and restored on the next visit; **Clear** empties the history and keeps the variables.
 
 **Keys:** Enter evaluates, Shift+Enter adds a line, Up/Down browse earlier inputs, and Ctrl+R opens a fuzzy-finder-style search over them (Ctrl+R or Up/Down move through matches, Enter picks one into the input, Esc closes; each match is tagged `expr`, `def`, `eq` or `error`).
@@ -31,14 +33,14 @@ History (last 200 entries) and variables are saved in `localStorage` and restore
 
 Light pastel. Pastels are used for fills (tabs, chips, buttons) and are always paired with a dark ink of the same hue, since pastel text on white fails contrast. Tokens live in `src/style.css`.
 
-| Role           | Color                                                                                                                | Ink / use                                |
-| -------------- | -------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
-| Background     | `#f7f5fb`                                                                                                            | lavender-tinted white; panels are `#fff` |
-| Text / dim     | `#2a2640` / `#6b6785`                                                                                                | body / secondary                         |
-| Accent (blue)  | `#a8c7fa`                                                                                                            | Enter button, focus ring; ink `#1f3a6b`  |
-| Numeric (mint) | `#b5ead7`                                                                                                            | numeric result chip; ink `#1d5c47`       |
-| Error (rose)   | `#ffd1d6`                                                                                                            | error chip; ink `#8a1c2b`                |
-| Tabs           | Calc `#a8c7fa`, Graph `#b5ead7`, CAS `#ffd6a5`, Matrix `#fdb7d0`, Vars `#d4c1f5`, Docs `#fff3b0`, Settings `#dfe2ea` | one hue per tab; active tab filled       |
+| Role           | Color                                                                                                 | Ink / use                                |
+| -------------- | ----------------------------------------------------------------------------------------------------- | ---------------------------------------- |
+| Background     | `#f7f5fb`                                                                                             | lavender-tinted white; panels are `#fff` |
+| Text / dim     | `#2a2640` / `#6b6785`                                                                                 | body / secondary                         |
+| Accent (blue)  | `#a8c7fa`                                                                                             | Enter button, focus ring; ink `#1f3a6b`  |
+| Numeric (mint) | `#b5ead7`                                                                                             | numeric result chip; ink `#1d5c47`       |
+| Error (rose)   | `#ffd1d6`                                                                                             | error chip; ink `#8a1c2b`                |
+| Tabs           | Calc `#a8c7fa`, Graph `#b5ead7`, Matrix `#fdb7d0`, Vars `#d4c1f5`, Docs `#fff3b0`, Settings `#dfe2ea` | one hue per tab; active tab filled       |
 
 ## Development
 

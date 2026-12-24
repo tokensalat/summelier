@@ -353,3 +353,12 @@ test('a quote after a value is transpose, so the brackets around it still count'
   assert.deepEqual(owedClosers("[1,2]'("), [')'])
   assert.equal(preview("(A'+(B'", {})?.inputTex, typesetInput("(A'+(B'))"))
 })
+
+test('a command shows its typeset form and no result, since CAS can be slow while typing', () => {
+  assert.deepEqual(preview('diff(x^2)', {}), {
+    inputTex: '\\frac{\\mathrm{d}}{\\mathrm{d}x}\\left({ x}^{2}\\right)',
+    numeric: '',
+    symbolic: '',
+    symbolicTex: '',
+  })
+})

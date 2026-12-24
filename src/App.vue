@@ -64,7 +64,6 @@ interface Tab {
 const tabs = [
   { name: 'Calc', color: '#a8c7fa', icon: '＝', iconOnly: false },
   { name: 'Graph', color: '#b5ead7', icon: '∿', iconOnly: false },
-  { name: 'CAS', color: '#ffd6a5', icon: '∫', iconOnly: false },
   { name: 'Matrix', color: '#fdb7d0', icon: '▦', iconOnly: false },
   { name: 'Vars', color: '#d4c1f5', icon: 'x', iconOnly: false },
   { name: 'Docs', color: '#fff3b0', icon: 'ⓘ', iconOnly: false },
@@ -711,6 +710,12 @@ empty line, + * / ^ start with ans.
 Tap an input or result to insert it.
 Each variable shows a handle. A body is
 the right-hand side, e.g. 2 + 4 or x^2.
+
+Commands, alone in the input:
+  diff(x^2)              derivative
+  integrate(x^2, x)      antiderivative
+  limit(sin(x)/x, x, 0)  limit at a point
+  solve(x^2 = 4)         its roots
 
 Variables:
   click, tap        insert it, as set in

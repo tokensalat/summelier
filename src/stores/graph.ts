@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref, watch } from 'vue'
-import { funcOf, splitStatements } from '../engine.ts'
+import { commandIn, funcOf, splitStatements } from '../engine.ts'
 import { isStepChoice, plan, type StepChoice } from '../graph.ts'
 import { useCalcStore } from './calc.ts'
 
@@ -44,6 +44,11 @@ export const useGraphStore = defineStore('graph', () => {
   const error = ref('')
 
   function add(src: string) {
+    const command = commandIn(src, calc.vars)
+    if (command) {
+      error.value = `Run ${command} on the Calc tab`
+      return
+    }
     try {
       plan(src, calc.scope())
     } catch (e) {
@@ -63,7 +68,7 @@ export const useGraphStore = defineStore('graph', () => {
     error.value = ''
     history.value.push(input)
     for (const s of splitStatements(input)) {
-      if (!/(?<![=<>!])=(?!=)/.test(s)) {
+      if (!/(?<![=<>!])=(?!=)/.test(s) || commandIn(s, calc.vars)) {
         add(s)
         continue
       }
