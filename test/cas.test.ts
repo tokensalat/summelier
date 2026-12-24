@@ -207,7 +207,7 @@ test('solve sets no ans and stores no solution', () => {
 
 test('solve with an explicit variable keeps other unknowns as parameters, unstored', () => {
   const shown = calculate('solve(a*x = 2, x)', {}, true)
-  assert.equal(shown.symbolic, 'x = 2 / a')
+  assert.equal(shown.symbolic, 'x = 2/a')
   assert.equal(shown.define, undefined)
 })
 
@@ -243,7 +243,7 @@ test('diff of a*x without naming x differentiates in x', () => {
 })
 
 test('solve of a*x = 2 without naming x solves for x', () => {
-  assert.equal(calculate('solve(a*x = 2)', {}).symbolic, 'x = 2 / a')
+  assert.equal(calculate('solve(a*x = 2)', {}).symbolic, 'x = 2/a')
 })
 
 test('a bare letter beside x is not a unit, so diff(x*t) is the derivative in x', () => {

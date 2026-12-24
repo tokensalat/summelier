@@ -5,9 +5,10 @@ import {
   isParenthesisNode,
   isSymbolNode,
   parse,
+  SymbolNode,
   UNIT_MARK,
 } from './math.ts'
-import type { MathNode, SymbolNode } from 'mathjs'
+import type { MathNode, SymbolNode as SymbolNodeType } from 'mathjs'
 import { isUnitName, NO_BOUND } from './mathjson.ts'
 
 /** Names written in italics: variables, function parameters and the command's variable. */
@@ -32,16 +33,28 @@ const isNumber = (node: MathNode) => isConstantNode(node) && typeof node.value =
 const withoutParentheses = (node: MathNode): MathNode =>
   isParenthesisNode(node) ? withoutParentheses(node.content) : node
 
-/** A name in `names` is italic, a multi-letter one as \mathit; a unit written with @ is upright without it. */
-function symbolTex(node: SymbolNode, names: Names): string | undefined {
-  if (node.name.startsWith(UNIT_MARK)) return `\\mathrm{${node.name.slice(UNIT_MARK.length)}}`
-  if (!names.has(node.name)) return undefined
-  const plain = node.toTex().trim()
+// a word as LaTeX: a letter stands alone, a longer word is \mathit, a Greek letter keeps its command
+function wordTex(word: string): string {
+  const plain = new SymbolNode(word).toTex().trim()
   // a name that is also a unit comes out as \mathrm{name}; unit names hold no _ or \, so the name inside is taken as it is
   const bare = plain.startsWith('\\mathrm{') ? plain.slice('\\mathrm{'.length, -1) : plain
-  if (bare.startsWith('\\')) return undefined
+  if (bare.startsWith('\\')) return bare
+  return bare.length === 1 ? bare : `\\mathit{${bare}}`
+}
+
+// a subscript sits in its own braces, as in x_{1} or x_{\mathit{max}}
+function nameTex(name: string): string {
+  const underscore = name.indexOf('_')
+  if (underscore <= 0 || underscore === name.length - 1) return wordTex(name)
+  return `${wordTex(name.slice(0, underscore))}_{${wordTex(name.slice(underscore + 1))}}`
+}
+
+/** A name in `names` is italic, a multi-letter one as \mathit; a unit written with @ is upright without it. */
+function symbolTex(node: SymbolNodeType, names: Names): string | undefined {
+  if (node.name.startsWith(UNIT_MARK)) return `\\mathrm{${node.name.slice(UNIT_MARK.length)}}`
+  if (!names.has(node.name)) return undefined
   // the space keeps a command before the symbol from running into its name
-  return bare.length === 1 ? ` ${bare}` : ` \\mathit{${bare}}`
+  return ` ${nameTex(node.name)}`
 }
 
 // the base of a power, so a unit or number raised to a power counts as the unit or number
@@ -61,10 +74,14 @@ function factorTex(node: MathNode, separator: string, options: TexOptions): stri
   return needsBrackets(node, separator, options) ? `\\left(${tex}\\right)` : tex
 }
 
-// a number joins the name or bracket after it, as in 2x; a unit or another name takes a thin space
+// a word would read as one with a number before it, so only a letter, such as x_1 or x, joins it, as in 2x
+const isWordName = (node: MathNode) => isSymbolNode(node) && /^[A-Za-z]{2}/.test(node.name)
+
+// a number joins the letter or bracket after it, as in 2x; a unit, a word or another factor takes a thin space
 function separatorOf(left: MathNode, right: MathNode, names: Names): string {
   const factor = baseOf(right)
-  const joins = isNumber(left) && !isNumber(factor) && !isUnitSymbol(factor, names)
+  const joins =
+    isNumber(left) && !isNumber(factor) && !isUnitSymbol(factor, names) && !isWordName(factor)
   return joins ? '' : '\\,'
 }
 

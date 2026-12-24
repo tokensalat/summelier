@@ -496,7 +496,7 @@ test('a square root of a negative number inside a larger expression keeps Comput
 })
 
 test('functions math.js does not know keep the symbolic form', () => {
-  assert.equal(calculate('ln(2)^2', {}).symbolic, 'ln(2)^2')
+  assert.equal(calculate('ln(2)^2', {}).symbolic, 'log(2)^2')
   assert.equal(calculate('y = ln(3)^2', {}).define?.name, 'y')
   assert.equal(calculate('foo(2)^2+x', {}).symbolic, 'x + foo(2)^2')
 })
@@ -959,7 +959,7 @@ test('a bare single letter is a variable: 2a+4b is symbolic, with no unit error'
 
 test('solve takes a single letter that is also a unit name as its unknown', () => {
   assert.equal(calculate('solve(2x+a=4b, a)', {}).symbolic, 'a = 4b - 2x')
-  assert.equal(calculate('solve(a*x = 2, x)', {}).symbolic, 'x = 2 / a')
+  assert.equal(calculate('solve(a*x = 2, x)', {}).symbolic, 'x = 2/a')
 })
 
 test('a plain equation with two bare unknowns is refused as several unknowns', () => {
@@ -1171,7 +1171,127 @@ test('a unit letter times a number, or a negative one, hints in either order', (
   assert.equal(calculate('-3m', {}).hint, 'Did you mean -3 @m?')
 })
 
+// the unknown names of a result are typeset like the input: italic, and never glued to each other
+test('unknown names in a product are italic and separated by a middle dot, not glued', () => {
+  const result = calculate('4Bit*8Byte', {})
+  assert.equal(result.symbolic, '32 * Bit * Byte')
+  assert.equal(compactTex(result.symbolicTex), '32\\cdot\\mathit{Bit}\\cdot\\mathit{Byte}')
+})
+
+test('two unknown letters in a product are separated, not glued', () => {
+  assert.match(calculate('x y', {}).symbolicTex, /^\s*x\\cdot\s*y$/)
+})
+
+test('a result text with unknown names reads back as the same result', () => {
+  const { symbolic } = calculate('4Bit*8Byte', {})
+  assert.equal(calculate(symbolic, {}).symbolic, symbolic)
+})
+
+test('a unit in different case from an unknown name hints at the unit', () => {
+  assert.equal(calculate('4Bit*8Byte', {}).hint, 'Did you mean 4 bit * 8 byte?')
+  assert.equal(calculate('Bit', {}).hint, 'Did you mean bit?')
+})
+
+test('two unit names run together hint at both units, separated', () => {
+  assert.equal(calculate('32 BitByte', {}).hint, 'Did you mean 32 bit byte?')
+  assert.equal(calculate('bitbyte', {}).hint, 'Did you mean bit byte?')
+})
+
+test('an ordinary unknown name gives no unit hint', () => {
+  assert.equal(calculate('speed', {}).hint, undefined)
+  assert.equal(calculate('2 speed', {}).hint, undefined)
+})
+
+test('a defined name that differs from a unit only in case gives no hint', () => {
+  assert.equal(calculate('Bit', { Bit: '5' }).hint, undefined)
+})
+
 test('a defined name that expands to a unit gives no hint when the input marks nothing', () => {
   assert.equal(calculate('y', { y: '3 m' }).hint, undefined)
   assert.equal(calculate('x', { x: '2m' }).hint, undefined)
+})
+
+// results: roots, infinity, functions, subscripts, name products, solutions and unit hints
+const valueOf = (text: string, scope: Record<string, number> = {}) => evaluate(text, scope)
+
+test('a root power is written as a power that math.js reads back', () => {
+  assert.equal(calculate('2^(1/3)', {}).symbolic, '2^(1/3)')
+  assert.equal(calculate('x^(1/3)', {}).symbolic, 'x^(1/3)')
+  assert.ok(Math.abs(valueOf(calculate('2^(1/3)', {}).symbolic) - 2 ** (1 / 3)) < 1e-12)
+})
+
+test('a root in a solution is written as a power, not as root(n)(x)', () => {
+  const { symbolic, symbolicTex } = calculate('solve(x^3 = 2, x)', {})
+  assert.ok(!symbolic.includes('root('), symbolic)
+  assert.ok(!symbolicTex.includes('mathrm{root}'), symbolicTex)
+})
+
+test('0/0 and 1/0 keep their Compute Engine typesetting', () => {
+  assert.equal(calculate('0/0', {}).symbolicTex, '\\operatorname{Indeterminate}')
+  assert.equal(calculate('1/0', {}).symbolicTex, '\\tilde\\infty')
+})
+
+test('arcsin and arctan keep their Compute Engine typesetting', () => {
+  assert.equal(compactTex(calculate('arcsin(x)', {}).symbolicTex), '\\arcsin(x)')
+  assert.equal(compactTex(calculate('arctan(x)', {}).symbolicTex), '\\arctan(x)')
+})
+
+test('subscripted names keep their subscript in results and inputs', () => {
+  assert.equal(compactTex(calculate('x_1', {}).symbolicTex), 'x_1')
+  assert.equal(compactTex(calculate('theta_1', {}).symbolicTex), '\\theta_1')
+  assert.match(compactTex(calculate('x_max', {}).symbolicTex), /^x_\{/)
+  assert.match(compactTex(calculate('x_1', {}).inputTex), /x_\{1\}/)
+  assert.match(compactTex(calculate('x_max', {}).inputTex), /x_\{/)
+})
+
+test('a number before two or more names never glues them into one word', () => {
+  assert.ok(!compactTex(calculate('2 a b', {}).symbolicTex).includes('ab'))
+  assert.ok(!compactTex(calculate('2 x y z', {}).symbolicTex).includes('xy'))
+  assert.ok(!compactTex(calculate('x^2 y', {}).symbolicTex).includes('yx'))
+  assert.ok(!compactTex(calculate('a b (c+d)', {}).symbolicTex).includes('ab'))
+  for (const input of ['2 a b', '2 x y z', 'x^2 y', 'a b (c+d)']) {
+    assert.ok(parsesTex(calculate(input, {}).symbolicTex), input)
+  }
+})
+
+test('abs of a name is written as abs(foo), which reads back', () => {
+  const { symbolic } = calculate('abs(foo)', {})
+  assert.equal(symbolic, 'abs(foo)')
+  assert.equal(calculate(symbolic, {}).symbolic, symbolic)
+})
+
+test('a solution names its unknown names in italic, like a command result', () => {
+  assert.match(calculate('solve(x = speed + 1, x)', {}).symbolicTex, /\\mathit\{speed\}/)
+})
+
+test('a command result names its unknown names in italic', () => {
+  assert.match(calculate('diff(speed*x, x)', {}).symbolicTex, /\\mathit\{speed\}/)
+})
+
+test('an input names its unknown names in italic', () => {
+  assert.match(calculate('2 speed', {}).inputTex, /\\mathit\{speed\}/)
+})
+
+test('a number before a name that is no unit is not hinted, as 2 KB or 2 Nm are not', () => {
+  for (const input of ['2 KB', '2 Nm', '2 drag', 'drag', 'lift', 'mint']) {
+    assert.equal(calculate(input, {}).hint, undefined, input)
+  }
+})
+
+test('a name in another case is hinted only when exactly one unit matches it', () => {
+  assert.equal(calculate('2 KB', {}).hint, undefined)
+  assert.equal(calculate('Bit', {}).hint, 'Did you mean bit?')
+})
+
+test('a long unit in another case is hinted quickly, without trying every case of its name', () => {
+  const started = performance.now()
+  const { hint } = calculate('2 Quettaelectronvolts', {})
+  const elapsed = performance.now() - started
+  assert.equal(hint, 'Did you mean 2 quettaelectronvolts?')
+  assert.ok(elapsed < 500, `took ${Math.round(elapsed)} ms`)
+})
+
+test('units run together are split only into unit words of three letters or more', () => {
+  assert.equal(calculate('32 BitByte', {}).hint, 'Did you mean 32 bit byte?')
+  assert.equal(calculate('dragbit', {}).hint, undefined)
 })
