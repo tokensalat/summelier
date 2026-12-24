@@ -5,7 +5,8 @@ import { createPinia, setActivePinia } from 'pinia'
 import { useCalcStore } from '../../src/stores/calc.ts'
 import { useSettingsStore } from '../../src/stores/settings.ts'
 
-const KEY = 'summelier:state'
+const KEY = 'summelier:state:v2'
+const FORMER_KEY = 'summelier:state'
 let saved: Map<string, string>
 
 beforeEach(() => {
@@ -82,7 +83,11 @@ test('clear empties the history but keeps variables, and that is saved too', asy
   store.clear()
   await nextTick()
   assert.deepEqual(store.history, [])
-  assert.deepEqual(JSON.parse(saved.get(KEY) ?? '{}'), { history: [], vars: { x: '1' } })
+  assert.deepEqual(JSON.parse(saved.get(KEY) ?? '{}'), {
+    version: 2,
+    history: [],
+    vars: { x: '1' },
+  })
 })
 
 test('only the most recent 200 entries are saved', async () => {
@@ -164,4 +169,40 @@ test('a plot curve the graph cannot draw is left out, and so is its button', () 
 test('a command result plots a curve once when its derivative is the same curve', () => {
   const [entry] = useCalcStore().evaluate('diff(exp(x))')
   assert.deepEqual(entry.plot, ['exp(x)'])
+})
+
+test('a save from before @ is marked on load and written again at the current version', async () => {
+  saved.set(FORMER_KEY, JSON.stringify({ history: [], vars: { y: '3 * m' } }))
+  const store = useCalcStore()
+  assert.equal(store.vars.y, '3 * @m')
+  await nextTick()
+  const written = JSON.parse(saved.get(KEY) ?? '{}')
+  assert.equal(written.version, 2)
+  assert.equal(written.vars.y, '3 * @m')
+})
+
+test('a save at the current version is loaded as it was written', () => {
+  saved.set(KEY, JSON.stringify({ version: 2, history: [], vars: { y: '3 * m' } }))
+  assert.equal(useCalcStore().vars.y, '3 * m')
+})
+
+test('a save from before @ is kept under its own key, which the new save does not overwrite', async () => {
+  const former = JSON.stringify({ history: [], vars: { y: '3 * m' } })
+  saved.set(FORMER_KEY, former)
+  const store = useCalcStore()
+  store.evaluate('z = 1')
+  await nextTick()
+  assert.equal(saved.get(FORMER_KEY), former)
+  assert.equal(JSON.parse(saved.get(KEY) ?? '{}').vars.y, '3 * @m')
+})
+
+test('a save under the new key is loaded in preference to an older one', () => {
+  saved.set(FORMER_KEY, JSON.stringify({ history: [], vars: { x: '5' } }))
+  saved.set(KEY, JSON.stringify({ version: 2, history: [], vars: { x: '1' } }))
+  assert.deepEqual(useCalcStore().vars, { x: '1' })
+})
+
+test('a save at a later version than this app knows is loaded as it was written', () => {
+  saved.set(KEY, JSON.stringify({ version: 3, history: [], vars: { y: '3 m' } }))
+  assert.equal(useCalcStore().vars.y, '3 m')
 })

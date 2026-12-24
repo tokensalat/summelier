@@ -9,7 +9,7 @@ import {
   typesetInput,
   withAns,
 } from '../src/engine.ts'
-import { evaluate } from 'mathjs'
+import { evaluate } from '../src/math.ts'
 import { parsesTex } from '../src/tex.ts'
 
 test('definitions are stored and used by later input', () => {
@@ -94,21 +94,22 @@ test('syntax errors point at the failing position', () => {
 test('restore keeps good saved state and drops malformed parts', () => {
   const good = calculate('2+4', {})
   const entry = { input: '2+4', ...good }
-  assert.deepEqual(restore({ history: [entry], vars: { x: '2 + 4' } }), {
+  assert.deepEqual(restore({ version: 2, history: [entry], vars: { x: '2 + 4' } }), {
     history: [entry],
     vars: { x: '2 + 4' },
+    migrated: false,
   })
   const bad = restore({
     history: [entry, { input: 1 }, null, 'x'],
     vars: { x: '2 + 4', y: '(1+', z: 5 },
   })
-  assert.deepEqual(bad, { history: [entry], vars: { x: '2 + 4' } })
+  assert.deepEqual(bad, { history: [entry], vars: { x: '2 + 4' }, migrated: true })
   const located = { ...entry, error: 'oops', where: locate('(x+4', 4) }
   assert.deepEqual(restore({ history: [located] }).history, [located])
   assert.deepEqual(restore({ history: [{ ...located, where: { col: 'x' } }] }).history, [])
   assert.deepEqual(restore({ history: [{ ...entry, kind: 'bogus' }] }).history, [])
-  assert.deepEqual(restore(null), { history: [], vars: {} })
-  assert.deepEqual(restore({ history: 'x', vars: [] }), { history: [], vars: {} })
+  assert.deepEqual(restore(null), { history: [], vars: {}, migrated: false })
+  assert.deepEqual(restore({ history: 'x', vars: [] }), { history: [], vars: {}, migrated: true })
 })
 
 test('an empty side of "=" is an error, not a definition or equation', () => {
@@ -201,56 +202,56 @@ test('endsStatement is false otherwise', () => {
 })
 
 test('unit conversions give the value in the target unit', () => {
-  assert.equal(calculate('2 h to min', {}).numeric, '120 min')
+  assert.equal(calculate('2 @h to min', {}).numeric, '120 min')
   assert.equal(calculate('100 degC to degF', {}).numeric, '212 degF')
   assert.ok(calculate('5 kg in lb', {}).numeric.endsWith(' lb'))
 })
 
 test('unit results are symbolic too and keep their units whole', () => {
-  const r = calculate('5 km/h in m/s', {})
-  assert.ok(r.numeric.startsWith('1.38888') && r.numeric.endsWith(' m / s'), r.numeric)
+  const r = calculate('5 km/@h in @m/@s', {})
+  assert.ok(r.numeric.startsWith('1.38888') && r.numeric.endsWith(' @m / @s'), r.numeric)
   assert.equal(r.symbolic, r.numeric)
   assert.ok(!r.symbolic.includes('*'), r.symbolic)
   assert.ok(r.symbolicTex.includes('\\mathrm{m}'), r.symbolicTex)
 })
 
 test('units multiply, divide and add like physical quantities', () => {
-  assert.equal(calculate('5 km / 2 m', {}).numeric, '2500')
-  assert.equal(calculate('2 m * 3 m', {}).numeric, '6 m^2')
-  assert.equal(calculate('5 km + 3 m', {}).numeric, '5.003 km')
+  assert.equal(calculate('5 km / 2 @m', {}).numeric, '2500')
+  assert.equal(calculate('2 @m * 3 @m', {}).numeric, '6 @m^2')
+  assert.equal(calculate('5 km + 3 @m', {}).numeric, '5.003 km')
 })
 
 test('mixing units of different dimensions is an error with a hint', () => {
   assert.throws(
-    () => calculate('5 km + 3 s', {}),
+    () => calculate('5 km + 3 @s', {}),
     (e: Error & { hint?: string }) =>
       /Units do not match/.test(e.message) && /same thing/.test(e.hint ?? ''),
   )
-  assert.throws(() => calculate('5 kg in m', {}), /Units do not match/)
+  assert.throws(() => calculate('5 kg in @m', {}), /Units do not match/)
 })
 
 test('a variable holding a quantity keeps its unit', () => {
   assert.deepEqual(calculate('x = 5 km', {}).define, { name: 'x', expr: '5 km' })
-  assert.equal(calculate('x + 300 m', { x: '5 km' }).numeric, '5.3 km')
+  assert.equal(calculate('x + 300 @m', { x: '5 km' }).numeric, '5.3 km')
 })
 
 test('an equation between equal quantities is true', () => {
-  assert.equal(calculate('5 km = 5000 m', {}).symbolic, 'true')
+  assert.equal(calculate('5 km = 5000 @m', {}).symbolic, 'true')
 })
 
 test('a unit whose name is also a function converts as a unit', () => {
-  assert.equal(calculate('5 min to s', {}).numeric, '300 s')
-  assert.equal(calculate('60 km/h in km/min', {}).numeric, '1 km / min')
+  assert.equal(calculate('5 min to @s', {}).numeric, '300 @s')
+  assert.equal(calculate('60 km/@h in km/min', {}).numeric, '1 km / min')
 })
 
 test('nested and stored conversions chain', () => {
-  assert.equal(calculate('(2 h to min) to s', {}).numeric, '7200 s')
-  assert.equal(calculate('x to s', { x: '2 h to min' }).numeric, '7200 s')
+  assert.equal(calculate('(2 @h to min) to @s', {}).numeric, '7200 @s')
+  assert.equal(calculate('x to @s', { x: '2 @h to min' }).numeric, '7200 @s')
 })
 
 test('a conversion cannot be stored as a definition', () => {
-  assert.throws(() => calculate('a = 5 m to 2', {}))
-  assert.equal(calculate('2 h to min', {}).numeric, '120 min')
+  assert.throws(() => calculate('a = 5 @m to 2', {}))
+  assert.equal(calculate('2 @h to min', {}).numeric, '120 min')
 })
 
 test('a function named like a unit still calls the function', () => {
@@ -549,8 +550,8 @@ test('ans of a random draw is the value that was shown', () => {
 })
 
 test('repeated ans+ans on a quantity stays short and keeps its value', () => {
-  let ans = calculate('1/3 m', {}).ans ?? ''
-  let last = calculate('1/3 m', {})
+  let ans = calculate('1/3 @m', {}).ans ?? ''
+  let last = calculate('1/3 @m', {})
   for (let i = 0; i < 10; i++) {
     last = calculate('ans+ans', withAns({}, ans))
     ans = last.ans ?? ''
@@ -615,7 +616,7 @@ test('a function of t gives its value when called', () => {
 
 test('a function of t called with a unit argument keeps the unit', () => {
   const vars = { g: storedFunction('g(m,s)=m/s') }
-  assert.equal(calculate('g(6 m, 2 s)', vars).numeric, '3 m / s')
+  assert.equal(calculate('g(6 @m, 2 @s)', vars).numeric, '3 @m / @s')
 })
 
 test('a function body keeps a real unit next to its parameter', () => {
@@ -625,8 +626,8 @@ test('a function body keeps a real unit next to its parameter', () => {
 })
 
 test('a unit that is not a parameter stays a unit in a function body', () => {
-  const vars = { f: storedFunction('f(x)=2 b') }
-  assert.equal(calculate('f(1)', vars).numeric, '2 b')
+  const vars = { f: storedFunction('f(x)=2 @b') }
+  assert.equal(calculate('f(1)', vars).numeric, '2 @b')
 })
 
 test('a call sets ans to its value', () => {
@@ -653,8 +654,8 @@ test('a function of t can be redefined with another parameter', () => {
 })
 
 test('a unit outside a function keeps its unit behaviour', () => {
-  assert.equal(calculate('2 t', {}).numeric, '2 t')
-  assert.throws(() => calculate('2t+1', {}))
+  assert.equal(calculate('2 @t', {}).numeric, '2 @t')
+  assert.equal(calculate('2t+1', {}).symbolic, '2t + 1')
 })
 
 test('a definition with a unit beside its parameter shows no numeric value', () => {
@@ -830,8 +831,12 @@ test('the input tex of a definition italicises a variable named like a unit', ()
   assert.equal(compactTex(calculate('x = 2/b', { b: '3' }).inputTex), 'x=\\frac{2}{b}')
 })
 
-test('the input tex keeps a unit upright when no variable has its name', () => {
-  assert.equal(compactTex(calculate('x = 2/b', {}).inputTex), 'x=\\frac{2}{\\mathrm{b}}')
+test('the input tex keeps a unit upright when it is written with @', () => {
+  assert.equal(compactTex(calculate('x = 2/@b', {}).inputTex), 'x=\\frac{2}{\\mathrm{b}}')
+})
+
+test('the input tex of a bare letter is italic, even when it is a unit letter', () => {
+  assert.equal(compactTex(calculate('x = 2/b', {}).inputTex), 'x=\\frac{2}{b}')
 })
 
 test('the input tex of a fraction shows no brackets around its parts', () => {
@@ -848,4 +853,224 @@ test('every input tex and symbolic tex in the corpus parses with KaTeX', () => {
     assert.ok(parsesTex(r.inputTex), `${input}: ${r.inputTex}`)
     assert.ok(parsesTex(r.symbolicTex), `${input}: ${r.symbolicTex}`)
   }
+})
+
+test('a bare single letter is a variable: 2a+4b is symbolic, with no unit error', () => {
+  const r = calculate('2a+4b', {})
+  assert.equal(r.numeric, '')
+  assert.equal(r.symbolic, '2a + 4b')
+})
+
+test('solve takes a single letter that is also a unit name as its unknown', () => {
+  assert.equal(calculate('solve(2x+a=4b, a)', {}).symbolic, 'a = 4b - 2x')
+  assert.equal(calculate('solve(a*x = 2, x)', {}).symbolic, 'x = 2 / a')
+})
+
+test('a plain equation with two bare unknowns is refused as several unknowns', () => {
+  assert.throws(() => calculate('a/b=4', {}), /Can't solve for several unknowns \(a, b\)/)
+})
+
+test('a unit written with @ is a unit: 3 @m keeps @ in its numeric and symbolic text', () => {
+  const r = calculate('3 @m', {})
+  assert.equal(r.numeric, '3 @m')
+  assert.equal(r.symbolic, '3 @m')
+  assert.ok(r.symbolicTex.includes('\\mathrm{m}'), r.symbolicTex)
+})
+
+test('a number times an undefined single letter that is a unit is symbolic, with a hint', () => {
+  const r = calculate('3m', {})
+  assert.equal(r.symbolic, '3m')
+  assert.equal(r.hint, 'Did you mean 3 @m?')
+})
+
+test('2x and a defined letter give no unit hint', () => {
+  assert.equal(calculate('2x', {}).hint, undefined)
+  assert.equal(calculate('3m', { m: '2' }).numeric, '6')
+  assert.equal(calculate('3m', { m: '2' }).hint, undefined)
+})
+
+test('algebra with a unit letter gives no unit hint', () => {
+  assert.equal(calculate('2a+4b', {}).hint, undefined)
+})
+
+test('a conversion from a number times a unit letter keeps the hint', () => {
+  assert.equal(calculate('3 m to cm', {}).hint, 'Did you mean 3 @m to cm?')
+})
+
+test('an assignment with a unit letter hints like an expression does', () => {
+  assert.equal(calculate('x = 3m', {}).hint, 'Did you mean 3 @m?')
+})
+
+test('an unknown with a unit in an equation is refused with a hint', () => {
+  assert.throws(
+    () => calculate('x @m = 3', {}),
+    (e: Error & { hint?: string }) =>
+      /Units can't be used in an equation/.test(e.message) && /Remove @m/.test(e.hint ?? ''),
+  )
+})
+
+test('a closed equation that mixes a unit with a number is refused with a hint', () => {
+  for (const input of ['5 km = 3', '@m = 3'])
+    assert.throws(
+      () => calculate(input, {}),
+      (e: Error & { hint?: string }) =>
+        /Can't compare/.test(e.message) && /same unit/.test(e.hint ?? ''),
+      input,
+    )
+})
+
+test('a defined variable named like a unit does not change @m', () => {
+  assert.equal(calculate('3 @m', { m: '2' }).numeric, '3 @m')
+})
+
+test('a unit result is kept as ans with @, so ans still means the same unit', () => {
+  const first = calculate('3 @m', {})
+  assert.equal(first.ans, '3 @m')
+  assert.equal(calculate('ans*2', { ans: first.ans ?? '' }).numeric, '6 @m')
+})
+
+test('a unit defined as a variable keeps its @ and reads back', () => {
+  assert.deepEqual(calculate('y = 3 @m', {}).define, { name: 'y', expr: '3 @m' })
+  assert.equal(calculate('y*2', { y: '3 @m' }).numeric, '6 @m')
+})
+
+test('a stored definition with a bare letter stays symbolic, not a unit', () => {
+  const r = calculate('y*2', { y: '3 * m' })
+  assert.equal(r.numeric, '')
+  assert.equal(r.symbolic, '6m')
+})
+
+test('@ on a multi-letter unit is a syntax error that names the unit without @', () => {
+  assert.throws(
+    () => calculate('3 @cm', {}),
+    (e: Error & { hint?: string }) =>
+      /single-letter/.test(e.message) && /Write cm without @/.test(e.hint ?? ''),
+  )
+})
+
+test('@ on a name that is not a unit is a syntax error with a hint', () => {
+  assert.throws(
+    () => calculate('3 @x', {}),
+    (e: Error & { hint?: string }) => /@x is not a unit/.test(e.message) && /@m/.test(e.hint ?? ''),
+  )
+  assert.throws(() => calculate('@', {}), /is not a unit/)
+})
+
+test('a unit is refused in a calculus command, and the refusal names it with @', () => {
+  assert.throws(
+    () => calculate('diff(3 @m, x)', {}),
+    (e: Error & { hint?: string }) =>
+      /Units can't be used in diff/.test(e.message) && /Remove @m/.test(e.hint ?? ''),
+  )
+})
+
+test('diff with no variable differentiates in the single letter, so diff(3m) is 3', () => {
+  assert.equal(calculate('diff(3m)', {}).symbolic, '3')
+})
+
+test('a unit is never the variable of solve, so solve(3 @m = 6) has no unknown', () => {
+  assert.throws(() => calculate('solve(3 @m = 6)', {}), /Units can't be used in solve/)
+})
+
+const oldEntry = (input: string, ans: string | undefined) => ({
+  input,
+  inputTex: input,
+  numeric: '',
+  symbolic: input,
+  symbolicTex: input,
+  ans,
+})
+
+test('a state saved before @ has its bare unit letters marked, in variables and ans', () => {
+  const { history, vars } = restore({
+    history: [oldEntry('3 m', '3 m')],
+    vars: { y: '3 * m', k: '2 * h' },
+  })
+  assert.equal(vars.y, '3 * @m')
+  assert.equal(vars.k, '2 * @h')
+  assert.equal(history[0].ans, '3 @m')
+  assert.equal(history[0].input, '3 m', 'history text is kept as it was typed')
+})
+
+test('a saved variable whose bare letter is a unit keeps that unit when a variable has the name', () => {
+  assert.equal(restore({ vars: { m: '2', y: '3 * m' } }).vars.y, '3 * @m')
+})
+
+test('a saved function parameter named like a unit stays a parameter', () => {
+  assert.equal(restore({ vars: { f: 'f(m) = 2 * m' } }).vars.f, 'f(m) = 2 * m')
+})
+
+test('a saved state of the current version is read as it was saved', () => {
+  const state = { version: 2, history: [oldEntry('3 m', '3 m')], vars: { y: '3 * m' } }
+  assert.deepEqual(restore(state).vars, { y: '3 * m' })
+  assert.equal(restore(state).history[0].ans, '3 m')
+})
+
+test('a migrated state, saved again, is not migrated a second time', () => {
+  const once = restore({ vars: { y: '3 * m' } })
+  const again = restore({ version: 2, vars: once.vars, history: once.history })
+  assert.equal(again.vars.y, '3 * @m')
+})
+
+test('a list of units keeps @ on every unit it holds', () => {
+  assert.equal(calculate('[1 @m, 2 @m]', {}).numeric, '[1 @m, 2 @m]')
+})
+
+test('a built-in physical constant keeps @ on its single-letter units', () => {
+  assert.equal(calculate('speedOfLight', {}).numeric, '2.99792458e+8 @m / @s')
+})
+
+test('a bare letter named like a stored variable is still a unit in a plain variable', () => {
+  assert.equal(restore({ history: [], vars: { y: '3 m', m: '5' } }).vars.y, '3 @m')
+})
+
+test('a bare letter in ans is a unit even when a variable has that name', () => {
+  const good = calculate('2+4', {})
+  const entry = { input: '2+4', ...good, ans: '10 W' }
+  assert.equal(restore({ vars: { W: '2' }, history: [entry] }).history[0].ans, '10 @W')
+})
+
+test('a stored function keeps a letter that is a function name as a unit', () => {
+  const { vars } = restore({ vars: { m: 'm(x) = x ^ 2', f: 'f(x) = 3 m * x' } })
+  assert.equal(vars.f, 'f(x) = 3 @m * x')
+})
+
+test('a function body keeps a letter that is a stored variable', () => {
+  const { vars } = restore({ vars: { m: '5', f: 'f(x) = 3 m * x' } })
+  assert.equal(vars.f, 'f(x) = 3 m * x')
+})
+
+test('a saved result with a unit is marked, and one without a unit is kept', () => {
+  const good = calculate('2+4', {})
+  const unit = { input: '3m', ...good, numeric: '3 m', symbolic: '3 m', ans: '3 m' }
+  const algebra = { ...unit, numeric: '', symbolic: '2 a + 4 b', ans: undefined }
+  const [marked, kept] = restore({ history: [unit, algebra] }).history
+  assert.equal(marked.numeric, '3 @m')
+  assert.equal(marked.symbolic, '3 @m')
+  assert.equal(kept.symbolic, '2 a + 4 b')
+})
+
+test('an @ inside a name is refused with a hint to put a space before it', () => {
+  for (const input of ['x@m', '2x@m', '3k@g'])
+    assert.throws(
+      () => calculate(input, {}),
+      (e: Error & { hint?: string }) => /@/.test(e.message) && /space before @/.test(e.hint ?? ''),
+      input,
+    )
+})
+
+test('a conversion or a quotient of a unit letter hints at the marked input', () => {
+  assert.equal(calculate('90 min to h', {}).hint, 'Did you mean 90 min to @h?')
+  assert.equal(calculate('3 cm to m', {}).hint, 'Did you mean 3 cm to @m?')
+  assert.equal(calculate('10 km/h', {}).hint, 'Did you mean 10 km / @h?')
+  assert.equal(calculate('3 km + 20 m', {}).hint, 'Did you mean 3 km + 20 @m?')
+})
+
+test('a definition with a number times a unit letter hints too', () => {
+  assert.equal(calculate('y = 3 m', {}).hint, 'Did you mean 3 @m?')
+})
+
+test('a unit letter times a number, or a negative one, hints in either order', () => {
+  assert.equal(calculate('m*3', {}).hint, 'Did you mean @m * 3?')
+  assert.equal(calculate('-3m', {}).hint, 'Did you mean -3 @m?')
 })

@@ -13,6 +13,8 @@ Mathematics in your pocket: an installable (PWA) calculator that gives both a nu
 
 Type an expression such as `x^2 + 2x + x^2` or `sqrt(2)*3`. Each entry in the history shows the parsed input, the numeric value (when the expression has no free variables) and the simplified symbolic form.
 
+Units are written after a number, such as `3 km + 20 @m` or `90 min to @h`; a single-letter unit is written with `@` so that a bare letter stays a variable: `3 @m`, `10 km/@h`, `@m/@s^2`. A bare letter is always a variable, so `solve(2x+a=4b, a)` solves for `a`, and `3m` with no value for `m` gives `3m` with a hint to write `3 @m`.
+
 `=` follows one rule: a plain name on the left defines it (`x = 2+4`, listed in the Vars tab and usable afterwards); anything else is an equation, checked if it has no unknowns (`2+4 = 6` → true) or solved if it has one (`2+4 = x` → `x = 6`, `x^2 = 4` → `x ∈ {2, -2}`). math.js is the only parser and owns the variables; Compute Engine only receives converted expressions. With **Store solutions** switched on (Settings tab, off by default), an equation with a single solution also defines its unknown.
 
 On the Calc tab, type these commands each on its own in the input: `diff(expr [, var])`, `integrate(expr [, var])`, `integrate(expr, [var,] a, b)`, `limit(expr, [var,] point)` (point may be `Infinity` or `-Infinity`), and `solve(lhs = rhs [, var])`. The variable may be left out: `x` is used whenever it is written, otherwise the only unknown is; naming it in `solve` lets the other unknowns stay as parameters. Unsupported input gives an error with a hint. `diff` of a list is still math.js's differences.

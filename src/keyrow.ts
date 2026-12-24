@@ -29,7 +29,7 @@ export const KEYROW: readonly MathKey[] = [
 ]
 
 const LETTER = /[a-z]/i
-const NAME_CHARACTER = /[a-z\d_]/i
+const NAME_CHARACTER = /[a-z\d_@]/i
 // a name may end in digits or an underscore, so the last letter is not always the last character
 const NAME_END = /[a-z_]\w*$/i
 
@@ -39,7 +39,7 @@ function leadStar(before: string, insert: string): string {
   return fusesNames ? '*' : ''
 }
 
-/** A star after the key: a name ending in a letter absorbs a following letter, digit or _. */
+/** A star after the key: a name ending in a letter absorbs a following letter, digit, _ or @. */
 function trailStar(insert: string, after: string): string {
   return LETTER.test(insert.slice(-1)) && NAME_CHARACTER.test(after.charAt(0)) ? '*' : ''
 }

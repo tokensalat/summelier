@@ -1,18 +1,14 @@
 import { ComputeEngine, type MathJsonExpression } from '@cortex-js/compute-engine'
 import {
-  Unit,
   isArrayNode,
   isConstantNode,
   isFunctionNode,
   isOperatorNode,
   isParenthesisNode,
   isSymbolNode,
-  type FunctionNode,
-  type OperatorNode,
-  type OperatorNodeFn,
-  type OperatorNodeOp,
-  type MathNode,
-} from 'mathjs'
+  unitNameOf,
+} from './math.ts'
+import type { FunctionNode, OperatorNode, OperatorNodeFn, OperatorNodeOp, MathNode } from 'mathjs'
 
 type AnyOperatorNode = OperatorNode<OperatorNodeOp, OperatorNodeFn>
 
@@ -24,9 +20,12 @@ export type Bound = ReadonlySet<string>
 
 export const NO_BOUND: Bound = new Set()
 
-/** A valueless unit name, unless `bound` makes it the parameter of the function being read. */
-export const isUnitName = (name: string, bound: Bound): boolean =>
-  !bound.has(name) && Unit.isValuelessUnit(name)
+/** The unit a name refers to, unless `bound` makes it the parameter of the function being read. */
+const unitOf = (name: string, bound: Bound): string | undefined =>
+  bound.has(name) ? undefined : unitNameOf(name)
+
+/** True for a name that refers to a unit, so `@m` and `cm` do, a bare `m` does not. */
+export const isUnitName = (name: string, bound: Bound): boolean => unitOf(name, bound) !== undefined
 
 const engine = new ComputeEngine()
 
@@ -91,6 +90,9 @@ export function hasEngineValue(name: string): boolean {
 
 function symbolName(name: string, bound: Bound): string {
   if (bound.has(name)) return name
+  // a unit outside a quantity is named by its unit, as `m` in m/s
+  const unit = unitOf(name, bound)
+  if (unit !== undefined) return unit
   const constant = CONSTANT_NAMES.get(name)
   if (constant) return constant
   if (hasEngineValue(name))
@@ -142,10 +144,10 @@ function quantityOf(node: AnyOperatorNode, bound: Bound): Quantity | undefined {
   return inner && { amount: inner.amount, unit: [head, inner.unit, unit] }
 }
 
-/** A unit expression is a valueless unit name, or products, quotients and powers of them. */
+/** A unit expression is a unit name, or products, quotients and powers of them. */
 function unitExpression(node: MathNode | undefined, bound: Bound): MathJsonExpression | undefined {
   if (!node) return undefined
-  if (isSymbolNode(node)) return isUnitName(node.name, bound) ? node.name : undefined
+  if (isSymbolNode(node)) return unitOf(node.name, bound)
   if (isParenthesisNode(node)) return unitExpression(node.content, bound)
   if (!isOperatorNode(node)) return undefined
   const [left, right] = node.args

@@ -342,3 +342,7 @@ test('when the ≈ value is hidden, the exact result inserts the value rather th
   })
   assert.equal(exactResultPiece(hidden), '1.6666666666667 km / hour')
 })
+
+test('a pasted bracketed value before @m multiplies on, so the unit stays a unit', () => {
+  assert.equal(pasteAt('@m', 0, 0, 'body', 'x').text, '(x)*@m')
+})

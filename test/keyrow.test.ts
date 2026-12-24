@@ -150,3 +150,7 @@ test('a key replaces the selection it is given', () => {
   const selected = { selectionStart: 2, selectionEnd: 3 }
   assert.deepEqual(insertAtSelection('2 + 3', selected, key('x')), { text: '2 x 3', caret: 3 })
 })
+
+test('a name key before @m joins with a star, so the unit is not read as part of the name', () => {
+  assert.equal(insertKey('@m', 0, 0, key('x')).text, 'x*@m')
+})

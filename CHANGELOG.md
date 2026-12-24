@@ -1,3 +1,15 @@
+## Single-letter units are written with @ (#44)
+
+- A single-letter unit is written with `@`: `3 @m`, `10 km/@h`, `@m/@s^2`, `90 min to @h`. Longer units such as `cm`, `kg` and `min` are unchanged.
+- **Breaking:** a bare letter is always a variable, so `m`, `s`, `h` and the other one-letter units no longer mean the unit: `3m` is three times `m`, and `solve(2x+a=4b, a)` now gives `a = 4b - 2x` instead of refusing the units.
+- `3m` with no value for `m` shows its symbolic form with the hint `Did you mean 3 @m?`.
+- A `@` on anything that is not a single-letter unit is an error that says what to write, such as `@cm` (write `cm`) or `@x` (not a unit).
+- Results, `ans` and stored variables write a unit with `@`, so they read back as the same unit; a unit is shown upright without the `@`.
+- Values saved before this change are converted once on load: a bare letter that was a unit becomes `@` in saved variables, functions and `ans`. A function's parameter, and a variable that a function body uses, keep their meaning.
+- A recalled input from before this change keeps its bare letters, so `3m` now means three times the variable `m`; write `3 @m` for the unit.
+- The save is kept under a new storage key, and the older key is left as it was, so an older version of the app still finds its data.
+- Completion offers the single-letter units with `@`, such as `@m`.
+
 ## Tangent at the selected point (#43)
 
 - A selected point on the Graph tab has its curve's tangent drawn through it: a dashed line in the curve's colour, across the whole plot.

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { parse } from 'mathjs'
+import { parse } from '../src/math.ts'
 import { parsesTex } from '../src/tex.ts'
 import { storedTex, typeset } from '../src/typeset.ts'
 
@@ -49,8 +49,12 @@ test('a name that is not a variable keeps the default typesetting', () => {
   assert.equal(texOf('speed'), 'speed')
 })
 
-test('a unit stays upright', () => {
-  assert.equal(texOf('3 b'), '3\\,\\mathrm{b}')
+test('a unit written with @ stays upright, without its @', () => {
+  assert.equal(texOf('3 @b'), '3\\,\\mathrm{b}')
+})
+
+test('a bare letter is italic and joins its number, even when it is a unit letter', () => {
+  assert.equal(texOf('3 b'), '3b')
 })
 
 test('a unit name that is a variable is italic', () => {
@@ -86,7 +90,7 @@ test('auto keeps the brackets a bracketed factor of an implicit product needs', 
 
 test('a unit raised to a power is separated from its number by a thin space', () => {
   assert.equal(texOf('2 km^2'), '2\\,{\\mathrm{km}}^{2}')
-  assert.equal(texOf('3 b^2'), '3\\,{\\mathrm{b}}^{2}')
+  assert.equal(texOf('3 @b^2'), '3\\,{\\mathrm{b}}^{2}')
 })
 
 test('a variable raised to a power still joins the number before it', () => {
@@ -94,7 +98,7 @@ test('a variable raised to a power still joins the number before it', () => {
 })
 
 test('a stored definition keeps its unit names upright', () => {
-  assert.equal(compact(storedTex('s', '5 b')), 's=5\\,\\mathrm{b}')
+  assert.equal(compact(storedTex('s', '5 @b')), 's=5\\,\\mathrm{b}')
 })
 
 test('a stored function italicises only its parameters', () => {

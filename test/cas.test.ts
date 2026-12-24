@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { evaluate } from 'mathjs'
+import { evaluate } from '../src/math.ts'
 import { calculate, restore, typesetInput } from '../src/engine.ts'
 
 const failure = (input: string, vars: Record<string, string> = {}) => {
@@ -75,8 +75,13 @@ test('a unit-named unknown is the variable, so diff(t^2) is 2t', () => {
   assert.equal(calculate('diff(t^2)', {}).symbolic, '2t')
 })
 
-test('a unit name multiplied by a number is a unit, so the command refuses it', () => {
-  assert.match(failure('diff(3 m)').message, /unit/)
+test('a bare letter multiplied by a number is the variable, so diff(3m) is 3', () => {
+  assert.equal(calculate('diff(3m)', {}).symbolic, '3')
+})
+
+test('a unit written with @ is refused in diff, and the hint names it', () => {
+  assert.match(failure('diff(3 @m)').message, /Units can't be used in diff/)
+  assert.match(failure('diff(3 @m)').hint ?? '', /Remove @m/)
 })
 
 test('a constant is refused as the variable', () => {
@@ -241,8 +246,8 @@ test('solve of a*x = 2 without naming x solves for x', () => {
   assert.equal(calculate('solve(a*x = 2)', {}).symbolic, 'x = 2 / a')
 })
 
-test('a single-letter unit beside an inferred x is refused with x named as the variable', () => {
-  assert.match(failure('diff(x*t)').hint ?? '', /diff\(x\*t, t\)/)
+test('a bare letter beside x is not a unit, so diff(x*t) is the derivative in x', () => {
+  assert.equal(calculate('diff(x*t)', {}).symbolic, 't')
 })
 
 test('a variable with a value is still the one a command works in', () => {

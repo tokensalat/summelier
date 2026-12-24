@@ -712,6 +712,7 @@ onMounted(() => field.value?.focus())
               >
                 ≈ {{ e.numeric }}
               </button>
+              <small v-if="e.hint" class="hint">{{ e.hint }}</small>
               <button
                 v-if="e.plot"
                 type="button"
@@ -736,6 +737,10 @@ Try:
 Results are simplified symbolically;
 a numeric value is shown when the
 expression has no free variables.
+Units follow a number: 3 km, 90 min
+to @h. A single-letter unit takes @,
+as in 3 @m or 10 km/@h, since a bare
+letter is a variable.
 ans is the last result: ans*2. On an
 empty line, + * / ^ start with ans.
 Tap an input or result to insert it.

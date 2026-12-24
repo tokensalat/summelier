@@ -7,6 +7,7 @@ import {
   locate,
   restore,
   splitStatements,
+  STATE_VERSION,
   withAns,
   type Entry,
   type Vars,
@@ -14,15 +15,18 @@ import {
 
 export type { Entry }
 
-const KEY = 'summelier:state'
-const LEGACY_KEY = 'sumeral:state' // the app's former name: still read once so saves survive
+// the save at the current version; the older keys are never written again, so the app before @ still has its data
+const KEY = 'summelier:state:v2'
+// read only until a save exists under KEY; the app's former name is among them so saves survive
+const OLDER_KEYS = ['summelier:state', 'sumeral:state']
 const MAX_HISTORY = 200
 
 function load() {
   try {
-    return restore(
-      JSON.parse(localStorage.getItem(KEY) ?? localStorage.getItem(LEGACY_KEY) ?? 'null'),
-    )
+    const stored = [KEY, ...OLDER_KEYS]
+      .map((key) => localStorage.getItem(key))
+      .find((text) => text !== null)
+    return restore(JSON.parse(stored ?? 'null'))
   } catch {
     return restore(null) // unreadable save: start fresh
   }
@@ -62,18 +66,22 @@ export const useCalcStore = defineStore('calc', () => {
     return splitStatements(input).map(evaluateOne)
   }
 
-  watch(
-    [history, vars],
-    () => {
-      try {
-        const state = { history: history.value.slice(-MAX_HISTORY), vars: vars.value }
-        localStorage.setItem(KEY, JSON.stringify(state))
-      } catch {
-        // storage full or unavailable: keep working, just don't persist
+  function save() {
+    try {
+      const state = {
+        version: STATE_VERSION,
+        history: history.value.slice(-MAX_HISTORY),
+        vars: vars.value,
       }
-    },
-    { deep: true },
-  )
+      localStorage.setItem(KEY, JSON.stringify(state))
+    } catch {
+      // storage full or unavailable: keep working, just don't persist
+    }
+  }
+
+  watch([history, vars], save, { deep: true })
+  // a save from an older version is marked on load, and written back once at the current version
+  if (saved.migrated) save()
 
   /** Clears the display; variables stay (delete them individually). */
   function clear() {

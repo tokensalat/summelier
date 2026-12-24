@@ -1,4 +1,4 @@
-import { evaluate, isFunctionNode, parse } from 'mathjs'
+import { evaluate, isFunctionNode, parse } from './math.ts'
 
 /** Compute Engine's function names where math.js has another one. */
 const MATH_NAMES: Readonly<Record<string, string>> = {
