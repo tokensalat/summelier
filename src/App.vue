@@ -580,16 +580,13 @@ const toBottom = () =>
 watch(() => [store.history.length, tab.value], toBottom)
 onMounted(toBottom)
 
-// a result that appears while the panel is at its end stays in view; scrolled up, the panel stays put
-watch(
-  () => preview.value !== null,
-  (shownNow) => {
-    const el = screen.value
-    if (!shownNow || !el) return
-    const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 2
-    if (atBottom) void nextTick(toBottom)
-  },
-)
+// a result that appears or grows while the panel is at its end stays in view; scrolled up, the panel stays put
+watch(preview, (shownNow) => {
+  const el = screen.value
+  if (!shownNow || !el) return
+  const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 2
+  if (atBottom) void nextTick(toBottom)
+})
 onMounted(() => field.value?.focus())
 </script>
 

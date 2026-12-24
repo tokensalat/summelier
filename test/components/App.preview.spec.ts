@@ -89,21 +89,65 @@ describe('App live preview', () => {
     expect(preview().exists()).toBe(true)
   })
 
-  it('an incomplete input shows nothing', async () => {
+  it('an incomplete input shows its typeset input with an empty box and no value', async () => {
     await type('2+')
 
     await pause()
 
-    expect(preview().exists()).toBe(false)
+    expect(preview().find('.in .katex').exists()).toBe(true)
+    expect(preview().find('.results').exists()).toBe(false)
   })
 
-  it('changing the text clears the old value at once, before the new one is ready', async () => {
+  it('changing the text keeps the old value until the new one is ready', async () => {
     await type('2+3')
     await pause()
 
     await type('2+34')
 
+    expect(preview().text()).toContain('5')
+    await pause()
+    expect(preview().text()).toContain('36')
+  })
+
+  it('an edit of the input with no preview keeps the old value shown', async () => {
+    await type('2+3')
+    await pause()
+
+    await type('2+3e')
+    await pause()
+
+    expect(preview().text()).toContain('5')
+  })
+
+  it('an unrelated input with no preview clears the old value', async () => {
+    await type('2+3')
+    await pause()
+
+    await type('"hello')
+    await pause()
+
     expect(preview().exists()).toBe(false)
+  })
+
+  it('a value that grows keeps a panel scrolled to its end at the end', async () => {
+    const screen = app.wrapper.get('.screen').element
+    const scrollTo = vi.fn()
+    Object.defineProperties(screen, {
+      scrollHeight: { value: 1000, configurable: true },
+      clientHeight: { value: 300, configurable: true },
+      scrollTop: { value: 700, configurable: true },
+    })
+    screen.scrollTo = scrollTo
+    await type('2+3')
+    await pause()
+    await flushPromises()
+    scrollTo.mockClear()
+
+    await type('2+3+4+5+6+7+8+9+10')
+    await pause()
+    await flushPromises()
+
+    expect(scrollTo).toHaveBeenLastCalledWith(0, 1000)
   })
 
   it('emptying the input clears the value', async () => {
@@ -263,7 +307,7 @@ describe('App live preview', () => {
       store().clear()
       await pause()
 
-      expect(preview().exists()).toBe(false)
+      expect(preview().find('.results').exists()).toBe(false)
     })
   })
 })
