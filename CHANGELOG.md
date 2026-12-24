@@ -1,3 +1,7 @@
+## Show the left side while an equation waits for its right (#33)
+
+- While you type a trailing `=` on the Calc tab, such as `a=` or `x^2 =`, the left side shows typeset with ` =` and an empty box after it, as in the history, instead of nothing. The box marks the missing right side. Nothing is solved or shown as a result.
+
 ## Live typesetting as you type (#32)
 
 - While you type on the Calc tab, the input shows typeset in TeX on the left, as in the history, so `x^2` and `1/4` look as they will in the history.

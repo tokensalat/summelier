@@ -69,7 +69,7 @@ export type Result = Omit<Entry, 'input' | 'error' | 'hint' | 'where'> & {
 }
 
 const fail = (message: string, hint: string) => Object.assign(new Error(message), { hint })
-const EQ = /(?<![=<>!])=(?!=)/
+export const EQ = /(?<![=<>!])=(?!=)/
 /** True when the text has a definition or an equation at its top level, not `==`. */
 export const hasEquation = (text: string): boolean => EQ.test(text)
 
