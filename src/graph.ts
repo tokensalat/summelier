@@ -478,6 +478,6 @@ export function placeLabel(point: Point, label: Box, area: LabelArea): Point {
       overlap: area.obstacles.reduce((sum, o) => sum + overlapArea(shown, o), 0),
     }
   })
-  const best = scored.reduce((a, b) => (compareSpots(b, a) < 0 ? b : a))
+  const best = scored.reduce((a, b) => (compareSpots(b, a) < 0 ? b : a), scored[0])
   return [best.shown.x, best.shown.y]
 }
