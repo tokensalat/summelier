@@ -682,6 +682,23 @@ describe('Graph tab', () => {
       expect(dotCentre(drawn)![0]).toBeCloseTo(214.8, 5)
     })
 
+    it('a typed x that shows the same text as the point is still committed', async () => {
+      await enterOnGraph('f(x) = x^2')
+      tap(ON_CURVE)
+      await flushPromises()
+      await xField().setValue('0.01')
+      await xField().trigger('keydown', { key: 'Enter' })
+      // zoomed out, the field shows 0 for x = 0.01, which is the text that is typed next
+      for (let step = 0; step < 10; step++) await zoomButton('Zoom out').trigger('click')
+      await xField().setValue('0')
+      await xField().trigger('blur')
+      await flushPromises()
+
+      const drawn = await drawnBy(() => resetButton().trigger('click'))
+
+      expect(dotCentre(drawn)![0]).toBeCloseTo(200, 5)
+    })
+
     it('a tap whose snapped x has no curve keeps the tapped x', async () => {
       await enterOnGraph('1/x')
       await app.wrapper.get('select.step-select').setValue('1')

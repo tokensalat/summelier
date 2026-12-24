@@ -391,6 +391,9 @@ test('a typed coordinate is a finite decimal number, and anything else is refuse
   assert.equal(parseCoordinate('1,5,2'), undefined)
   assert.equal(parseCoordinate('Infinity'), undefined)
   assert.equal(parseCoordinate('1e400'), undefined)
+  assert.equal(parseCoordinate('1.'), 1)
+  assert.equal(parseCoordinate('1.2.3'), undefined)
+  assert.equal(parseCoordinate('1'.repeat(50000) + 'x'), undefined)
 })
 
 test('the x and y texts of a reading are what traceReadout joins', () => {

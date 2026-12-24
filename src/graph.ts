@@ -313,7 +313,7 @@ export function stepBeyond(x: number, step: number, direction: 1 | -1): number {
   return gridValue(direction > 0 ? Math.ceil(ratio) : Math.floor(ratio), step)
 }
 
-const COORDINATE = /^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i
+const COORDINATE = /^[-+]?(\d+(\.\d*)?|\.\d+)(e[-+]?\d+)?$/i
 
 /** A number typed into a coordinate field, with a comma or a point as the decimal mark; undefined when it is empty, not a plain decimal, or not finite. */
 export function parseCoordinate(text: string): number | undefined {

@@ -129,11 +129,15 @@ watch(marker, (now) => {
   if (!now) probe.value = undefined
 })
 
-// the x field's text: the marker's x, or what is being typed into it
+// the x field's text: the marker's x, or what is being typed into it; only typed text is committed
 const xDraft = ref('')
+const xDirty = ref(false)
 watch(
   () => marker.value?.shown.x,
-  (text) => (xDraft.value = text ?? ''),
+  (text) => {
+    xDraft.value = text ?? ''
+    xDirty.value = false
+  },
   { immediate: true },
 )
 
@@ -302,7 +306,8 @@ function key(e: KeyboardEvent) {
 
 /** The typed x, exactly as typed; text that is not a number is put back as it was. */
 function commitX() {
-  if (!marker.value || xDraft.value === marker.value.shown.x) return
+  if (!marker.value || !xDirty.value) return
+  xDirty.value = false
   const x = parseCoordinate(xDraft.value)
   if (x !== undefined) moveMarkerTo(x)
   xDraft.value = marker.value?.shown.x ?? ''
@@ -461,6 +466,7 @@ watchEffect(() => sliders.value.forEach((n) => (params[n] ??= 1)))
           x =
           <input
             v-model="xDraft"
+            @input="xDirty = true"
             type="text"
             inputmode="text"
             @keydown.enter="commitX"
