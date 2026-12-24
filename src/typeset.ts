@@ -1,0 +1,128 @@
+import {
+  isConstantNode,
+  isFunctionAssignmentNode,
+  isOperatorNode,
+  isParenthesisNode,
+  isSymbolNode,
+  parse,
+  type MathNode,
+  type SymbolNode,
+} from 'mathjs'
+import { isUnitName, NO_BOUND } from './mathjson.ts'
+
+/** Names written in italics: variables, function parameters and the command's variable. */
+export type Names = ReadonlySet<string>
+
+/** The options math.js passes to a handler and on to every child it typesets. */
+interface TexOptions {
+  readonly parenthesis: 'keep' | 'auto'
+  readonly handler: (node: MathNode, options: TexOptions) => string | undefined
+}
+
+// a unit is a name that is not one of `names`, so a variable named like a unit is not one
+const isUnitSymbol = (node: MathNode, names: Names) =>
+  isSymbolNode(node) && !names.has(node.name) && isUnitName(node.name, NO_BOUND)
+
+const isSum = (node: MathNode) =>
+  isOperatorNode(node) && (node.fn === 'add' || node.fn === 'subtract')
+
+const isNumber = (node: MathNode) => isConstantNode(node) && typeof node.value === 'number'
+
+// a parenthesis around a whole operand; a fraction or an exponent does not need one
+const withoutParentheses = (node: MathNode): MathNode =>
+  isParenthesisNode(node) ? withoutParentheses(node.content) : node
+
+/** A name in `names` is italic, a multi-letter one as \mathit; anything else keeps the default. */
+function symbolTex(node: SymbolNode, names: Names): string | undefined {
+  if (!names.has(node.name)) return undefined
+  const plain = node.toTex().trim()
+  // a name that is also a unit comes out as \mathrm, so its plain form is rebuilt
+  const bare = plain.startsWith('\\mathrm{') ? node.name.replace(/_/g, '\\_') : plain
+  if (bare.startsWith('\\')) return undefined
+  // the space keeps a command before the symbol from running into its name
+  return bare.length === 1 ? ` ${bare}` : ` \\mathit{${bare}}`
+}
+
+// the base of a power, so a unit or number raised to a power counts as the unit or number
+const baseOf = (node: MathNode): MathNode =>
+  isOperatorNode(node) && node.fn === 'pow' ? node.args[0] : node
+
+// auto drops the brackets around a factor, so a bracket that a sum or a number runs into is put back
+function needsBrackets(node: MathNode, separator: string, options: TexOptions): boolean {
+  if (isSum(node)) return true
+  if (options.parenthesis !== 'auto' || !isParenthesisNode(node)) return false
+  return separator === '' || isSum(withoutParentheses(node))
+}
+
+/** A factor that needs brackets gets them, so its terms do not read as outside the product. */
+function factorTex(node: MathNode, separator: string, options: TexOptions): string {
+  const tex = node.toTex(options)
+  return needsBrackets(node, separator, options) ? `\\left(${tex}\\right)` : tex
+}
+
+// a number joins the name or bracket after it, as in 2x; a unit or another name takes a thin space
+function separatorOf(left: MathNode, right: MathNode, names: Names): string {
+  const factor = baseOf(right)
+  const joins = isNumber(left) && !isNumber(factor) && !isUnitSymbol(factor, names)
+  return joins ? '' : '\\,'
+}
+
+function productTex(operands: readonly MathNode[], names: Names, options: TexOptions): string {
+  const [first, ...rest] = operands
+  return rest.reduce(
+    (tex, operand, index) => {
+      const separator = separatorOf(operands[index], operand, names)
+      return tex + separator + factorTex(operand, separator, options)
+      // the first factor has no left neighbour, so nothing joins it
+    },
+    factorTex(first, '\\,', options),
+  )
+}
+
+function fractionTex(operands: readonly MathNode[], options: TexOptions): string {
+  const [numerator, denominator] = operands.map((arg) => withoutParentheses(arg).toTex(options))
+  return `\\frac{${numerator}}{${denominator}}`
+}
+
+// the base keeps its brackets, and a bare sum, product or fraction is bracketed so it groups
+function powerTex(operands: readonly MathNode[], options: TexOptions): string {
+  const [base, exponent] = operands
+  const baseTex = isOperatorNode(base)
+    ? `\\left(${base.toTex(options)}\\right)`
+    : base.toTex(options)
+  return `{${baseTex}}^{${withoutParentheses(exponent).toTex(options)}}`
+}
+
+function ownTex(node: MathNode, names: Names, options: TexOptions): string | undefined {
+  if (isSymbolNode(node)) return symbolTex(node, names)
+  if (!isOperatorNode(node)) return undefined
+  if (node.fn === 'multiply' && node.implicit) return productTex(node.args, names, options)
+  // auto already leaves out the brackets a fraction or power does not need
+  if (options.parenthesis === 'auto') return undefined
+  if (node.fn === 'divide') return fractionTex(node.args, options)
+  if (node.fn === 'pow') return powerTex(node.args, options)
+  return undefined
+}
+
+/**
+ * A stored definition as LaTeX. Its expression is already expanded, so only a function's
+ * parameters are variables; any other name left in it is a unit.
+ */
+export function storedTex(name: string, expr: string): string {
+  const node = parse(expr)
+  if (isFunctionAssignmentNode(node)) return typeset(node, new Set(node.params))
+  return `${name} = ${typeset(node, new Set())}`
+}
+
+/**
+ * `node` as LaTeX for every input and result. Brackets the user typed stay, except around a
+ * fraction's parts and a power's exponent; `auto` lets math.js drop the brackets it can spare.
+ */
+export function typeset(
+  node: MathNode,
+  names: Names,
+  parenthesis: 'keep' | 'auto' = 'keep',
+): string {
+  const handler = (n: MathNode, options: TexOptions) => ownTex(n, names, options)
+  return node.toTex({ parenthesis, handler })
+}

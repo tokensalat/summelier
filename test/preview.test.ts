@@ -154,7 +154,7 @@ test('an incomplete input is typeset with an empty box where the rest is missing
     ['sqrt(', '\\sqrt{\\square}'],
     ['f(1,', '\\mathrm{f}\\left(1,\\square\\right)'],
     ['[1,2;', '\\begin{bmatrix}1&2\\\\\\square&\\square\\end{bmatrix}'],
-    ['10 km to', '10~\\mathrm{km}\\rightarrow\\square'],
+    ['10 km to', '10\\,\\mathrm{km}\\rightarrow\\square'],
     ['x^2 = ', '{x}^{2}=\\square'],
     ['f(x) = x^', 'f(x)={x}^{\\square}'],
   ]

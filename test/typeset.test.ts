@@ -1,0 +1,121 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { parse } from 'mathjs'
+import { parsesTex } from '../src/tex.ts'
+import { storedTex, typeset } from '../src/typeset.ts'
+
+// spaces are dropped, since they differ between the typesetter and what reads the same
+const compact = (tex: string) => tex.replace(/\s+/g, '')
+const texOf = (input: string, names: readonly string[] = []) =>
+  compact(typeset(parse(input), new Set(names)))
+
+test('a number times a name joins with nothing', () => {
+  assert.equal(texOf('2x'), '2x')
+})
+
+test('a number times a parenthesis joins with nothing', () => {
+  assert.equal(texOf('2(x+1)'), '2\\left(x+1\\right)')
+})
+
+test('a number times a unit is separated by a thin space', () => {
+  assert.equal(texOf('2 km'), '2\\,\\mathrm{km}')
+})
+
+test('two names are separated by a thin space', () => {
+  assert.equal(texOf('x y'), 'x\\,y')
+})
+
+test('a division drops the parentheses around its numerator and denominator', () => {
+  assert.equal(texOf('(x+1)/(x-1)'), '\\frac{x+1}{x-1}')
+})
+
+test('a power keeps the parentheses around its base', () => {
+  assert.equal(texOf('(x+1)^2'), '{\\left(x+1\\right)}^{2}')
+})
+
+test('a power drops the parentheses around its exponent', () => {
+  assert.equal(texOf('x^(2+1)'), '{x}^{2+1}')
+})
+
+test('typed brackets around a number stay', () => {
+  assert.equal(texOf('(5)'), '\\left(5\\right)')
+})
+
+test('a multi-letter variable is italic', () => {
+  assert.equal(texOf('speed', ['speed']), '\\mathit{speed}')
+})
+
+test('a name that is not a variable keeps the default typesetting', () => {
+  assert.equal(texOf('speed'), 'speed')
+})
+
+test('a unit stays upright', () => {
+  assert.equal(texOf('3 b'), '3\\,\\mathrm{b}')
+})
+
+test('a unit name that is a variable is italic', () => {
+  assert.equal(texOf('2/b', ['b']), '\\frac{2}{b}')
+})
+
+test('a parameter named like a unit is italic', () => {
+  assert.equal(texOf('t^2', ['t']), '{t}^{2}')
+})
+
+test('a symbol keeps a space before it, so no command runs into its name', () => {
+  assert.equal(typeset(parse('2*x'), new Set()), '2\\cdot x')
+})
+
+test('auto drops the parentheses a division does not need', () => {
+  assert.equal(compact(typeset(parse('(x+1)/(x-1)'), new Set(), 'auto')), '\\frac{x+1}{x-1}')
+})
+
+test('auto keeps the parentheses a power base needs', () => {
+  assert.equal(compact(typeset(parse('(x+1)^2'), new Set(), 'auto')), '{\\left(x+1\\right)}^{2}')
+})
+
+test('auto keeps the brackets a bracketed factor of an implicit product needs', () => {
+  assert.equal(
+    compact(typeset(parse('(a+1)(a-1) km'), new Set(), 'auto')),
+    '\\left(a+1\\right)\\,\\left(a-1\\right)\\,\\mathrm{km}',
+  )
+})
+
+test('a unit raised to a power is separated from its number by a thin space', () => {
+  assert.equal(texOf('2 km^2'), '2\\,{\\mathrm{km}}^{2}')
+  assert.equal(texOf('3 b^2'), '3\\,{\\mathrm{b}}^{2}')
+})
+
+test('a variable raised to a power still joins the number before it', () => {
+  assert.equal(texOf('2 x^2', ['x']), '2{x}^{2}')
+})
+
+test('a stored definition keeps its unit names upright', () => {
+  assert.equal(compact(storedTex('s', '5 b')), 's=5\\,\\mathrm{b}')
+})
+
+test('a stored function italicises only its parameters', () => {
+  assert.equal(
+    compact(storedTex('f', 'f(t)=2 t km')),
+    '\\mathrm{f}\\left(t\\right)=2t\\,\\mathrm{km}',
+  )
+})
+
+test('every typeset form parses with KaTeX', () => {
+  for (const input of [
+    '2x',
+    '2(x+1)',
+    '2 km',
+    'x y',
+    '3 b',
+    '(x+1)/(x-1)',
+    '(x+1)^2',
+    'x^(2+1)',
+    '(5)',
+    'speed*time',
+    'foo_bar/2',
+    'x1^2',
+  ]) {
+    assert.ok(parsesTex(typeset(parse(input), new Set(['b', 't']))), input)
+    assert.ok(parsesTex(typeset(parse(input), new Set(), 'auto')), input)
+  }
+})
