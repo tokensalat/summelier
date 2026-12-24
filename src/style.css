@@ -218,6 +218,11 @@ nav button[aria-selected='true'] {
   color: var(--dim);
 }
 
+/* the typed input is the one to read, so its fraction is larger than the results beside it */
+.in .katex {
+  font-size: 1.5em;
+}
+
 .out {
   text-align: right;
   font-size: 1.15em;
@@ -242,6 +247,46 @@ nav button[aria-selected='true'] {
 .error {
   background: var(--rose);
   color: var(--rose-ink);
+}
+
+/* a history entry is one row: the input on the left, its results on the right, centred on it.
+   A row too wide for both wraps the results under the input, still right-aligned */
+.entry:has(> .in) {
+  display: flex;
+  flex-flow: row wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+
+/* each piece takes its own width and scrolls inside its box, so a long one never widens the panel.
+   The symmetric margin keeps every box centred on the row, whatever its tap-area padding */
+.entry:has(> .in) > .in,
+.entry:has(> .in) .results > * {
+  width: auto;
+  min-width: 0;
+  max-width: 100%;
+  margin-block: 0;
+  overflow: auto hidden;
+  white-space: nowrap;
+}
+
+/* KaTeX ink (fraction bars, roots) reaches a few px past its box: the padding keeps it inside the clip,
+   the negative margin keeps the row's height. The chip has a background, so it takes no padding */
+.entry:has(> .in) > .in,
+.entry:has(> .in) .results > :not(.num) {
+  padding-block: 0.5rem;
+  margin-block: -0.5rem;
+}
+
+.results {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  min-width: 0;
+  max-width: 100%;
+  margin-inline-start: auto;
 }
 
 input,
@@ -1168,6 +1213,12 @@ nav button span {
 
     /* the clip follows the inner edge, so the vertical radius grows by the border to keep the corners */
     border-radius: var(--radius) / calc(var(--radius) + var(--recall-pad));
+  }
+
+  /* a row piece hugs its text, so a short one (a bare 1/4, a 6) needs the minimum tap width too */
+  .entry:has(> .in) > .in,
+  .entry:has(> .in) .results > * {
+    min-width: 2.75rem;
   }
 
   /* flex keeps the negative margins from collapsing into each other, so the entries keep their height */

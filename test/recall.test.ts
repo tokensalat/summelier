@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { ref } from 'vue'
+import type { Entry } from '../src/engine.ts'
 import {
   ansLead,
   inputInsert,
@@ -17,6 +18,8 @@ import {
   pasteText,
   recent,
   useRecall,
+  exactResultPiece,
+  showsNumeric,
 } from '../src/recall.ts'
 
 const r = (...inputs: string[]) => inputs.map((input) => ({ input, kind: 'expr' }))
@@ -286,4 +289,56 @@ test('a tapped result is bracketed only where pasteAt would not bracket it', () 
   assert.deepEqual(pasteResultAt('1', 0, 0, '-3'), { text: '(-3)*1', caret: 4 })
   assert.deepEqual(pasteResultAt('', 0, 0, '5'), { text: '5', caret: 1 })
   assert.equal(resultInsert('7 cm')('', 0, 0).text, '(7 cm)')
+})
+
+const entry = (fields: Partial<Entry>): Entry => ({
+  input: '',
+  inputTex: '',
+  numeric: '',
+  symbolic: '',
+  symbolicTex: '',
+  ...fields,
+})
+
+test('a numeric value that prints the same as the exact result is not shown again', () => {
+  assert.equal(showsNumeric(entry({ numeric: '1', symbolic: '1', symbolicTex: '1' })), false)
+})
+
+test('a numeric value that differs from the exact result is still shown', () => {
+  assert.equal(
+    showsNumeric(entry({ numeric: '0.25', symbolic: '1/4', symbolicTex: '\\frac14' })),
+    true,
+  )
+})
+
+test('a numeric value with no exact result beside it is shown', () => {
+  assert.equal(showsNumeric(entry({ numeric: '5' })), true)
+})
+
+test('the exact result inserts its ans', () => {
+  assert.equal(
+    exactResultPiece(entry({ numeric: '5', symbolic: '5', symbolicTex: '5', ans: '5' })),
+    '5',
+  )
+})
+
+test('an exact result that repeats the value inserts the value when its ≈ button is hidden', () => {
+  assert.equal(exactResultPiece(entry({ numeric: '5', symbolic: '5', symbolicTex: '5' })), '5')
+})
+
+test('an exact result that differs from the value and has no ans has nothing to insert', () => {
+  assert.equal(
+    exactResultPiece(entry({ numeric: '0.25', symbolic: '1/4', symbolicTex: '\\frac14' })),
+    '',
+  )
+})
+
+test('when the ≈ value is hidden, the exact result inserts the value rather than its ans', () => {
+  const hidden = entry({
+    numeric: '1.6666666666667 km / hour',
+    symbolic: '1.6666666666667 km / hour',
+    symbolicTex: '1.6666666666667\\,\\text{km}/\\text{hour}',
+    ans: '((5 km) / (3 hour))',
+  })
+  assert.equal(exactResultPiece(hidden), '1.6666666666667 km / hour')
 })

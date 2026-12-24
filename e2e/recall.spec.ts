@@ -8,7 +8,7 @@ test('a mouse drag over a result selects it without inserting', async ({ page },
   await field.fill('2+3')
   await field.press('Enter')
 
-  const numeric = page.getByRole('button', { name: 'Insert 5', exact: true })
+  const numeric = page.getByRole('button', { name: 'Insert result 5', exact: true })
   const box = await numeric.boundingBox()
   if (!box) throw new Error('no box for the numeric result')
   const y = box.y + box.height / 2
@@ -42,7 +42,7 @@ test('a mouse click inserts a result', async ({ page }, testInfo) => {
   await field.fill('2+3')
   await field.press('Enter')
 
-  await page.getByRole('button', { name: 'Insert 5', exact: true }).click()
+  await page.getByRole('button', { name: 'Insert result 5', exact: true }).click()
 
   await expect(field).toHaveValue('5')
 })
