@@ -305,6 +305,10 @@ function unitLetters(node: MathNode, bound: Bound): Set<string> {
 const isLetter = (node: MathNode, letters: ReadonlySet<string>): boolean =>
   isSymbolNode(node) && letters.has(node.name)
 
+/** A unit letter as a name in the tree at `path`; the function part of a call is never one. */
+const isUnitLetter = (node: MathNode, path: string, letters: ReadonlySet<string>): boolean =>
+  isSymbolNode(node) && path !== 'fn' && letters.has(node.name)
+
 /** The node without brackets or a minus sign, which do not change what it measures. */
 function stripSign(node: MathNode): MathNode {
   if (isParenthesisNode(node)) return stripSign(node.content)
@@ -352,10 +356,10 @@ function unitHintOf(
     isConversionToLetter(expanded, letters) ||
     isNumberTimesLetter(expanded, letters)
   if (!suspicious) return undefined
+  // a unit only reached by expanding a name is not in the input, so there is nothing to mark
+  if (!someNode(parsed, (n, path) => isUnitLetter(n, path, letters))) return undefined
   const marked = parsed.transform((n, path) =>
-    isSymbolNode(n) && path !== 'fn' && letters.has(n.name)
-      ? new SymbolNode(UNIT_MARK + n.name)
-      : n,
+    isSymbolNode(n) && isUnitLetter(n, path, letters) ? new SymbolNode(UNIT_MARK + n.name) : n,
   )
   return `Did you mean ${marked.toString()}?`
 }

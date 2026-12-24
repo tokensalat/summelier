@@ -1074,3 +1074,8 @@ test('a unit letter times a number, or a negative one, hints in either order', (
   assert.equal(calculate('m*3', {}).hint, 'Did you mean @m * 3?')
   assert.equal(calculate('-3m', {}).hint, 'Did you mean -3 @m?')
 })
+
+test('a defined name that expands to a unit gives no hint when the input marks nothing', () => {
+  assert.equal(calculate('y', { y: '3 m' }).hint, undefined)
+  assert.equal(calculate('x', { x: '2m' }).hint, undefined)
+})
