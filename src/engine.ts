@@ -71,6 +71,7 @@ import {
   type Problem,
   type Roles,
 } from './cas.ts'
+import { lowerExactCalls } from './exactCalls.ts'
 import { isEvaluable } from './mathtext.ts'
 import { parsesTex } from './tex.ts'
 import {
@@ -221,6 +222,9 @@ function substitution(text: string): MathNode {
   substitutions.add(node)
   return node
 }
+
+/** `expand`, then fraction and bignumber calls written as the plain arithmetic a symbolic step reads exactly. */
+const expandSymbolic = (node: MathNode, vars: Vars): MathNode => lowerExactCalls(expand(node, vars))
 
 export function expand(node: MathNode, vars: Vars): MathNode {
   return node.transform((n, path) => {
@@ -907,7 +911,7 @@ const canStore = (name: string, vars: Vars, store: boolean) =>
 
 function solve(lhs: string, rhs: string, offset: number, vars: Vars, store: boolean): Result {
   const [pl, pr] = [parseAt(lhs), parseAt(rhs, offset)]
-  const [l, r] = [expand(pl, vars), expand(pr, vars)]
+  const [l, r] = [expandSymbolic(pl, vars), expandSymbolic(pr, vars)]
   checkValues([pl, pr, l, r], vars)
   const names = namesOf(vars, [pl, pr])
   const inputTex = `${typeset(pl, names)} = ${typeset(pr, names)}`
@@ -1482,8 +1486,8 @@ function calculusPlan(
 ): Calculus {
   reserveAns(variable)
   const scope = withoutName(vars, variable)
-  const expr = expand(written.expr, scope)
-  const [first, second] = written.after.map((node) => expand(node, scope))
+  const expr = expandSymbolic(written.expr, scope)
+  const [first, second] = written.after.map((node) => expandSymbolic(node, scope))
   const after = [first, second].filter((node) => node !== undefined)
   checkNotFunctions([expr, ...after], scope, commandHint(name))
   checkUnits(name, [expr, ...after])
@@ -1509,8 +1513,8 @@ function equationPlan(written: Written, variable: string | undefined, vars: Vars
   if (variable !== undefined) reserveAns(variable)
   const scope = withoutName(vars, variable)
   const [rhs] = written.after
-  const lhs = expand(written.expr, scope)
-  const rightSide = expand(rhs, scope)
+  const lhs = expandSymbolic(written.expr, scope)
+  const rightSide = expandSymbolic(rhs, scope)
   checkNotFunctions([lhs, rightSide], scope, commandHint('solve'))
   checkUnits('solve', [lhs, rightSide])
   checkSolvable([lhs, rightSide])
