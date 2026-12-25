@@ -97,6 +97,15 @@ export function translate(text: string, angle: Angle, owned: ReadonlySet<string>
   return applyEdits(text, edits)
 }
 
+/** Whether `text` calls a radian name written with _rad, the user's own names excepted. */
+export function hasRadianCall(text: string, owned: ReadonlySet<string>): boolean {
+  const code = maskCode(text)
+  return [...code.matchAll(TOKEN)].some((match) => {
+    const end = match.index + match[0].length
+    return RADIAN_ALIASES.has(match[0]) && !owned.has(match[0]) && isCalled(code, end)
+  })
+}
+
 /** A radian result or definition as text to paste in degree mode: each radian call is written with _rad. */
 export function radianCallsText(text: string, owned: ReadonlySet<string>): string {
   const code = maskCode(text)

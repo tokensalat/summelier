@@ -574,6 +574,35 @@ test('a solved single root in degree mode is written _rad and typed back as its 
   assert.equal(calculate(symbolic, {}, false, 'deg').symbolic, value)
 })
 
+test('a radian call in a degree result is typeset with its rad subscript', () => {
+  for (const input of [
+    '2x = acos(1/3)',
+    'x = acos(1/3)',
+    'x = sin(20)',
+    'cos(x)=1/3',
+    'x^2=sin(20)',
+  ]) {
+    const { symbolicTex } = calculate(input, {}, false, 'deg')
+    assert.match(symbolicTex, /\\mathrm\{rad\}/, input)
+    assert.ok(parsesTex(symbolicTex), input)
+  }
+})
+
+test('a solved root in degree mode shows its radian cos with the rad subscript, not the degree one', () => {
+  assert.equal(
+    calculate('2x = acos(1/3)', {}, false, 'deg').symbolicTex,
+    'x = \\frac{90\\cos^{-1}_{\\mathrm{rad}}\\left(\\frac{1}{3}\\right)}{\\pi}',
+  )
+})
+
+test('a radian result in radian mode, and a result with no radian call, keep their tex', () => {
+  assert.doesNotMatch(calculate('2x = acos(1/3)', {}).symbolicTex, /mathrm\{rad\}/)
+  assert.equal(
+    calculate('x = 2+3', {}, false, 'deg').symbolicTex,
+    calculate('x = 2+3', {}).symbolicTex,
+  )
+})
+
 test('a root stored in degree mode keeps degree math, so using it gives the same value', () => {
   const { define } = calculate('x = acos(1/3)', {}, true, 'deg')
   assert.ok(define)

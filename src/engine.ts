@@ -26,7 +26,7 @@ import {
   unitNameOf,
 } from './math.ts'
 import { typedText, type TypedText } from './percent.ts'
-import { radianCallsText, radianText, translate, type Angle } from './degrees.ts'
+import { hasRadianCall, radianCallsText, radianText, translate, type Angle } from './degrees.ts'
 import type {
   FunctionAssignmentNode,
   MathNode,
@@ -939,10 +939,16 @@ function solutionFor(
 /** What a value of a solution set shows: its text, and its tex as it is typeset. */
 type ValueText = Pick<Result, 'symbolic' | 'symbolicTex'>
 
-/** In degree mode an equation's or definition's radian calls are written _rad, so typed back they are read as radian, not converted again. */
+/**
+ * In degree mode an equation's or definition's radian calls are written _rad, so typed back they are read as radian,
+ * not converted again; its tex is typeset from that text, so each one shows the rad subscript.
+ */
 function radianEquation(result: Result, vars: Vars): Result {
   if (result.kind === 'expr') return result
-  return { ...result, symbolic: radianCallsText(result.symbolic, new Set(Object.keys(vars))) }
+  const owned = new Set(Object.keys(vars))
+  const symbolic = radianCallsText(result.symbolic, owned)
+  if (!hasRadianCall(symbolic, owned)) return result
+  return { ...result, symbolic, symbolicTex: typesetParts(symbolic, vars) }
 }
 
 /** The solution set `name in {…}` of `values`, which reads back as the same text. */
