@@ -931,9 +931,11 @@ watchEffect(() => sliders.value.forEach((n) => (params[n] ??= 1)))
             @blur="commitX"
           />
         </label>
-        <span class="point-y">y = {{ marker.shown.y }}</span>
-        <span v-if="marker.shown.slope !== undefined" class="point-slope">
-          slope = {{ marker.shown.slope }}
+        <span class="point-values">
+          <span class="point-y">y = {{ marker.shown.y }}</span>
+          <span v-if="marker.shown.slope !== undefined" class="point-slope">
+            slope = {{ marker.shown.slope }}
+          </span>
         </span>
         <!-- the press keeps focus in the x field, so the field does not commit before the click -->
         <button
