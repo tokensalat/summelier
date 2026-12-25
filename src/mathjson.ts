@@ -36,6 +36,8 @@ const CONSTANT_NAMES: ReadonlyMap<string, string> = new Map([
   ['i', 'ImaginaryUnit'],
 ])
 
+const EXACT_CONSTRUCTORS: ReadonlySet<string> = new Set(['fraction', 'bignumber'])
+
 const FUNCTION_NAMES: ReadonlyMap<string, string> = new Map([
   ['sin', 'Sin'],
   ['ln', 'Ln'],
@@ -267,10 +269,22 @@ function powerOfUnit(
   return ['Power', unit, exponent.value]
 }
 
+/** fraction(a, b) is a / b, and fraction(a) or bignumber(a) is a: Compute Engine has no such heads. */
+function exactCall(
+  name: string,
+  args: readonly MathJsonExpression[],
+): MathJsonExpression | undefined {
+  if (name === 'fraction' && args.length === 2) return ['Divide', args[0], args[1]]
+  if (EXACT_CONSTRUCTORS.has(name) && args.length === 1) return args[0]
+  return undefined
+}
+
 function convertFunction(node: FunctionNode, bound: Bound): MathJsonExpression {
   const name = isSymbolNode(node.fn) ? node.fn.name : undefined
   if (name === undefined) throw new Error('Only named functions can be called')
   const args = node.args.map((arg) => convert(arg, bound))
+  const exact = exactCall(name, args)
+  if (exact) return exact
   const degrees = DEGREE_FUNCTIONS.get(name)
   if (degrees && args.length === degrees.arity) return degrees.convert(args)
   const plain = radianNameOf(name)

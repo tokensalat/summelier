@@ -1,7 +1,9 @@
 import { ComputeEngine, type Expression, type MathJsonExpression } from '@cortex-js/compute-engine'
 import {
   FunctionNode,
+  isBigNumber,
   isConstantNode,
+  isFraction,
   isFunctionNode,
   isOperatorNode,
   isSymbolNode,
@@ -404,7 +406,8 @@ function evaluatorOf(node: MathNode): Evaluator {
   return (values) => {
     try {
       const value: unknown = compiled.evaluate(values)
-      return typeof value === 'number' ? value : undefined
+      if (typeof value === 'number') return value
+      return isFraction(value) || isBigNumber(value) ? Number(value) : undefined
     } catch {
       return undefined
     }

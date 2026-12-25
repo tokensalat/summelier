@@ -2348,3 +2348,19 @@ test('a factor or expand result in degree mode pastes back to the same value', (
 test('a fraction taken from a list of fractions shows as that fraction', () => {
   assert.equal(calculate('fraction([1/2,1/3])[2]', {}).numeric, '1/3')
 })
+
+test('an equation with fraction(1,3) solves as x + 1/3 = 1', () => {
+  assert.equal(calculate('x+fraction(1,3)=1', {}).symbolic, 'x = 2/3')
+  assert.equal(calculate('x+fraction(2)=5', {}).symbolic, 'x = 3')
+})
+
+test('a fraction in an integrand is integrated as its division', () => {
+  assert.equal(
+    calculate('integrate(fraction(1,3) x, x)', {}).symbolic,
+    calculate('integrate((1/3) x, x)', {}).symbolic,
+  )
+})
+
+test('a user function named fraction keeps its own meaning in an equation', () => {
+  assert.equal(calculate('x+fraction(1)=3', { fraction: 'fraction(t) = 2t' }).symbolic, 'x = 1')
+})

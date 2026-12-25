@@ -1,3 +1,8 @@
+## Solve equations with fractions (#TBD)
+
+- An equation with `fraction`, such as `x+fraction(1,3)=1`, now solves: it gives `x = 2/3`, where before it said "Can't solve for x".
+- `integrate` accepts a fraction in its integrand, such as `integrate(fraction(1,3) x, x)`, where before it found no integral.
+
 ## Comments in recalled inputs and quoted text (#70)
 
 - A recalled input pastes without its comments: `2+3 # x = 4` recalled after `2` gives `2*(2+3)`, where before the closing bracket was left inside the comment.

@@ -281,3 +281,17 @@ test('the other degree functions convert to their radian forms', () => {
 test('the radian functions are unchanged for Compute Engine', () => {
   assert.deepEqual(toJson('sin(x)'), ['Sin', 'x'])
 })
+
+test('fraction of two numbers is their division', () => {
+  assert.deepEqual(toJson('fraction(1,3)'), ['Divide', 1, 3])
+  assert.deepEqual(toJson('fraction(-7,3)'), ['Divide', ['Negate', 7], 3])
+})
+
+test('fraction or bignumber of one number is that number', () => {
+  assert.equal(toJson('fraction(2)'), 2)
+  assert.equal(toJson('bignumber(2)'), 2)
+})
+
+test('a fraction in an equation with an unknown is solved as its division', () => {
+  assert.deepEqual(toJson('x+fraction(1,3)'), ['Add', 'x', ['Divide', 1, 3]])
+})
