@@ -1,5 +1,5 @@
 import type { Vars } from './engine.ts'
-import { maskCode } from './cas.ts'
+import { maskOperands } from './cas.ts'
 
 /** The typed input as the calculator reads it, and a way to map its positions back to the typed text. */
 export interface TypedText {
@@ -75,7 +75,7 @@ function editFor(match: RegExpExecArray, vars: Vars): Edit | undefined {
  * masked first, so a percent word there is left alone; the masked text keeps the input's positions.
  */
 export function typedText(input: string, vars: Vars): TypedText {
-  const edits = [...maskCode(input).matchAll(PERCENT_WORDS)].flatMap((match) => {
+  const edits = [...maskOperands(input).matchAll(PERCENT_WORDS)].flatMap((match) => {
     const edit = editFor(match, vars)
     return edit ? [edit] : []
   })

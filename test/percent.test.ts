@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { calculate } from '../src/engine.ts'
 import { typedText } from '../src/percent.ts'
 
 test('X% of Y is read as X/100 times Y', () => {
@@ -107,4 +108,20 @@ test('a sign after of is unary, so it belongs to the discount literal', () => {
 
 test('a sign after off is unary, so it belongs to the discount literal', () => {
   assert.equal(typedText('50% off -10% off 100', {}).text, '(1 - 50/100) * (1 - (-10)/100) * 100')
+})
+
+test('a string after a percent of is an operand, so the string is kept', () => {
+  assert.equal(typedText('20% of "abc" + 80', {}).text, '20/100 * "abc" + 80')
+})
+
+test('a string operand makes the calculation an error, not a number', () => {
+  assert.throws(() => calculate('20% of "abc" + 80', {}))
+})
+
+test('a string before a unary sign is an operand, so the sign stays binary', () => {
+  assert.equal(typedText('"abc" -20% off 100', {}).text, '"abc" -(1 - 20/100) * 100')
+})
+
+test('a comment is never covered by a percent edit, even across a newline', () => {
+  assert.throws(() => typedText('20% of # c\n80', {}), { message: /number after of/ })
 })
