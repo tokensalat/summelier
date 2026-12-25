@@ -176,3 +176,8 @@ test('a caret outside the text gives no hint', () => {
   assert.equal(shown('diff(', 9), undefined)
   assert.equal(shown('diff(', -1), undefined)
 })
+
+test('factor and expand show their one argument as the signature', () => {
+  assert.equal(shown('factor('), 'factor(<expr>)')
+  assert.equal(shown('expand(x+1)', 9), 'expand(<expr>)')
+})

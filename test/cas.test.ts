@@ -483,3 +483,166 @@ test('a constant in a plot is written as its value, so a name defined later cann
 test('a plot that is just x is bracketed, so a function named x defined later does not take its place', () => {
   assert.deepEqual(plotOf('solve(t = 2, t)'), ['(x)', '2'])
 })
+
+test('factor factors a polynomial in its variable', () => {
+  assert.equal(calculate('factor(x^2-1)', {}).symbolic, '(x - 1) * (x + 1)')
+})
+
+test('factor keeps an irreducible polynomial as it is', () => {
+  assert.equal(calculate('factor(x^2+1)', {}).symbolic, 'x^2 + 1')
+})
+
+test('factor takes out a common factor and keeps the other names free', () => {
+  assert.equal(calculate('factor(a*x+a*y)', {}).symbolic, 'a * (x + y)')
+})
+
+test('factor works with several names and no x, such as a difference of squares', () => {
+  assert.equal(calculate('factor(a^2-b^2)', {}).symbolic, '(a + b) * (a - b)')
+})
+
+test('factor of a float polynomial gives its float factors', () => {
+  assert.equal(calculate('factor(x^2-0.25)', {}).symbolic, '(x - 0.5) * (x + 0.5)')
+})
+
+test('factor keeps x free when x has a value', () => {
+  assert.equal(calculate('factor(x^2-1)', { x: '3' }).symbolic, '(x - 1) * (x + 1)')
+})
+
+test('factor of a function of x uses the function', () => {
+  assert.equal(calculate('factor(f(x))', { f: 'f(x) = x^2-1' }).symbolic, '(x - 1) * (x + 1)')
+})
+
+test('expand multiplies out a power', () => {
+  assert.equal(calculate('expand((x+1)^3)', {}).symbolic, 'x^3 + 3x^2 + 3x + 1')
+})
+
+test('expand keeps the other names free', () => {
+  assert.equal(calculate('expand(a*(x+y))', {}).symbolic, 'a * x + a * y')
+})
+
+test('expand multiplies out and collects like terms', () => {
+  assert.equal(calculate('expand((x+1)^2 - 1)', {}).symbolic, 'x^2 + 2x')
+})
+
+test('factor and expand give no numeric value while a variable is free', () => {
+  assert.equal(calculate('factor(x^2-1)', {}).numeric, '')
+  assert.equal(calculate('expand((x+1)^2)', {}).numeric, '')
+})
+
+test('factor and expand results are stored in ans', () => {
+  assert.equal(calculate('factor(x^2-1)', {}).ans, '(x - 1) * (x + 1)')
+})
+
+test('a factored result reads back as input that gives the same value', () => {
+  const { symbolic } = calculate('factor(x^2-1)', {})
+  assert.equal(calculate(symbolic, { x: '3' }).numeric, '8')
+})
+
+test('factor of an expression with no variable is refused, with an example', () => {
+  const error = failure('factor(60)')
+  assert.match(error.message, /factor needs a variable/)
+  assert.match(error.hint ?? '', /factor\(x\^2-1\)/)
+})
+
+test('expand of an expression with no variable is refused, not echoed', () => {
+  const error = failure('expand((2+3)^2)')
+  assert.match(error.message, /expand needs a variable/)
+  assert.match(error.hint ?? '', /expand\(\(x\+1\)\^2\)/)
+})
+
+test('factor of a name defined as a value is refused as having no variable', () => {
+  assert.match(failure('factor(k)', { k: '3' }).message, /factor needs a variable/)
+})
+
+test('factor of a list is refused with a hint', () => {
+  assert.match(failure('factor([x, 1])').message, /Can't factor a list or text/)
+})
+
+test('expand of a list is refused with a hint', () => {
+  assert.match(failure('expand([x, 1])').message, /Can't expand a list or text/)
+})
+
+test('factor refuses a unit, as diff does', () => {
+  assert.match(failure('factor(x^2-1 @m)').message, /Units can't be used in factor/)
+})
+
+test('factor of a single name gives that name', () => {
+  assert.equal(calculate('factor(x)', {}).symbolic, 'x')
+})
+
+test('factor of a unit-named variable works like diff does', () => {
+  assert.equal(calculate('factor(t^2-1)', {}).symbolic, '(t - 1) * (t + 1)')
+})
+
+test('a user function named factor is called, not the command', () => {
+  assert.equal(calculate('factor(3)', { factor: 'factor(a) = a^2' }).numeric, '9')
+})
+
+test('a user function named expand is called, not the command', () => {
+  assert.equal(calculate('expand(3)', { expand: 'expand(a) = a+1' }).numeric, '4')
+})
+
+test('factor with two arguments is refused with its usage', () => {
+  const error = failure('factor(x, x)')
+  assert.match(error.message, /Wrong number of arguments for factor/)
+  assert.match(error.hint ?? '', /factor\(expr\)/)
+})
+
+test('expand with no argument is refused with its usage', () => {
+  assert.match(failure('expand()').message, /Missing argument in expand|Wrong number/)
+})
+
+test('factor of a zero product is 0, not the product left unsimplified', () => {
+  for (const input of ['factor(0*x)', 'factor(0*x^2)', 'factor(0*(x+1))']) {
+    const shown = calculate(input, {})
+    assert.equal(shown.symbolic, '0', input)
+    assert.equal(shown.numeric, '0', input)
+  }
+})
+
+test('factor of a name that is zero is 0', () => {
+  assert.equal(calculate('factor(k*x)', { k: '0' }).symbolic, '0')
+})
+
+test('expand of a zero product is 0', () => {
+  assert.equal(calculate('expand(0*(x+1))', {}).symbolic, '0')
+})
+
+test('factor of a float polynomial takes out its float leading coefficient', () => {
+  assert.equal(calculate('factor(0.5x^2-0.5)', {}).symbolic, '0.5 * (x - 1) * (x + 1)')
+  assert.equal(calculate('factor(0.3x^2-0.3)', {}).symbolic, '0.3 * (x - 1) * (x + 1)')
+  assert.equal(calculate('factor(1.5x^2-1.5)', {}).symbolic, '1.5 * (x - 1) * (x + 1)')
+})
+
+test('factor of a float polynomial in two names takes out its float leading coefficient', () => {
+  assert.equal(calculate('factor(0.5x^2-0.5y^2)', {}).symbolic, '0.5 * (x + y) * (x - y)')
+})
+
+test('factor of a float root rounds its digits, as solve does', () => {
+  assert.equal(
+    calculate('factor(x^2-0.2)', {}).symbolic,
+    '(x - 0.44721359549996) * (x + 0.44721359549996)',
+  )
+})
+
+test('expand of a float rounds its digits, as solve does', () => {
+  assert.equal(calculate('expand(1/3*(x+0.5))', {}).symbolic, '1/3 * x + 0.16666666666667')
+})
+
+test('expand of a power of 50 still multiplies out', () => {
+  assert.ok(calculate('expand((x+1)^50)', {}).symbolic.startsWith('x^50 + 50x^49 + 1225x^48'))
+})
+
+test('expand of a sum to a large power is refused quickly, with the usual hint', () => {
+  const error = failure('expand((a+b+c+d)^30)')
+  assert.equal(error.message, "Can't expand this")
+  assert.match(error.hint ?? '', /expand\(\(x\+1\)\^3\)/)
+})
+
+test('expand of a large power is refused rather than run out of stack', () => {
+  assert.equal(failure('expand((x+1)^1000)').message, "Can't expand this")
+})
+
+test('factor of a large power is refused rather than run out of stack', () => {
+  assert.equal(failure('factor(x^100000-1)').message, "Can't factor this")
+})

@@ -749,6 +749,8 @@ the right-hand side, e.g. 2 + 4 or x^2.
 
 Commands, alone in the input:
   diff(x^2)              derivative
+  expand((x+1)^2)        multiplied out
+  factor(x^2-1)          factored
   integrate(x^2, x)      antiderivative
   limit(sin(x)/x, x, 0)  limit at a point
   solve(x^2 = 4)         its roots

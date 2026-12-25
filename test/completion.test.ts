@@ -289,7 +289,7 @@ test('a function label shows its brackets, a value label does not', () => {
 
 test('the CAS commands complete as functions on the calc pool, not on the graph', () => {
   const calc = poolFor({}, false, 'calc')
-  for (const name of ['diff', 'integrate', 'limit', 'solve']) {
+  for (const name of ['diff', 'integrate', 'limit', 'solve', 'factor', 'expand']) {
     assert.ok(
       calc.some((c) => c.name === name && c.kind === 'function'),
       name,

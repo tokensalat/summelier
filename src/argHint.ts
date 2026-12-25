@@ -9,6 +9,8 @@ export interface SignaturePart {
 
 // `{name}` is an argument slot, numbered in order; the text around it is the signature as the docs write it
 const DIFF = 'diff({expr} [, {var}])'
+const FACTOR = 'factor({expr})'
+const EXPAND = 'expand({expr})'
 const SOLVE = 'solve({lhs = rhs} [, {var}])'
 const INTEGRATE_INDEFINITE = 'integrate({expr} [, {var}])'
 const INTEGRATE_DEFINITE = 'integrate({expr}, {a}, {b})'
@@ -44,6 +46,10 @@ function formsOf(call: Call): readonly string[] {
   switch (name) {
     case 'diff':
       return [DIFF]
+    case 'factor':
+      return [FACTOR]
+    case 'expand':
+      return [EXPAND]
     case 'solve':
       return [SOLVE]
     case 'integrate':
