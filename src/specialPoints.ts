@@ -38,8 +38,11 @@ const MAX_CANDIDATES = 200
 /** The tiny step, as a fraction of the sample step, at which continuity is measured. */
 const TINY = 1e-4
 const BISECTIONS = 200
-// a turn is only as exact as this search, and 40 steps is already far finer than a pixel
-const GOLDEN_STEPS = 40
+// each step shrinks the interval by INVERSE_PHI: 100 steps reach a turn to float precision, and the loop stops
+// earlier once the interval can no longer shrink
+const GOLDEN_STEPS = 100
+/** Short decimals tried in place of a found turn, so a cusp at 2.5 is marked at 2.5 and not 2.4999999999. */
+const SNAP_DIGITS = 6
 const INVERSE_PHI = (Math.sqrt(5) - 1) / 2
 
 type Fn = (x: number) => number
@@ -73,8 +76,15 @@ const sampleXs = (view: SpecialView): number[] =>
 /** A value to minimise: where the curve is not drawn it can never be the least. */
 const least = (value: number) => (Number.isFinite(value) ? value : Number.POSITIVE_INFINITY)
 
+/** The short decimals of x, roundest first: x itself last, so an equal value keeps the rounder one. */
+function roundings(x: number): number[] {
+  const digits = Array.from({ length: SNAP_DIGITS }, (_, i) => Number(x.toPrecision(i + 1)))
+  return [...new Set(digits), x]
+}
+
 /**
- * The x in (lo, hi) where a value that is not drawn is never least, by golden-section search.
+ * The x in (lo, hi) where a value that is not drawn is never least, by golden-section search, then snapped
+ * to a rounder x in the interval that is no greater: a sharp turn at 0 or 2.5 is marked there, not beside it.
  * Limit: it assumes one turn in the two sample steps around the point; two turns that close are refined to one.
  */
 function leastAt(value: Fn, lo: number, hi: number): number {
@@ -83,6 +93,7 @@ function leastAt(value: Fn, lo: number, hi: number): number {
   let d = a + INVERSE_PHI * (b - a)
   let [vc, vd] = [least(value(c)), least(value(d))]
   for (let i = 0; i < GOLDEN_STEPS; i++) {
+    const width = b - a
     if (vc <= vd) {
       ;[b, d, vd] = [d, c, vc]
       c = b - INVERSE_PHI * (b - a)
@@ -92,8 +103,16 @@ function leastAt(value: Fn, lo: number, hi: number): number {
       d = a + INVERSE_PHI * (b - a)
       vd = least(value(d))
     }
+    if (b - a >= width) break
   }
-  return (a + b) / 2
+  return snapped(value, lo, hi, (a + b) / 2)
+}
+
+/** The candidate in [lo, hi] with the least value, zero included; an equal value keeps the earlier, rounder one. */
+function snapped(value: Fn, lo: number, hi: number, x: number): number {
+  const candidates = [...(lo < 0 && hi > 0 ? [0] : []), ...roundings(x)]
+  const inside = candidates.filter((c) => c >= lo && c <= hi)
+  return inside.reduce((best, c) => (least(value(c)) < least(value(best)) ? c : best))
 }
 
 /** The x between lo and hi, where the sign of g changes, by bisection. */

@@ -334,6 +334,17 @@ test('a curve crossing a tangent at its 13 zeros keeps all 13 intersections', ()
 test('a minimum with a vertical slope at its foot, as 1+abs(x)^(1/5) has, is found at 0', () => {
   const [minimum] = kindOf(findSpecialPoints([sampler('1+abs(x)^(1/5)')], WIDE), 'minimum')
   near(minimum.x, 0)
-  // the value there is 1 + |x|^(1/5), which the search's last step leaves a little above 1
-  near(minimum.y, 1, 0.01)
+  assert.equal(minimum.y, 1)
+})
+
+test('a cusp at 2.5 is marked at 2.5, with its exact value', () => {
+  const [minimum] = kindOf(findSpecialPoints([sampler('1+abs(x-2.5)^(1/3)')], WIDE), 'minimum')
+  assert.equal(minimum.x, 2.5)
+  assert.equal(minimum.y, 1)
+})
+
+test('a cusp maximum at 1 is marked at 1, with its exact value', () => {
+  const [maximum] = kindOf(findSpecialPoints([sampler('2-abs(x-1)^(1/5)')], WIDE), 'maximum')
+  assert.equal(maximum.x, 1)
+  assert.equal(maximum.y, 2)
 })

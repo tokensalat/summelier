@@ -1,3 +1,7 @@
+## Exact y at sharp minima and maxima (#TBD)
+
+- A sharp minimum or maximum, such as the foot of `1+abs(x)^(1/5)`, is marked at its exact position and value: `1` at `x = 0`, where it was marked at `1.0085` beside it.
+
 ## Comments in recalled inputs and quoted text (#70)
 
 - A recalled input pastes without its comments: `2+3 # x = 4` recalled after `2` gives `2*(2+3)`, where before the closing bracket was left inside the comment.
