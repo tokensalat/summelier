@@ -1,9 +1,9 @@
 ## Exact true or false for number equations (#TBD)
 
-- An equation with no unknown is compared by the digits typed when both sides are plain arithmetic: numbers, decimals, exponent notation, `+ - * /`, brackets, integer powers, `fraction()` and stored variables or functions of the same kind. `1e-20 = 2e-20`, `1000000000000000 = 1000000000000001` and `12345678901234567890 = 12345678901234567891` now show false, where before they showed true.
-- `3*0.1 = 0.30000000000000004` now shows false, and `1/3 = 0.3333333333333333` now shows false, where before both showed true; `0.1+0.2 = 0.3` and `1/3*3 = 1` stay true.
-- A power too large to compare exactly, such as `10^10^9 = 1`, shows "Too large to compare exactly" with a hint, where before it gave an answer.
-- Equations with `sqrt`, `pi`, units, complex numbers or lists compare as before.
+- An equation with no unknown whose sides are only number literals in plain arithmetic (decimals, exponent notation, `+ - * /`, brackets, integer powers, `fraction()`) is compared by the digits typed. `1e-20 = 2e-20`, `1000000000000000 = 1000000000000001` and `12345678901234567890 = 12345678901234567891` now show false, where before they showed true.
+- `0.1+0.2 = 0.3` and `1/3*3 = 1` stay true, but `3*0.1 = 0.30000000000000004` and `1/3 = 0.3333333333333333` now show false, where before they showed true.
+- Equations with a name in them, such as a stored variable, `ans` or a function, compare as before, and so do `sqrt`, `pi`, units, complex numbers and lists.
+- A number with more than 2000 digits, or a sum or power whose digits pass the budget for one equation, compares as before rather than exactly.
 
 ## Solve equations with fractions (#74)
 

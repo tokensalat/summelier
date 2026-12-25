@@ -5,8 +5,27 @@ import { calculate } from '../src/engine.ts'
 const symbolicOf = (input: string, vars: Record<string, string> = {}) =>
   calculate(input, vars).symbolic
 
+// the first 1500 primes, by a sieve, so a sum of their reciprocals is a long literal input; math.js overflows its
+// stack compiling a sum of 2000
+const primesUpTo = (limit: number): number[] => {
+  const composite = new Uint8Array(limit + 1)
+  const primes: number[] = []
+  for (let n = 2; n <= limit; n++) {
+    if (composite[n]) continue
+    primes.push(n)
+    for (let m = n * n; m <= limit; m += n) composite[m] = 1
+  }
+  return primes
+}
+const FIRST_PRIMES = primesUpTo(20000).slice(0, 1500)
+const primeReciprocalSum = FIRST_PRIMES.map((p) => `1/${p}`).join('+')
+
 test('a decimal sum equal to its decimal is true exactly', () => {
   assert.equal(symbolicOf('0.1+0.2 = 0.3'), 'true')
+})
+
+test('a third is not a decimal that rounds to it', () => {
+  assert.equal(symbolicOf('1/3 = 0.3333333333333333'), 'false')
 })
 
 test('a third times three is one exactly', () => {
@@ -33,38 +52,58 @@ test('a bracketed power of a rational compares exactly', () => {
   assert.equal(symbolicOf('2^-2 = 0.25'), 'true')
 })
 
-test('a huge exponent is refused rather than computed', () => {
-  assert.throws(() => calculate('10^10^9 = 10^10^9', {}), /too large to compare exactly/i)
-})
-
-test('a huge exponent in solve is refused rather than computed', () => {
-  assert.throws(() => calculate('solve(10^10^9 = 1)', {}), /too large to compare exactly/i)
-})
-
 test('a whole number past 2^53 compares exactly in solve', () => {
   assert.equal(symbolicOf('solve(12345678901234567890 = 12345678901234567891)'), 'false')
   assert.equal(symbolicOf('solve(12345678901234567890 = 12345678901234567890)'), 'true')
 })
 
-test('a stored variable is compared by the digits it was typed with', () => {
-  const vars = { a: '12345678901234567890' }
-  assert.equal(symbolicOf('a+0 = 12345678901234567891', vars), 'false')
-  assert.equal(symbolicOf('a+0 = 12345678901234567890', vars), 'true')
+test('a decimal stored by solve keeps the tolerant comparison, as its stored double is rounded', () => {
+  const stored = calculate('3x = 1.1', {}, true).define
+  assert.ok(stored, 'solve stores x')
+  assert.equal(symbolicOf('3*x = 1.1', { [stored.name]: stored.expr }), 'true')
 })
 
-test('a user function is compared by the digits in its body', () => {
+test('a variable keeps the tolerant comparison, whatever digits it holds', () => {
+  assert.equal(symbolicOf('a+0 = 12345678901234567891', { a: '12345678901234567890' }), 'true')
+})
+
+test('an ans keeps the tolerant comparison', () => {
+  const previous = calculate('0.1+0.2', {})
+  assert.equal(symbolicOf('ans*3 = 0.9', { ans: previous.ans ?? '' }), 'true')
+})
+
+test('a user function keeps the tolerant comparison', () => {
   const vars = { f: 'f(x) = x + 12345678901234567890' }
-  assert.equal(symbolicOf('f(0) = 12345678901234567891', vars), 'false')
-  assert.equal(symbolicOf('f(1) = 12345678901234567891', vars), 'true')
+  assert.equal(symbolicOf('f(0) = 12345678901234567891', vars), 'true')
 })
 
-test('a function argument past 2^53 keeps its digits', () => {
-  const vars = { f: 'f(x) = x' }
-  assert.equal(symbolicOf('f(12345678901234567890) = 12345678901234567891', vars), 'false')
+test('a huge power is not computed and keeps the tolerant answer', () => {
+  assert.equal(symbolicOf('10^10^9 = 10^10^9'), 'true')
+  assert.equal(symbolicOf('10^10^9 = 1'), 'false')
 })
 
-test('a stored ans compares by the digits it was stored with', () => {
-  assert.equal(symbolicOf('ans+0 = 12345678901234567891', { ans: '12345678901234567890' }), 'false')
+test('a power of 1 or -1 is exact however large its exponent', () => {
+  assert.equal(symbolicOf('1^10^9 = 1'), 'true')
+  assert.equal(symbolicOf('(-1)^10^9 = 1'), 'true')
+})
+
+test('a power past the digit budget keeps the tolerant answer', () => {
+  assert.equal(symbolicOf('(7/3)^9000 = (7/3)^9000'), 'true')
+  assert.equal(symbolicOf('(7/3)^-9000 = 1'), 'false')
+})
+
+test('a literal with an exponent past the digit budget keeps the tolerant answer', () => {
+  assert.equal(symbolicOf('1e-10000000000000000 = 0'), 'true')
+})
+
+test('an infinite literal is not held exactly and does not throw', () => {
+  assert.equal(symbolicOf('1e10000000000000000 = 1'), 'false')
+})
+
+test('a sum of 1500 prime reciprocals over the digit budget returns at once', () => {
+  const started = Date.now()
+  assert.equal(symbolicOf(`${primeReciprocalSum} = ${primeReciprocalSum}`), 'true')
+  assert.ok(Date.now() - started < 5000, 'within 5 seconds')
 })
 
 test('sqrt keeps its tolerant comparison', () => {
