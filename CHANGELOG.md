@@ -5,6 +5,11 @@
 - `integrate` accepts `fraction` and `bignumber` in its integrand and bounds, such as `integrate(fraction(1,3) x, x)`, where before it found no integral.
 - A fraction power of a negative number, such as `(-8)^fraction(1,3)`, gives the same value as `(-8)^(1/3)`, where before it showed a real root that disagreed with the numeric value.
 
+## Stable eigenvectors (#71)
+
+- `eigs` of a non-symmetric matrix gives the same eigenvectors on every read: `ans` and `A = eigs(B)` no longer change sign or basis between reads.
+- A complex eigenvector keeps the same phase each time it is calculated, so the result reads back the same.
+
 ## Comments in recalled inputs and quoted text (#70)
 
 - A recalled input pastes without its comments: `2+3 # x = 4` recalled after `2` gives `2*(2+3)`, where before the closing bracket was left inside the comment.
