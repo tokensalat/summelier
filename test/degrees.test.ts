@@ -1,8 +1,20 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { radianCallMarks, radianCallsText, radianText, translate } from '../src/degrees.ts'
+import {
+  isReservedTrigName,
+  radianCallMarks,
+  radianCallsText,
+  radianText,
+  translate,
+  type Owned,
+} from '../src/degrees.ts'
 
-const none: ReadonlySet<string> = new Set()
+const none: Owned = { functions: new Set(), names: new Set() }
+const variables = (...names: string[]): Owned => ({ functions: new Set(), names: new Set(names) })
+const userFunctions = (...names: string[]): Owned => ({
+  functions: new Set(names),
+  names: new Set(names),
+})
 
 test('a trigonometric call is read as its degree version', () => {
   assert.equal(translate('sin(30)', 'deg', none).text, 'sin_deg(30)')
@@ -52,8 +64,8 @@ test('a trig name passed to a function as a callback is renamed', () => {
   assert.equal(translate('map([30], sin)', 'deg', none).text, 'map([30], sin_deg)')
 })
 
-test('a name the user owns is not renamed', () => {
-  const owned: ReadonlySet<string> = new Set(['tan', 'arcsin'])
+test('a user function keeps its name where it is called', () => {
+  const owned = userFunctions('tan', 'arcsin')
   assert.equal(translate('tan(x)', 'deg', owned).text, 'tan(x)')
   assert.equal(
     translate('arcsin(0.5) + asin(0.5)', 'deg', owned).text,
@@ -113,18 +125,33 @@ test('a radian callback is written with _rad so that it reads as radian in degre
 })
 
 test('a callback whose name the user owns is left alone when pasted in degree mode', () => {
-  assert.equal(radianCallsText('map([y, 60], sin)', new Set(['sin'])), 'map([y, 60], sin)')
+  assert.equal(radianCallsText('map([y, 60], sin)', variables('sin')), 'map([y, 60], sin)')
 })
 
 test('a radian call whose name the user owns is left alone when pasted in degree mode', () => {
-  const owned: ReadonlySet<string> = new Set(['arcsin'])
+  const owned = userFunctions('arcsin')
   assert.equal(radianCallsText('arcsin(0.5) + sin(1)', owned), 'arcsin(0.5) + sin_rad(1)')
-  assert.equal(radianCallsText('arcsin(0.5)', new Set()), 'arcsin_rad(0.5)')
+  assert.equal(radianCallsText('arcsin(0.5)', none), 'arcsin_rad(0.5)')
 })
 
 test('a radian call is marked even when the user owns a function named with its _rad', () => {
-  const owned: ReadonlySet<string> = new Set(['sin_rad'])
+  const owned = userFunctions('sin_rad')
   assert.deepEqual(radianCallMarks('sin(2) + sin_rad(3)', owned), [true, false])
+})
+
+test('a variable does not keep a trigonometric name where it is called', () => {
+  assert.equal(translate('sin(30)', 'deg', variables('sin')).text, 'sin_deg(30)')
+  assert.equal(translate('arcsin(0.5)', 'deg', variables('arcsin')).text, 'asin_deg(0.5)')
+})
+
+test('a variable keeps a trigonometric name where it is passed as a callback', () => {
+  assert.equal(translate('map([30], sin)', 'deg', variables('sin')).text, 'map([30], sin)')
+})
+
+test('a variable does not own a called radian name when a result is written _rad', () => {
+  const owned = variables('a', 'sin')
+  assert.deepEqual(radianCallMarks('sin(a) + max(a, sin)', owned), [true])
+  assert.equal(radianCallsText('sin(a) + max(a, sin)', owned), 'sin_rad(a) + max(a, sin)')
 })
 
 test('a radian callback is marked like a radian call, since its tex has a trigonometric head', () => {
@@ -132,14 +159,21 @@ test('a radian callback is marked like a radian call, since its tex has a trigon
 })
 
 test('a callback the user owns is not marked', () => {
-  assert.deepEqual(radianCallMarks('map([y, 60], sin)', new Set(['sin'])), [])
+  assert.deepEqual(radianCallMarks('map([y, 60], sin)', variables('sin')), [])
 })
 
 test('a parameter named as a trigonometric function is left alone when pasted in degree mode', () => {
-  const owned: ReadonlySet<string> = new Set(['a', 'sin'])
+  const owned = variables('a', 'sin')
   assert.equal(radianCallsText('f(a, sin) = max(a, sin)', owned), 'f(a, sin) = max(a, sin)')
 })
 
 test('a call the user owns is not marked as radian', () => {
-  assert.deepEqual(radianCallMarks('sin(2) + cos_rad(3)', new Set(['sin'])), [false, true])
+  assert.deepEqual(radianCallMarks('sin(2) + cos_rad(3)', userFunctions('sin')), [false, true])
+})
+
+test('a trigonometric name with a _rad or _deg suffix is reserved', () => {
+  for (const name of ['sin_rad', 'sin_deg', 'arcsin_rad', 'atan2_deg', 'arccot_rad'])
+    assert.equal(isReservedTrigName(name), true, name)
+  for (const name of ['sin', 'sin_radian', 'mysin_rad', 'x_rad', 'sin_degx'])
+    assert.equal(isReservedTrigName(name), false, name)
 })
