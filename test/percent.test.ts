@@ -62,3 +62,27 @@ test('an exponent is part of the number a percent word takes', () => {
   assert.equal(typedText('1e-2% off 80', {}).text, '(1 - 1e-2/100) * 80')
   assert.equal(typedText('2.5E+1% of 80', {}).text, '2.5E+1/100 * 80')
 })
+
+test('a leading minus belongs to the discount literal of an off percent', () => {
+  assert.equal(typedText('-20% off 100', {}).text, '(1 - (-20)/100) * 100')
+})
+
+test('a leading plus belongs to the discount literal of an off percent', () => {
+  assert.equal(typedText('+20% off 100', {}).text, '(1 - (+20)/100) * 100')
+})
+
+test('a sign after an operator or separator belongs to the discount literal', () => {
+  assert.equal(typedText('2 * -20% off 100', {}).text, '2 * (1 - (-20)/100) * 100')
+  assert.equal(typedText('f(-20% off 100)', {}).text, 'f((1 - (-20)/100) * 100)')
+  assert.equal(typedText('y = - 20% off 100', {}).text, 'y = (1 - (-20)/100) * 100')
+  assert.equal(typedText('1 + -20% off 100', {}).text, '1 + (1 - (-20)/100) * 100')
+})
+
+test('a minus after a number or name stays binary', () => {
+  assert.equal(typedText('200 - 20% off 100', {}).text, '200 - (1 - 20/100) * 100')
+  assert.equal(typedText('x-20% off 100', {}).text, 'x-(1 - 20/100) * 100')
+})
+
+test('a sign on a percent of is left as a separate sign', () => {
+  assert.equal(typedText('-20% of 100', {}).text, '-20/100 * 100')
+})

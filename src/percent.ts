@@ -25,12 +25,41 @@ interface Placed {
 const PERCENT_WORDS =
   /(?<![\w.])(?<!\d[eE][+-])((?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?)\s*%\s*off\b\s*(?=[\w@.(+-])|\s*%\s*of\b\s*(?=[\w@.(+-])|\s*%\s*(of|off)\b(?!\s*[\w@.(+-])/g
 
+// A unary sign starts an operand: at the start of the input, or after one of these with optional spaces.
+const OPERAND_START = /(?:^|[(,=*/+-])\s*$/
+
+/** The sign in front of a number when it is unary, so it belongs to that number; undefined for a binary sign. */
+function unarySign(
+  input: string,
+  numberStart: number,
+): { readonly start: number; readonly symbol: string } | undefined {
+  const sign = /[+-]\s*$/.exec(input.slice(0, numberStart))
+  if (sign === null || !OPERAND_START.test(input.slice(0, sign.index))) return undefined
+  return { start: sign.index, symbol: sign[0][0] }
+}
+
+/** `N% off`: a unary sign in front of N is part of the discount, so `-20% off 100` is 120. */
+function discountEdit(
+  input: string,
+  found: { readonly start: number; readonly end: number; readonly literal: string },
+): Edit {
+  const sign = unarySign(input, found.start)
+  if (sign === undefined)
+    return { start: found.start, end: found.end, text: `(1 - ${found.literal}/100) * ` }
+  return {
+    start: sign.start,
+    end: found.end,
+    text: `(1 - (${sign.symbol}${found.literal})/100) * `,
+  }
+}
+
 /** The edit that reads one percent word match, or none when the name is a variable with nothing after it. */
 function editFor(match: RegExpExecArray, vars: Vars): Edit | undefined {
   const [whole, literal, bare] = match
   const start = match.index
   const end = start + whole.length
-  if (literal !== undefined) return { start, end, text: `(1 - ${literal}/100) * ` }
+  if (literal !== undefined) return discountEdit(match.input, { start, end, literal })
+
   if (bare === undefined) return { start, end, text: '/100 * ' }
   if (Object.hasOwn(vars, bare)) return undefined
   throw Object.assign(new Error(`A percent needs a number after ${bare}`), {
