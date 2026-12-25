@@ -1,3 +1,11 @@
+## Degrees or radians (#59)
+
+- `sin(30)` is the sine of 30 radians, as before. A switch on the Calc and Graph tabs, and a row in Settings, reads sin, cos, tan, sec, csc, cot and their inverses in degrees instead: `sin(30)` is 0.5, and `asin(0.5)` is 30.
+- In degree mode `sin(30 deg)` and `sin(pi rad)` still mean what their units say.
+- Results, variables, functions and `ans` keep their meaning when the switch changes: a definition or result typed in degrees stays in degrees, and a plotted result stays in radians.
+- A curve you typed follows the switch and redraws when it changes. A curve from a calculation does not.
+- The input echo shows degree functions with a degree subscript, such as sin with a subscript deg.
+
 ## Factor and expand (#58)
 
 - `factor(x^2-1)` gives `(x - 1) * (x + 1)`, and `factor(x^2-0.25)` gives `(x - 0.5) * (x + 0.5)`.

@@ -10,14 +10,18 @@ import {
 } from '../engine.ts'
 import {
   canonicalCurve,
+  effectiveRead,
+  effectiveSource,
   isStepChoice,
   plan,
+  readError,
   type Curve,
   type Point,
   type StepChoice,
 } from '../graph.ts'
 import { typedText } from '../percent.ts'
 import { useCalcStore } from './calc.ts'
+import { useSettingsStore } from './settings.ts'
 
 const KEY = 'summelier:graph'
 const MAX_HISTORY = 200
@@ -26,6 +30,8 @@ const COLORS = ['#3b6fd4', '#d4553b', '#2f9e6e', '#9b59d0', '#d4a017', '#2a9bb5'
 export interface Plotted {
   src: string
   color: string
+  /** A result of the calculator, already in radians: it is drawn the same whatever the angle setting. */
+  fixed?: boolean
   /** The interval shaded between this curve and the x axis, when it is a definite integral's integrand. */
   area?: Interval
 }
@@ -54,9 +60,12 @@ const detailsFrom = (value: unknown): Details => {
   }
 }
 
-/** A saved curve keeps its shade only when the shade is well formed. */
-const restoredCurve = (c: Plotted): Plotted =>
-  isInterval(c.area) ? c : { src: c.src, color: c.color }
+/** A saved curve keeps its shade only when the shade is well formed, and its fixed mark. */
+const restoredCurve = (c: Plotted): Plotted => {
+  const plain: Plotted =
+    c.fixed === true ? { src: c.src, color: c.color, fixed: true } : { src: c.src, color: c.color }
+  return isInterval(c.area) ? { ...plain, area: c.area } : plain
+}
 
 function load() {
   try {
@@ -88,6 +97,25 @@ export const useGraphStore = defineStore('graph', () => {
   const error = ref('')
   /** Points the graph should bring into view, from a solve's plot; cleared once the view has moved to them. */
   const reveal = ref<Point[]>()
+  const settings = useSettingsStore()
+
+  /** The source a curve is drawn from: its trigonometric names read in the angle setting, unless it is fixed. */
+  const sourceOf = (curve: Pick<Plotted, 'src' | 'fixed'>) =>
+    effectiveSource(curve, settings.angle, calc.vars)
+
+  /** Adds a curve that can be drawn, with the next free colour; one that cannot is reported, not added. */
+  function pushCurve(curve: Omit<Plotted, 'color'>) {
+    const read = effectiveRead(curve, settings.angle, calc.vars)
+    try {
+      plan(read.text, calc.scope())
+    } catch (e) {
+      error.value = readError(e, read)
+      return
+    }
+    const used = new Set(curves.value.map((c) => c.color))
+    const color = COLORS.find((c) => !used.has(c)) ?? COLORS[curves.value.length % COLORS.length]
+    curves.value.push({ ...curve, color })
+  }
 
   function add(input: string) {
     let src: string
@@ -102,15 +130,7 @@ export const useGraphStore = defineStore('graph', () => {
       error.value = `Run ${command} on the Calc tab`
       return
     }
-    try {
-      plan(src, calc.scope())
-    } catch (e) {
-      error.value = (e as Error).message
-      return
-    }
-    const used = new Set(curves.value.map((c) => c.color))
-    const color = COLORS.find((c) => !used.has(c)) ?? COLORS[curves.value.length % COLORS.length]
-    curves.value.push({ src, color })
+    pushCurve({ src })
   }
 
   /**
@@ -132,18 +152,18 @@ export const useGraphStore = defineStore('graph', () => {
     }
   }
 
-  /** Shades the area under a plotted curve, found by its own text so that its spacing does not matter. */
+  /** Shades the area under a plotted curve, found by its drawn source so that its spacing does not matter. */
   function shadeCurve(src: string, area: Interval) {
     const key = canonicalCurve(src, calc.vars)
-    const curve = curves.value.find((c) => canonicalCurve(c.src, calc.vars) === key)
+    const curve = curves.value.find((c) => canonicalCurve(sourceOf(c), calc.vars) === key)
     if (curve) curve.area = area
   }
 
   /** The roots as points on the curve, where it is drawn; a root it is not drawn at is not asked for. */
-  function revealRoots(src: string, roots: readonly number[]) {
+  function revealRoots(curveSource: Pick<Plotted, 'src' | 'fixed'>, roots: readonly number[]) {
     let curve: Curve
     try {
-      curve = plan(src, calc.scope())
+      curve = plan(sourceOf(curveSource), calc.scope())
     } catch (e) {
       error.value = (e as Error).message
       return
@@ -163,12 +183,14 @@ export const useGraphStore = defineStore('graph', () => {
     error.value = ''
     for (const src of srcs) {
       const key = canonicalCurve(src, calc.vars)
-      if (!curves.value.some((c) => canonicalCurve(c.src, calc.vars) === key)) add(src)
+      const existing = curves.value.find((c) => canonicalCurve(sourceOf(c), calc.vars) === key)
+      if (existing) Object.assign(existing, { src, fixed: true })
+      else pushCurve({ src, fixed: true })
     }
     const [first] = srcs
     if (first === undefined) return
     if (shown.area) shadeCurve(first, shown.area)
-    if (shown.roots?.length) revealRoots(first, shown.roots)
+    if (shown.roots?.length) revealRoots({ src: first, fixed: true }, shown.roots)
   }
 
   const clearReveal = () => (reveal.value = undefined)
@@ -199,6 +221,7 @@ export const useGraphStore = defineStore('graph', () => {
     history,
     step,
     details,
+    sourceOf,
     error,
     reveal,
     clearReveal,

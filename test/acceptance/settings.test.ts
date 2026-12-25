@@ -31,6 +31,7 @@ test('the storeSolutions setting survives a reload', async () => {
     storeSolutions: true,
     pasteForm: 'name',
     showHints: true,
+    angle: 'rad',
     leader: DEFAULT_LEADER,
     commandKeys: defaultKeys(),
   })
@@ -50,6 +51,7 @@ test('turning the setting off persists as off', async () => {
     storeSolutions: false,
     pasteForm: 'name',
     showHints: true,
+    angle: 'rad',
     leader: DEFAULT_LEADER,
     commandKeys: defaultKeys(),
   })
@@ -104,6 +106,7 @@ test('the paste form survives a reload', async () => {
     storeSolutions: false,
     pasteForm: 'body',
     showHints: true,
+    angle: 'rad',
     leader: DEFAULT_LEADER,
     commandKeys: defaultKeys(),
   })

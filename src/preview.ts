@@ -10,6 +10,7 @@ import {
   type Vars,
 } from './engine.ts'
 import { parsesTex } from './tex.ts'
+import type { Angle } from './degrees.ts'
 
 /** What the input shows while typed, as a history entry does: its typeset input, and its result when it has one. */
 export type Preview = Pick<Entry, 'inputTex' | 'numeric' | 'symbolic' | 'symbolicTex'>
@@ -54,18 +55,18 @@ interface Completion {
 
 // ponytail: runs on the main thread, so a huge matrix or a long sum can stall typing; move it to a web worker if that shows up
 /** What `input` shows while typed, or null when it has no typeset form, is a half-typed exponent, or has several statements. */
-export function preview(input: string, vars: Vars): Preview | null {
+export function preview(input: string, vars: Vars, angle: Angle = 'rad'): Preview | null {
   if (input.length > MAX_CHARS || !HAS_LETTER_OR_DIGIT.test(input) || COMMENT.test(input))
     return null
   if (HALF_EXPONENT.test(input)) return null
   if (splitStatements(input).length !== 1) return null
-  const completion = typesetCompleted(input, vars)
+  const completion = typesetCompleted(input, vars, angle)
   // KaTeX draws what it cannot parse in red, so only tex it parses is shown
   if (completion === null || !parsesTex(completion.tex)) return null
   const { tex: inputTex, completed } = completion
   if (completed || hasEquation(input) || RANDOM_CALL.test(input) || commandIn(input, vars))
     return { inputTex, ...NO_RESULT }
-  return { inputTex, ...valueOf(input, vars) }
+  return { inputTex, ...valueOf(input, vars, angle) }
 }
 
 /**
@@ -84,13 +85,13 @@ function boxName(input: string): string {
 }
 
 /** The tex of `input` with an empty box where something is missing, or null when it cannot be typeset even so. */
-function typesetCompleted(input: string, vars: Vars): Completion | null {
+function typesetCompleted(input: string, vars: Vars, angle: Angle): Completion | null {
   const box = boxName(input)
   let text = closeBrackets(fillEmptySides(input, box), box)
   for (let repairs = 0; repairs <= MAX_REPAIRS; repairs++) {
     try {
       // the box is a name, so it may come italic as \mathit{box}, and is replaced either way
-      const tex = typesetInput(text, vars).replace(
+      const tex = typesetInput(text, vars, angle).replace(
         new RegExp(`\\s*(?:\\\\mathit\\{${box}\\}|${box})`, 'g'),
         ' \\square',
       )
@@ -163,10 +164,10 @@ function padRow(text: string, missing: number, box: string): string | null {
 }
 
 /** The value of a complete input, or nothing when it has no value of its own to show beside its typeset input. */
-function valueOf(input: string, vars: Vars): Omit<Preview, 'inputTex'> {
+function valueOf(input: string, vars: Vars, angle: Angle): Omit<Preview, 'inputTex'> {
   let result: Result
   try {
-    result = calculate(input, vars)
+    result = calculate(input, vars, false, angle)
   } catch {
     return NO_RESULT // an incomplete or invalid input is not an error to show while typing
   }

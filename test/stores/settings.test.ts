@@ -53,6 +53,7 @@ test('a payload saved before showHints existed is written in full on the next sa
     storeSolutions: false,
     pasteForm: 'body',
     showHints: true,
+    angle: 'rad',
     leader: ',,',
     commandKeys: { paste: 'p', search: '/', clear: 'c', remove: 'd' },
   })
@@ -73,6 +74,7 @@ test('a legacy payload saved before showHints existed is written in full on the 
     storeSolutions: false,
     pasteForm: 'body',
     showHints: true,
+    angle: 'rad',
     leader: ',,',
     commandKeys: { paste: 'p', search: '/', clear: 'c', remove: 'd' },
   })
@@ -85,6 +87,7 @@ test('changes are saved and restored', async () => {
     storeSolutions: true,
     pasteForm: 'name',
     showHints: true,
+    angle: 'rad',
     leader: ',,',
     commandKeys: { paste: 'p', search: '/', clear: 'c', remove: 'd' },
   })
@@ -114,6 +117,7 @@ test('the paste form is saved and restored', async () => {
     storeSolutions: false,
     pasteForm: 'def',
     showHints: true,
+    angle: 'rad',
     leader: ',,',
     commandKeys: { paste: 'p', search: '/', clear: 'c', remove: 'd' },
   })
@@ -264,4 +268,30 @@ test('resetKeyboard restores the default leader and keys', async () => {
   await nextTick()
   assert.equal(settings.leader, ',,')
   assert.equal(settings.commandKeys.paste, 'p')
+})
+
+test('angles are in radians by default', () => {
+  assert.equal(useSettingsStore().angle, 'rad')
+})
+
+test('a degree setting is saved and restored', async () => {
+  useSettingsStore().angle = 'deg'
+  await nextTick()
+  assert.equal(JSON.parse(saved.get(KEY) ?? '{}').angle, 'deg')
+
+  setActivePinia(createPinia()) // a fresh "page load"
+  assert.equal(useSettingsStore().angle, 'deg')
+})
+
+test('an angle that is not radians or degrees falls back to radians', () => {
+  saved.set(KEY, JSON.stringify({ angle: 'grad' }))
+  assert.equal(useSettingsStore().angle, 'rad')
+})
+
+test('toggleAngle flips between radians and degrees', () => {
+  const settings = useSettingsStore()
+  settings.toggleAngle()
+  assert.equal(settings.angle, 'deg')
+  settings.toggleAngle()
+  assert.equal(settings.angle, 'rad')
 })

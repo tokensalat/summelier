@@ -253,3 +253,31 @@ test('a number times a @ unit is a Quantity, and a bare letter is a plain symbol
 test('a @ unit converts to the unit it names', () => {
   assert.deepEqual(toJson('5 cm to @m'), ['UnitConvert', ['Quantity', 5, 'cm'], 'm'])
 })
+
+const degreesValue = (source: string) => Number(boxed(source).N().toString())
+
+test('a degree function reads its argument in degrees for Compute Engine', () => {
+  assert.equal(boxed('sin_deg(30)').simplify().toString(), '1/2')
+  assert.equal(boxed('cos_deg(60)').simplify().toString(), '1/2')
+  assert.equal(boxed('tan_deg(45)').simplify().toString(), '1')
+})
+
+test('an inverse degree function gives its answer in degrees for Compute Engine', () => {
+  assert.ok(Math.abs(degreesValue('asin_deg(1/2)') - 30) < 1e-9)
+  assert.ok(Math.abs(degreesValue('acos_deg(1/2)') - 60) < 1e-9)
+  assert.ok(Math.abs(degreesValue('atan_deg(1)') - 45) < 1e-9)
+})
+
+test('the other degree functions convert to their radian forms', () => {
+  assert.ok(Math.abs(degreesValue('sec_deg(60)') - 2) < 1e-9)
+  assert.ok(Math.abs(degreesValue('csc_deg(30)') - 2) < 1e-9)
+  assert.ok(Math.abs(degreesValue('cot_deg(45)') - 1) < 1e-9)
+  assert.ok(Math.abs(degreesValue('asec_deg(2)') - 60) < 1e-9)
+  assert.ok(Math.abs(degreesValue('acsc_deg(2)') - 30) < 1e-9)
+  assert.ok(Math.abs(degreesValue('acot_deg(1)') - 45) < 1e-9)
+  assert.ok(Math.abs(degreesValue('atan2_deg(1, 1)') - 45) < 1e-9)
+})
+
+test('the radian functions are unchanged for Compute Engine', () => {
+  assert.deepEqual(toJson('sin(x)'), ['Sin', 'x'])
+})

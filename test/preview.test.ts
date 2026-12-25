@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { calculate, typesetInput } from '../src/engine.ts'
+import { numberText } from '../src/math.ts'
 import { isEditOf, owedClosers, preview } from '../src/preview.ts'
 
 // spaces are dropped, since they differ between the typesetter and what reads the same
@@ -365,4 +366,15 @@ test('a command shows its typeset form and no result, since CAS can be slow whil
 
 test('a result with e as a constant shows its exact result', () => {
   assert.notEqual(preview('exp(x)', {})?.symbolicTex, '')
+})
+
+test('a preview in degree mode reads a trigonometric name in degrees', () => {
+  const shown = preview('sin(30)', {}, 'deg')
+  assert.equal(shown?.numeric, '0.5')
+  assert.match(shown?.inputTex ?? '', /\\sin_\{\\mathrm\{deg\}\}/)
+})
+
+test('a preview in radian mode reads a trigonometric name in radians', () => {
+  assert.equal(preview('sin(30)', {}, 'rad')?.numeric, numberText(Math.sin(30), 14))
+  assert.equal(preview('sin(30)', {})?.numeric, numberText(Math.sin(30), 14))
 })

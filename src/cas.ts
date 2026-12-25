@@ -462,16 +462,66 @@ export function roundedRoot(root: Expression): Expression {
  * with its quotes on unknown names taken off, when it cannot.
  */
 export function symbolicText(value: Expression): string {
-  const json = value.json
+  const shown = foldedExpression(value)
+  const json = shown.json
   if (typeof json === 'string' && Object.hasOwn(INFINITY_TEXT, json)) return INFINITY_TEXT[json]
   const text = mathText(json)
-  return text !== undefined && isEvaluable(text) ? text : unquoteNames(value.toString())
+  return text !== undefined && isEvaluable(text) ? text : unquoteNames(shown.toString())
+}
+
+/** The expression with its inverse-in-degrees products folded, so its text and its TeX agree. */
+export function foldedExpression(value: Expression): Expression {
+  const json = value.json
+  const folded = foldInexactPi(json)
+  return folded === json ? value : engine.expr(folded)
+}
+
+/** A number as Compute Engine holds it: a double, or a long decimal written as { num } to keep its digits. */
+type NumberLeaf = number | { num: string }
+const numberLeaf = (json: unknown): json is NumberLeaf =>
+  typeof json === 'number' || (typeof json === 'object' && json !== null && 'num' in json)
+const isInexact = (leaf: NumberLeaf): boolean =>
+  !Number.isInteger(typeof leaf === 'number' ? leaf : Number(leaf.num))
+
+/** The leaves of an expression that are not heads: numbers and symbol names. */
+function leavesOf(json: unknown): unknown[] {
+  if (!Array.isArray(json)) return [json]
+  return json.slice(1).flatMap((arg) => leavesOf(arg))
+}
+
+/**
+ * A product or quotient with no variable in it, that holds an inexact decimal and pi, as Compute Engine writes
+ * an inverse of a decimal in degrees: its value is the number it stands for, so it folds to that number.
+ */
+function foldsToNumber(json: MathJsonExpression): boolean {
+  if (!Array.isArray(json) || (json[0] !== 'Multiply' && json[0] !== 'Divide')) return false
+  const leaves = leavesOf(json)
+  return (
+    leaves.includes('Pi') &&
+    leaves.every((leaf) => leaf === 'Pi' || numberLeaf(leaf)) &&
+    leaves.some((leaf) => numberLeaf(leaf) && isInexact(leaf))
+  )
+}
+
+/** The expression with each such product or quotient folded to its number, from the inside out. */
+function foldInexactPi(json: MathJsonExpression): MathJsonExpression {
+  if (!Array.isArray(json)) return json
+  const [head, ...args] = json as [string, ...MathJsonExpression[]]
+  const folded = args.map(foldInexactPi)
+  const node: MathJsonExpression = folded.every((arg, i) => arg === args[i])
+    ? json
+    : [head, ...folded]
+  if (!foldsToNumber(node)) return node
+  const value = engine.expr(node).N().json
+  if (!numberLeaf(value)) return node
+  return roundNumber(typeof value === 'number' ? value : Number(value.num), RESULT_DIGITS)
 }
 
 function exactOf(value: Expression): Exact {
+  const shown = foldedExpression(value)
   return {
-    symbolic: symbolicText(value),
-    latex: value.toLatex({ digitGroupSeparator: '' }),
+    symbolic: symbolicText(shown),
+    latex: shown.toLatex({ digitGroupSeparator: '' }),
     numeric: numericText(value),
   }
 }

@@ -138,3 +138,40 @@ test('every typeset form parses with KaTeX', () => {
     assert.ok(parsesTex(typeset(parse(input), new Set(), 'auto')), input)
   }
 })
+
+test('a degree function is typeset with a degree subscript', () => {
+  assert.equal(texOf('sin_deg(x)'), '\\sin_{\\mathrm{deg}}\\left(x\\right)')
+  assert.equal(texOf('cos_deg(30)'), '\\cos_{\\mathrm{deg}}\\left(30\\right)')
+})
+
+test('an inverse degree function is typeset with a power of -1 and the degree subscript', () => {
+  assert.equal(texOf('asin_deg(x)'), '\\sin^{-1}_{\\mathrm{deg}}\\left(x\\right)')
+  assert.equal(texOf('atan_deg(1)'), '\\tan^{-1}_{\\mathrm{deg}}\\left(1\\right)')
+})
+
+test('every degree function typesets to TeX that parses', () => {
+  const names = [
+    'sin_deg',
+    'cos_deg',
+    'tan_deg',
+    'sec_deg',
+    'csc_deg',
+    'cot_deg',
+    'asin_deg',
+    'acos_deg',
+    'atan_deg',
+  ]
+  for (const name of [...names, 'asec_deg', 'acsc_deg', 'acot_deg']) {
+    assert.ok(parsesTex(typeset(parse(`${name}(x)`), new Set())), name)
+  }
+  assert.ok(parsesTex(typeset(parse('atan2_deg(y, x)'), new Set())))
+})
+
+test('a radian trigonometric name keeps its own typesetting', () => {
+  assert.equal(texOf('sin(x)'), '\\sin\\left(x\\right)')
+})
+
+test('a radian name is written as its radian function with the rad subscript', () => {
+  assert.equal(texOf('sin_rad(x)'), '\\sin_{\\mathrm{rad}}\\left(x\\right)')
+  assert.equal(texOf('asin_rad(0.5)'), '\\sin^{-1}_{\\mathrm{rad}}\\left(0.5\\right)')
+})

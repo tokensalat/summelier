@@ -24,6 +24,8 @@ import { editorKeyAction, finderKeyAction, finderRows } from './keys'
 import { labelOf, poolFor } from './completion'
 import { useCompletion } from './useCompletion'
 import { usePreview } from './usePreview'
+import AngleToggle from './AngleToggle.vue'
+import { radianCallsText } from './degrees.ts'
 import { KEYROW, insertAtSelection, type MathKey } from './keyrow'
 import {
   COMMANDS,
@@ -113,10 +115,13 @@ const PASTE_FORM_OPTIONS: readonly { form: PasteForm; label: string }[] = [
 ]
 
 // Ctrl/Cmd replaces the entire input rather than appending
+// in degree mode a radian call is pasted as its _rad name, so that it reads back in radians
+const pasted = (text: string) => (settings.angle === 'deg' ? radianCallsText(text) : text)
+
 function insert(name: string, form: PasteForm, replace = false) {
   cancelCommand()
   const cur = replace ? '' : readField()
-  writeField(joinPaste(cur, form, pasteText(store.vars, name, form)))
+  writeField(joinPaste(cur, form, pasted(pasteText(store.vars, name, form))))
   field.value?.focus()
 }
 
@@ -277,7 +282,7 @@ const handleFor = (name: string) => handleOf(names.value.indexOf(name))
 function pasteHandle(handle: string, form: PasteForm) {
   const name = nameAtHandle(names.value, handle)
   if (name === undefined) return
-  const piece = pasteText(store.vars, name, form)
+  const piece = pasted(pasteText(store.vars, name, form))
   editAtCaret((text, start, end) => pasteAt(text, start, end, form, piece))
 }
 
@@ -490,11 +495,11 @@ const {
 const chipRow = useTemplateRef('chipRow')
 
 // the result of the input, shown before Enter; only on the Calc tab, with no command or finder open
-const { shown: preview } = usePreview(
-  input,
-  () => store.scope(),
-  () => onCalc.value && cmd.value === null && search.value === null,
-)
+const { shown: preview } = usePreview(input, {
+  scope: () => store.scope(),
+  wanted: () => onCalc.value && cmd.value === null && search.value === null,
+  angle: () => settings.angle,
+})
 
 // the chosen chip is scrolled into the row, which scrolls sideways rather than wrapping
 watch(chosen, (index) => {
@@ -697,7 +702,7 @@ onMounted(() => field.value?.focus())
                   class="out recall-result"
                   :aria-label="`Insert result ${exactResultPiece(e)}`"
                   @pointerdown="pressHistory"
-                  @click="tap($event, resultInsert(exactResultPiece(e)))"
+                  @click="tap($event, resultInsert(pasted(exactResultPiece(e))))"
                   v-html="renderFullSizeTex(e.symbolicTex)"
                 />
                 <div v-else class="out" v-html="renderFullSizeTex(e.symbolicTex)" />
@@ -831,6 +836,16 @@ Keys:
             <option v-for="option in PASTE_FORM_OPTIONS" :key="option.form" :value="option.form">
               {{ option.label }}
             </option>
+          </select>
+        </label>
+        <label class="setting">
+          <span>
+            <strong>Angle unit</strong>
+            <small>Whether sin, cos and tan read a typed number as radians or degrees.</small>
+          </span>
+          <select v-model="settings.angle">
+            <option value="rad">Radians</option>
+            <option value="deg">Degrees</option>
           </select>
         </label>
         <section class="keymap">
@@ -1050,7 +1065,7 @@ Keys:
           ref="field"
           v-model="input"
           rows="1"
-          :placeholder="onGraph ? 'f(x) = x^2   or   a*x^2' : ''"
+          :placeholder="onGraph ? 'f(x) = x^2' : ''"
           autocomplete="off"
           autocapitalize="off"
           autocorrect="off"
@@ -1071,6 +1086,7 @@ Keys:
         <button type="submit" aria-label="Enter" title="Enter (Shift+Enter for a new line)">
           ↵
         </button>
+        <AngleToggle />
         <button
           type="button"
           class="clear"
@@ -1104,7 +1120,7 @@ Keys:
         @click="pickForm(option.form)"
       >
         {{ option.label }}
-        <code>{{ pasteText(store.vars, menu.name, option.form) }}</code>
+        <code>{{ pasted(pasteText(store.vars, menu.name, option.form)) }}</code>
       </button>
     </div>
 

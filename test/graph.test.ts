@@ -2,9 +2,10 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
   canonicalCurve,
+  curveLabel,
   distinctCurves,
   drawable,
-  curveLabel,
+  effectiveSource,
   gridLines,
   gridPointOn,
   gridStep,
@@ -24,10 +25,10 @@ import {
   trace,
   traceFields,
   traceReadout,
-  viewIncluding,
   type Point,
   type Rect,
   type Sampler,
+  viewIncluding,
 } from '../src/graph.ts'
 
 test('free names other than x become sliders', () => {
@@ -855,4 +856,13 @@ test('brackets around a stored function name are kept, since (f) is not the func
 test('a view that already shows the points is left as it is, even when the axis is off screen', () => {
   const view = { cx: 0, cy: 5, s: 40 }
   assert.equal(viewIncluding(view, [[0, 4]], FRAME), view)
+})
+
+test('a typed curve is read in the angle setting: its trigonometric names are degrees in degree mode', () => {
+  assert.equal(effectiveSource({ src: 'sin(x)' }, 'rad'), 'sin(x)')
+  assert.equal(effectiveSource({ src: 'sin(x)' }, 'deg'), 'sin_deg(x)')
+})
+
+test('a fixed curve, a result in radians, is never read in degrees', () => {
+  assert.equal(effectiveSource({ src: 'sin(x)', fixed: true }, 'deg'), 'sin(x)')
 })

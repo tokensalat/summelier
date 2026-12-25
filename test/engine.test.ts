@@ -9,7 +9,8 @@ import {
   typesetInput,
   withAns,
 } from '../src/engine.ts'
-import { evaluate, formatValue } from '../src/math.ts'
+import { radianCallsText } from '../src/degrees.ts'
+import { evaluate, formatValue, numberText } from '../src/math.ts'
 import { parsesTex } from '../src/tex.ts'
 
 test('definitions are stored and used by later input', () => {
@@ -1711,4 +1712,220 @@ test('factor with no variable gives the example to write', () => {
     () => calculate('factor(60)', {}),
     (e: Error & { hint?: string }) => /e\.g\. factor\(x\^2-1\)/.test(e.hint ?? ''),
   )
+})
+// the calculator in degree mode, with `vars` as the input is typed against
+const inDegrees = (input: string, vars = {}) => calculate(input, vars, false, 'deg')
+
+test('radians stay the default: sin(30) is the sine of 30 radians', () => {
+  assert.equal(calculate('sin(30)', {}).numeric, numberText(Math.sin(30), 14))
+  assert.equal(calculate('sin(30)', {}, false, 'rad').numeric, numberText(Math.sin(30), 14))
+})
+
+test('in degree mode a trigonometric name takes its argument in degrees', () => {
+  assert.equal(inDegrees('sin(30)').numeric, '0.5')
+  assert.equal(inDegrees('sin(30)').symbolic, '1/2')
+  assert.equal(inDegrees('cos(60)').numeric, '0.5')
+  assert.equal(inDegrees('tan(45)').numeric, '1')
+})
+
+test('in degree mode an inverse trigonometric name gives degrees', () => {
+  assert.equal(inDegrees('asin(0.5)').numeric, '30')
+  assert.equal(inDegrees('arccos(0.5)').numeric, '60')
+  assert.equal(inDegrees('atan2(1, 1)').numeric, '45')
+})
+
+test('in degree mode an angle unit is respected', () => {
+  assert.equal(inDegrees('sin(30 deg)').numeric, '0.5')
+  assert.ok(Math.abs(Number(inDegrees('sin(pi rad)').numeric)) < 1e-12)
+})
+
+test('in degree mode a hyperbolic name is still radian', () => {
+  assert.equal(inDegrees('sinh(1)').numeric, numberText(Math.sinh(1), 14))
+})
+
+test('in degree mode a solve gives every degree angle in the range', () => {
+  assert.equal(inDegrees('sin(x) = 1/2').symbolic, 'x in {30, 150}')
+  assert.equal(calculate('sin(x) = 1/2', {}).kind, 'eq')
+})
+
+test('in degree mode a derivative is in degrees: its value at 0 is pi/180', () => {
+  const { symbolic } = inDegrees('diff(sin(x), x)')
+  assert.ok(Math.abs(Number(calculate(symbolic, { x: '0' }).numeric) - Math.PI / 180) < 1e-12)
+})
+
+test('a definition typed in degree mode keeps its degrees when the mode changes', () => {
+  const { define } = inDegrees('f(x) = sin(x)')
+  assert.equal(define?.expr, 'f(x) = sin_deg(x)')
+  const vars = { f: define?.expr ?? '' }
+  assert.equal(calculate('f(30)', vars, false, 'rad').numeric, '0.5')
+})
+
+test('a stored value typed in degree mode is still degrees after the mode changes', () => {
+  const { define } = inDegrees('a = sin(30)')
+  const vars = { a: define?.expr ?? '' }
+  assert.equal(calculate('a', vars, false, 'rad').numeric, '0.5')
+})
+
+test('a result typed in degree mode is still degrees when ans is read in radians', () => {
+  const { ans } = inDegrees('sin(30)')
+  assert.equal(calculate('ans*2', { ans: ans ?? '' }, false, 'rad').numeric, '1')
+})
+
+test('a degree error points at the typed character, past the names the translation lengthened', () => {
+  // sin_deg(30) is longer than sin(30) by one letter, so the bracket after 30 is one character later in the translation
+  assert.throws(() => inDegrees('sin(30) + )'), { pos: 10 })
+})
+
+test('typesetInput shows a degree function with its degree subscript', () => {
+  assert.match(typesetInput('sin(30)', {}, 'deg'), /\\sin_\{\\mathrm\{deg\}\}/)
+  assert.doesNotMatch(typesetInput('sin(30)', {}, 'rad'), /deg/)
+})
+
+// what the calculator shows for `input` in `angle`, or the message it fails with
+const outcomeOf = (input: string, angle: 'rad' | 'deg') => {
+  try {
+    const { numeric, symbolic } = calculate(input, {}, false, angle)
+    return { numeric, symbolic }
+  } catch (e) {
+    return { error: (e as Error).message }
+  }
+}
+
+test('a unit named like a trigonometric name still converts in degree mode', () => {
+  assert.deepEqual(outcomeOf('90 sec to min', 'deg'), outcomeOf('90 sec to min', 'rad'))
+  assert.equal(inDegrees('90 sec to min').numeric, '1.5 min')
+})
+
+test('a wrong number of arguments is reported as in radian mode', () => {
+  for (const input of ['sin(1,2)', 'sin()', 'atan2(1)', 'sin(1,2) + 3 cm']) {
+    assert.deepEqual(outcomeOf(input, 'deg'), outcomeOf(input, 'rad'), input)
+  }
+})
+
+test('a message about a wrong number of arguments names the radian function', () => {
+  assert.equal(outcomeOf('sin(1,2) + 3 cm', 'deg').error, outcomeOf('sin(1,2) + 3 cm', 'rad').error)
+  assert.match(outcomeOf('sin(1,2) + 3 cm', 'deg').error ?? '', /function sin /)
+})
+
+test('an inverse degree function shows its degrees, not a multiple of pi', () => {
+  assert.equal(inDegrees('asin(0.5)').symbolic, '30')
+  assert.equal(inDegrees('asin(0.5)').numeric, '30')
+})
+
+test('a product of 180/pi and an inverse in radians shows its degrees', () => {
+  assert.equal(calculate('180/pi*asin(0.5)', {}).symbolic, '30')
+})
+
+test('an exact inverse in radians keeps its decimal form', () => {
+  assert.equal(calculate('asin(0.5)', {}).symbolic, '0.523598775598298873077')
+})
+
+test('a user function named sind is an ordinary name in degree mode', () => {
+  const { define } = calculate('sind(x) = 5', {}, false, 'deg')
+  assert.equal(calculate('sind(30)', { sind: define?.expr ?? '' }, false, 'deg').numeric, '5')
+})
+
+test('a radian result inserted in degree mode keeps its value', () => {
+  for (const input of ['sin(37)', 'atan(3)/2', 'diff(sin(x))']) {
+    const shown = calculate(input, {}, false, 'deg')
+    const inserted = radianCallsText(shown.symbolic)
+    assert.equal(calculate(inserted, {}, false, 'deg').symbolic, shown.symbolic, input)
+  }
+})
+
+test('a stored radian value pasted in degree mode keeps its radians', () => {
+  const inserted = radianCallsText('sin(1)')
+  assert.equal(
+    calculate(inserted, {}, false, 'deg').numeric,
+    calculate('sin(1)', {}, false, 'rad').numeric,
+  )
+})
+
+test('a radian function pasted as a definition in degree mode keeps its radians', () => {
+  const { define } = calculate(radianCallsText('f(x) = sin(x)'), {}, false, 'deg')
+  assert.equal(
+    calculate('f(1)', { f: define?.expr ?? '' }, false, 'deg').numeric,
+    calculate('sin(1)', {}, false, 'rad').numeric,
+  )
+})
+
+test('a decimal inverse degree function shows its number, not a decimal over pi', () => {
+  for (const input of ['asin(0.3)+1', 'sqrt(asin(0.3))', 'x*asin(0.3)', 'diff(asin(0.3)*x)']) {
+    assert.doesNotMatch(inDegrees(input).symbolic, /pi/, input)
+  }
+  assert.equal(inDegrees('asin(0.3)+1').numeric, '18.457603123722')
+})
+
+test('an exact form keeps its pi in both modes', () => {
+  assert.equal(inDegrees('pi/6').symbolic, '1/6 * pi')
+  assert.equal(calculate('180*asin(3/10)/pi', {}).symbolic, '180asin(3/10)/pi')
+})
+
+test('acot of 0 in degree mode is 90', () => {
+  assert.equal(inDegrees('acot(0)').symbolic, '90')
+  assert.equal(inDegrees('acot(0)').numeric, '90')
+})
+
+test('an error position in degree mode is the typed position, as in radian mode', () => {
+  for (const input of ['diff(sin(x)', 'sin(']) {
+    const positionOf = (angle: 'rad' | 'deg') => {
+      try {
+        calculate(input, {}, false, angle)
+      } catch (e) {
+        return (e as { pos?: number }).pos
+      }
+      return undefined
+    }
+    assert.equal(positionOf('deg'), positionOf('rad'), input)
+  }
+})
+
+test('a unit named sec keeps its meaning in degree mode', () => {
+  assert.deepEqual(outcomeOf('90 sec to min', 'deg'), outcomeOf('90 sec to min', 'rad'))
+})
+
+test('a degree solution typesets its folded roots, not a decimal over pi', () => {
+  assert.doesNotMatch(inDegrees('sin(x)=0.5').symbolicTex ?? '', /pi/)
+  assert.doesNotMatch(inDegrees('solve(sin(x)=0.5)').symbolicTex ?? '', /pi/)
+})
+
+test('a decimal inverse in degrees typesets its number, as the symbolic text does', () => {
+  assert.doesNotMatch(inDegrees('asin(0.3)+1').symbolicTex ?? '', /pi/)
+  assert.doesNotMatch(inDegrees('x*asin(0.3)').symbolicTex ?? '', /pi/)
+})
+
+test('an exact pi form still typesets its pi', () => {
+  assert.match(calculate('180*asin(3/10)/pi', {}).symbolicTex ?? '', /pi/)
+})
+
+test('an inverse of a plain number in degrees is a number inside a product too', () => {
+  assert.equal(inDegrees('expand(x*acot(0))').symbolic, '90x')
+  assert.equal(inDegrees('factor(x^2-acot(0)^2)').symbolic, '(x - 90) * (x + 90)')
+  assert.equal(inDegrees('factor(x^2-asec(1)^2)').symbolic, 'x^2')
+})
+
+test('factor and expand in degree mode give the degree values', () => {
+  assert.equal(inDegrees('factor(x^2-asin(0.5)^2)').symbolic, '(x - 30) * (x + 30)')
+  assert.equal(inDegrees('factor(asin(0.5)*x^2-asin(0.5))').symbolic, '30(x - 1) * (x + 1)')
+})
+
+test('a factor or expand result in degree mode has no decimal over pi in its TeX', () => {
+  assert.doesNotMatch(inDegrees('factor(x^2-asin(0.5)^2)').symbolicTex ?? '', /pi|arcsin/)
+  assert.doesNotMatch(inDegrees('expand(x*asin(0.3))').symbolicTex ?? '', /pi/)
+})
+
+test('a factor or expand result in degree mode pastes back to the same value', () => {
+  for (const [input, original] of [
+    ['factor(sin(x)^2-1)', 'sin(x)^2-1'],
+    ['expand((sin(x)+1)^2)', '(sin(x)+1)^2'],
+    ['factor(x^2-sin(30)^2)', 'x^2-sin(30)^2'],
+  ] as const) {
+    const pasted = radianCallsText(inDegrees(input).symbolic)
+    const scope = { x: '40' }
+    assert.equal(
+      calculate(pasted, scope, false, 'deg').numeric,
+      calculate(original, scope, false, 'deg').numeric,
+      input,
+    )
+  }
 })
