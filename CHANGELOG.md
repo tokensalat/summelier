@@ -2,6 +2,11 @@
 
 - Sharp minima and maxima at short decimals, such as the foot of `1+abs(x-2.5)^(1/5)` at `x = 2.5`, are marked at their exact position and value; other sharp turns are marked as close as floating point allows, where `1+abs(x)^(1/5)` was marked at `1.0085` instead of `1`.
 
+## Stable eigenvectors (#71)
+
+- `eigs` of a non-symmetric matrix gives the same eigenvectors on every read: `ans` and `A = eigs(B)` no longer change sign or basis between reads.
+- A complex eigenvector keeps the same phase each time it is calculated, so the result reads back the same.
+
 ## Comments in recalled inputs and quoted text (#70)
 
 - A recalled input pastes without its comments: `2+3 # x = 4` recalled after `2` gives `2*(2+3)`, where before the closing bracket was left inside the comment.
