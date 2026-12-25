@@ -25,27 +25,28 @@ const nonSymmetricMatrix = fc
 const asInput = (rows: readonly (readonly number[])[]): string =>
   `[${rows.map((row) => row.join(',')).join(';')}]`
 
-// the text of each call, or undefined when eigs refuses the matrix, as it does one that does not converge
-const printedCalls = (input: string): string[] | undefined => {
+// what one call gives: its printed text, or the message of the error it throws, so a refusal is an outcome too
+const outcomeOfCall = (input: string): string => {
   try {
-    return Array.from({ length: REPEATS }, () => formatValue(evaluate(input)))
-  } catch {
-    return undefined
+    return formatValue(evaluate(input))
+  } catch (error) {
+    return `error: ${error instanceof Error ? error.message : String(error)}`
   }
 }
+
+const outcomesOf = (input: string): string[] =>
+  Array.from({ length: REPEATS }, () => outcomeOfCall(input))
 
 test('eigs of a generated non-symmetric matrix prints the same text on every call', () => {
   fc.assert(
     fc.property(nonSymmetricMatrix, (rows) => {
       const original = Math.random
       const input = `eigs(${asInput(rows)})`
-      const printed = printedCalls(input)
-      if (printed !== undefined) {
-        assert.ok(
-          printed.every((text) => text === printed[0]),
-          `${input} printed ${printed.join(' then ')}`,
-        )
-      }
+      const outcomes = outcomesOf(input)
+      assert.ok(
+        outcomes.every((outcome) => outcome === outcomes[0]),
+        `${input} gave ${outcomes.join(' then ')}`,
+      )
       assert.equal(Math.random, original, input)
     }),
     { seed: SEED, numRuns: 200 },

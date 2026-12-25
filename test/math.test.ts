@@ -289,3 +289,11 @@ test('eigs leaves Math.random as it was, also when it throws', () => {
   assert.throws(() => evaluate('eigs([1,2,3])'), /Matrix must be square/)
   assert.equal(Math.random, original)
 })
+
+test('eigs of a complex non-symmetric matrix gives the same eigenvectors on every call', () => {
+  const input = 'eigs([1+2i,1+1i,0+2i;1+2i,2+1i,2+0i;0+0i,0+1i,3+0i])'
+  const first = formatValue(evaluate(input))
+  for (let call = 0; call < 10; call++) {
+    assert.equal(formatValue(evaluate(input)), first)
+  }
+})
