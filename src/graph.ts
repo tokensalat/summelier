@@ -288,21 +288,21 @@ export interface NearView {
 }
 
 /**
- * The curve drawn closest to `point` within `view.reach` (in the same units), its index and the x of
- * the nearest point on it; the first curve wins a tie.
+ * The curve drawn closest to `point` within `view.reach` (in the same units), its index, the x of the
+ * nearest point on it and how far that point is; the first curve wins a tie.
  */
 export function nearestCurve(
   point: Point,
   samplers: readonly (Sampler | undefined)[],
   view: NearView,
-): { index: number; x: number } | undefined {
+): { index: number; x: number; distance: number } | undefined {
   let best: { index: number; x: number; distance: number } | undefined
   samplers.forEach((at, index) => {
     if (!at) return
     const hit = closestOnCurve(point, at, view)
     if (hit.distance < (best?.distance ?? view.reach)) best = { index, ...hit }
   })
-  return best && { index: best.index, x: best.x }
+  return best
 }
 
 export interface Reading {

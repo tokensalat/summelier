@@ -1252,4 +1252,180 @@ describe('Graph tab', () => {
       expect(readout().exists()).toBe(true)
     })
   })
+
+  describe('special points', () => {
+    // with f(x) = x^2 - 1 the zeros are at x = -1 and 1, screen (160, 150) and (240, 150); the maximum of -x^2 + 1 is at (0, 1)
+    const readout = () => app.wrapper.find('.graph > .plot > .point-label')
+    const readoutText = () => readText(app.wrapper.get('.point-announce').element)
+    const tap = ([x, y]: Point) => {
+      pointer('pointerdown', 1, x, y)
+      pointer('pointerup', 1, x, y)
+    }
+    const pressShift = (key: string) => pressKey(canvas(), { key, shiftKey: true })
+    const press = (key: string) => pressKey(canvas(), { key })
+    /** The marks are found once the view has settled, a moment after it last moved. */
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 200))
+
+    it('a tap on a zero selects it, and the label names it with its x and y', async () => {
+      await enterOnGraph('f(x) = x^2 - 1')
+      await settle()
+
+      await drawnBy(async () => tap([240, 150]))
+
+      expect(readoutText()).toBe('Zero of f: x = 1, y = 0, slope = 2')
+      expect(readText(readout().get('.point-name').element)).toBe('Zero of f')
+    })
+
+    it('Shift+Right selects the next special point to the right, and Shift+Left goes back', async () => {
+      await enterOnGraph('f(x) = -x^2 + 1')
+      await settle()
+
+      pressShift('ArrowRight')
+      await flushPromises()
+      expect(readoutText()).toBe('Zero of f: x = 1, y = 0, slope = -2')
+
+      pressShift('ArrowLeft')
+      await flushPromises()
+      expect(readoutText()).toMatch(/^Maximum of f: x = 0, y = 1/)
+    })
+
+    it('a special point moved by an arrow key is an ordinary point again', async () => {
+      await enterOnGraph('f(x) = x^2 - 1')
+      await settle()
+      pressShift('ArrowRight')
+      await flushPromises()
+
+      press('ArrowRight')
+      await flushPromises()
+
+      expect(readoutText().startsWith('f: x = ')).toBe(true)
+    })
+
+    it('an intersection is selected by a tap and names both curves', async () => {
+      await enterOnGraph('f(x) = x^2 - 2')
+      await enterOnGraph('g(x) = x')
+      await settle()
+
+      await drawnBy(async () => tap([280, 70]))
+
+      expect(readoutText()).toMatch(/^Intersection of f and g: x = 2, y = 2/)
+    })
+
+    it('the marks follow a slider, which moves the zero', async () => {
+      await enterOnGraph('a*x - 2')
+      await settle()
+      await app.wrapper.get('.slider input').setValue(2)
+      await settle()
+
+      pressShift('ArrowRight')
+      await flushPromises()
+
+      expect(readoutText()).toMatch(/^Zero of a\*x - 2: x = 1, y = 0/)
+    })
+
+    it('a curve too dense to read has no marks, so Shift+Right selects nothing', async () => {
+      await enterOnGraph('sin(50*x)')
+      await settle()
+
+      pressShift('ArrowRight')
+      await flushPromises()
+
+      expect(readout().exists()).toBe(false)
+    })
+
+    it('a tap 15px from a zero, on a curve nearer than that, selects the curve and not the zero', async () => {
+      await enterOnGraph('f(x) = x')
+      await settle()
+
+      await drawnBy(async () => tap([215, 150]))
+
+      expect(readoutText().startsWith('f: x = ')).toBe(true)
+    })
+
+    it('redefining a curve drops the special label, which then names the plain point', async () => {
+      await enterOnGraph('f(x) = x^2 - 1')
+      await settle()
+      await drawnBy(async () => tap([240, 150]))
+      expect(readoutText()).toMatch(/^Zero of f/)
+
+      await enterOnGraph('f(x) = x^2 - 4')
+
+      expect(readoutText()).toMatch(/^f: x = 1, y = -3/)
+    })
+
+    it('a slider that moves a curve leaves no stale mark for Shift+Right to select', async () => {
+      await enterOnGraph('a*x - 2')
+      await settle()
+      await app.wrapper.get('.slider input').setValue(2)
+
+      pressShift('ArrowRight')
+      await flushPromises()
+
+      expect(readout().exists() && readoutText().startsWith('Zero')).toBe(false)
+    })
+
+    it('Shift+Right steps through marks that lie in the same place, one by one', async () => {
+      await enterOnGraph('f(x) = x^3 - 4*x')
+      await enterOnGraph('g(x) = x/2')
+      await settle()
+
+      await drawnBy(async () => tap([200, 150]))
+      const names = [readoutText()]
+      pressShift('ArrowRight')
+      await flushPromises()
+      names.push(readoutText())
+      pressShift('ArrowRight')
+      await flushPromises()
+      names.push(readoutText())
+
+      expect(new Set(names.map((n) => n.split(':')[0])).size).toBe(3)
+      for (const name of names) expect(name).toMatch(/: x = 0, y = 0/)
+    })
+
+    it('a repeated tap on the same spot cycles the marks there', async () => {
+      await enterOnGraph('f(x) = x^3 - 4*x')
+      await enterOnGraph('g(x) = x/2')
+      await settle()
+
+      await drawnBy(async () => tap([200, 150]))
+      const first = readoutText()
+      await drawnBy(async () => tap([200, 150]))
+
+      expect(readoutText()).not.toBe(first)
+      expect(readoutText()).toMatch(/: x = 0, y = 0/)
+    })
+
+    it('a smooth maximum is labelled with slope 0', async () => {
+      await enterOnGraph('f(x) = -x^2 + 1')
+      await settle()
+
+      await drawnBy(async () => tap([200, 110]))
+
+      expect(readoutText()).toBe('Maximum of f: x = 0, y = 1, slope = 0')
+    })
+
+    it('a corner maximum has no slope to label', async () => {
+      await enterOnGraph('f(x) = 1 - abs(x)')
+      await settle()
+
+      await drawnBy(async () => tap([200, 110]))
+
+      expect(readoutText()).toBe('Maximum of f: x = 0, y = 1')
+    })
+
+    it('zooming out finds the marks of the wider view', async () => {
+      await enterOnGraph('f(x) = x - 30')
+      await settle()
+      pressShift('ArrowRight')
+      await flushPromises()
+      expect(readout().exists()).toBe(false)
+
+      for (let zoom = 0; zoom < 5; zoom++) await zoomButton('Zoom out').trigger('click')
+      await settle()
+      pressShift('ArrowRight')
+      await flushPromises()
+
+      expect(readoutText()).toMatch(/^Zero of f: x = 30, y = 0/)
+    })
+  })
 })

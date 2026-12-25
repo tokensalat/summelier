@@ -762,6 +762,12 @@ Variables:
   long-press
   Ctrl+click        replace the input with it
 
+Graph:
+  zeros, maxima, minima and
+  crossings are marked; tap one,
+  or Shift+Left/Right to step
+  between them, for its x and y.
+
 Keys:
   Enter             run (Shift+Enter: new line)
   Up / Down         browse inputs, or pick a
