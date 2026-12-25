@@ -52,9 +52,15 @@ function lowerExactCall(call: FunctionCall, name: string): MathNode {
   return new FunctionNode(name, args)
 }
 
+const RANDOM_FUNCTIONS = ['random', 'randomInt', 'pickRandom']
+
+/** A random function draws a new value on each evaluation, so a subtree that calls one is never folded. */
+const drawsRandom = (node: MathNode): boolean =>
+  node.filter((n) => isSymbolNode(n) && RANDOM_FUNCTIONS.includes(n.name)).length > 0
+
 /** A closed Fraction, BigNumber or boolean becomes a constant; an exact call with variables becomes plain arithmetic. */
 function asNumbers(node: MathNode): MathNode {
-  if (unknowns(node).length === 0) {
+  if (unknowns(node).length === 0 && !drawsRandom(node)) {
     const value = foldedValueOf(node)
     if (value !== undefined) return new ConstantNode(value)
   }

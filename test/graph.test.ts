@@ -945,3 +945,9 @@ test('a stored function whose parameter is named number plots at an inexact x', 
 test('a closed condition on a big number keeps its boolean value at an inexact x', () => {
   assertClose(plan('isFinite(bignumber("1e400")) ? x : 2*x', {}).at(1, {}), 1)
 })
+
+test('a random condition is drawn fresh at each evaluation, not frozen when the curve is planned', () => {
+  const curve = plan('(random() < 0.5) ? x : -x', {})
+  const signs = new Set(Array.from({ length: 200 }, () => curve.at(1, {})))
+  assert.deepEqual([...signs].sort(), [-1, 1])
+})
