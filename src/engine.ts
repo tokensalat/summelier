@@ -26,7 +26,16 @@ import {
   unitNameOf,
 } from './math.ts'
 import { typedText, type TypedText } from './percent.ts'
-import { radianCallMarks, radianCallsText, radianText, translate, type Angle } from './degrees.ts'
+import {
+  isReservedTrigName,
+  radianCallMarks,
+  radianCallsText,
+  radianText,
+  translate,
+  typedNamesText,
+  type Angle,
+  type Owned,
+} from './degrees.ts'
 import type {
   FunctionAssignmentNode,
   MathNode,
@@ -169,6 +178,23 @@ function readAns(vars: Vars) {
 function reserveAns(name: string) {
   if (name === ANS)
     throw fail('"ans" is reserved for the last result', 'Use it in an expression, e.g. ans*2.')
+}
+
+/**
+ * A definition cannot take a trigonometric name with _rad or _deg. Checked on the typed input, before degree
+ * mode reads it, so the message names it as typed.
+ */
+function reserveTrigNames(input: string) {
+  for (const statement of input.split(';')) {
+    if (!hasEquation(statement)) continue
+    const [lhs] = statement.split(EQ)
+    const name = functionHead(lhs)?.name ?? /^\s*([A-Za-z_]\w*)\s*$/.exec(lhs)?.[1]
+    if (name !== undefined && isReservedTrigName(name))
+      throw fail(
+        `"${name}" is reserved for a trigonometric function`,
+        'Pick another name, e.g. sine_value.',
+      )
+  }
 }
 
 // the brackets round a value put in for a name or parameter, which the echo leaves out where the text reads back
@@ -945,15 +971,16 @@ const ONE_ARGUMENT_ATAN2 = /\batan2\([^,()]*\)/
 
 /**
  * In degree mode a result's radian calls and callbacks are written _rad, so typed back they are read as radian, not
- * converted again; each one's head in the tex gets the rad subscript, as its text's call does. A name the input
- * owns, such as a parameter named sin, keeps its text. A result with an Error call (a wrong number of arguments) or
- * a one-argument atan2 keeps its text, since the rewrite would change the calls in it.
+ * converted again; each one's head in the tex gets the rad subscript, as its text's call does. Its degree names are
+ * written as the radian names typed for them, which read back the same. A name the input owns keeps its text where
+ * it is owned, such as a parameter named sin passed as a callback. A result with an Error call (a wrong number of
+ * arguments) or a one-argument atan2 keeps its text, since the rewrite would change the calls in it.
  */
 function radianResult(result: Result, input: string, vars: Vars): Result {
   if (/\bError\(/.test(result.symbolic) || ONE_ARGUMENT_ATAN2.test(result.symbolic)) return result
   const owned = ownedNames(input, vars)
   const marks = radianCallMarks(result.symbolic, owned)
-  const symbolic = radianCallsText(result.symbolic, owned)
+  const symbolic = typedNamesText(radianCallsText(result.symbolic, owned), owned)
   return { ...result, symbolic, symbolicTex: markRadianHeads(result.symbolicTex, marks) }
 }
 
@@ -1860,6 +1887,7 @@ export function calculate(
   angle: Angle = 'rad',
 ): Result {
   if (!input.trim()) throw fail('Nothing to calculate', 'Type an expression, e.g. 2+3.')
+  reserveTrigNames(input)
   // a scope per input: a name typed as a function here must not stay one for the next input
   const typed = readAs(input, vars, angle)
   ce.pushScope()
@@ -1887,20 +1915,25 @@ function readAs(input: string, vars: Vars, angle: Angle): TypedText {
 
 /**
  * The names the user owns in `input`: every variable, each name it defines, and the parameters of a function it
- * defines. A degree translation leaves these alone, so `tan = 0.2` or `arcsin(x) = 7*x` means what it means in radians.
+ * defines; the user functions among them own their names where called too. A degree translation leaves an owned name
+ * alone where it is owned, so `tan = 0.2` keeps its value, and `arcsin(x) = 7*x` keeps its call.
  */
-export function ownedNames(input: string, vars: Vars): ReadonlySet<string> {
-  const owned = new Set(Object.keys(vars))
+export function ownedNames(input: string, vars: Vars): Owned {
+  const names = new Set(Object.keys(vars))
+  const functions = new Set(Object.keys(vars).filter((name) => funcOf(vars, name) !== undefined))
   for (const statement of input.split(';')) {
     if (!hasEquation(statement)) continue
     const [lhs] = statement.split(EQ)
     const fn = functionHead(lhs)
-    if (fn) owned.add(fn.name)
+    if (fn) {
+      functions.add(fn.name)
+      names.add(fn.name)
+    }
     const plain = /^\s*([A-Za-z_]\w*)\s*$/.exec(lhs)
-    if (plain) owned.add(plain[1])
-    fn?.params.forEach((param) => owned.add(param))
+    if (plain) names.add(plain[1])
+    fn?.params.forEach((param) => names.add(param))
   }
-  return owned
+  return { functions, names }
 }
 
 /** An error from math.js names a degree function as the radian one the user typed, so the message reads as typed. */

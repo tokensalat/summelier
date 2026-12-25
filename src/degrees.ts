@@ -1,6 +1,16 @@
 import { maskCode } from './cas.ts'
 import { applyEdits, type Edit, type TypedText } from './percent.ts'
 
+/**
+ * The names a user input owns. `functions` are the user functions, stored or defined in the input; `names` are every
+ * variable, function and parameter. A called name is owned by a user function alone, since the calculator never lets
+ * a variable or parameter replace a call; a value or callback is owned by any of them.
+ */
+export interface Owned {
+  readonly functions: ReadonlySet<string>
+  readonly names: ReadonlySet<string>
+}
+
 /** The angle unit the calculator reads a typed trigonometric function in. */
 export const ANGLES = ['rad', 'deg'] as const
 export type Angle = (typeof ANGLES)[number]
@@ -27,6 +37,23 @@ const DEGREE_NAMES: ReadonlyMap<string, string> = new Map([
   ['arctan', 'atan_deg'],
 ])
 
+// the trigonometric names the calculator writes or reserves; arccot, arcsec and arccsc have no degree name
+const TRIG_NAMES: ReadonlySet<string> = new Set([
+  ...DEGREE_NAMES.keys(),
+  'arccot',
+  'arcsec',
+  'arccsc',
+])
+
+/**
+ * A trigonometric name written with _rad or _deg, which the calculator reads as its own function in either mode, so a
+ * definition cannot take it.
+ */
+export const isReservedTrigName = (name: string): boolean => {
+  const base = /^(.+)_(?:rad|deg)$/.exec(name)?.[1]
+  return base !== undefined && TRIG_NAMES.has(base)
+}
+
 // the radian name each degree name stands for: the first name that shares a degree version
 const RADIAN_NAMES: ReadonlyMap<string, string> = new Map(
   [...DEGREE_NAMES].reverse().map(([radian, degrees]) => [degrees, radian]),
@@ -49,6 +76,10 @@ const TOKEN = /[A-Za-z_]\w*|(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/g
 // a name is called when a bracket follows it, spaces allowed
 const isCalled = (code: string, end: number): boolean => /^\s*\(/.test(code.slice(end))
 
+// the names that own a token: a called name only a user function, any other name any owned name
+const ownersAt = (owned: Owned, code: string, end: number): ReadonlySet<string> =>
+  isCalled(code, end) ? owned.functions : owned.names
+
 // a name is a callback when it is the last argument of a call, as sin in map([30], sin)
 const isCallback = (code: string, start: number, end: number): boolean =>
   code.slice(0, start).trimEnd().endsWith(',') && code.slice(end).trimStart().startsWith(')')
@@ -68,7 +99,8 @@ export const radianText = (text: string): string =>
 
 /**
  * How a name is read in `angle`: a _rad name is always radian, and a radian trigonometric call is its degree
- * version in degree mode. A name the user owns keeps its own meaning, and so does a name that is not called.
+ * version in degree mode. A name the user owns where it is read (see ownersAt) keeps its own meaning, and so does
+ * a name that is neither called nor passed as a callback.
  */
 function readingOf(
   name: string,
@@ -76,9 +108,9 @@ function readingOf(
   start: number,
   end: number,
   angle: Angle,
-  owned: ReadonlySet<string>,
+  owned: Owned,
 ): string | undefined {
-  if (owned.has(name)) return undefined
+  if (ownersAt(owned, code, end).has(name)) return undefined
   const alias = RADIAN_ALIASES.get(name)
   if (alias !== undefined) return alias
   const degrees = DEGREE_NAMES.get(name)
@@ -90,7 +122,7 @@ function readingOf(
  * The typed text with each name read in `angle` (see readingOf), and a map of its positions back to the typed
  * text. Strings and comments are masked first, so a name there is left alone.
  */
-export function translate(text: string, angle: Angle, owned: ReadonlySet<string>): TypedText {
+export function translate(text: string, angle: Angle, owned: Owned): TypedText {
   const code = maskCode(text)
   const edits = [...code.matchAll(TOKEN)].flatMap((match): Edit[] => {
     const start = match.index
@@ -101,34 +133,25 @@ export function translate(text: string, angle: Angle, owned: ReadonlySet<string>
   return applyEdits(text, edits)
 }
 
-// the trigonometric calls a result can write, in the names the text uses; arccot, arcsec and arccsc have no degree name
-const TRIG_CALL_NAMES: ReadonlySet<string> = new Set([
-  ...DEGREE_NAMES.keys(),
-  'arccot',
-  'arcsec',
-  'arccsc',
-])
-
-// a call that is radian once written: a _rad name the user does not own, or a radian name radianCallsText rewrites
-const isRadianCall = (name: string, owned: ReadonlySet<string>): boolean =>
-  !owned.has(name) && (name.endsWith('_rad') || DEGREE_NAMES.has(name))
+// a name that is radian once written: a _rad name, or a radian name radianCallsText rewrites
+const isRadianName = (name: string): boolean => name.endsWith('_rad') || DEGREE_NAMES.has(name)
 
 /**
- * Each trigonometric call or callback in `text`, in order: true where it is radian, false for a degree name or a
- * name the user owns. Pass the text before radianCallsText writes it, so ownership is read on the radian name, not on
- * its _rad rewrite. Its tex has one trigonometric head per mark, so the two line up by position. An owned callback is
- * left out: its tex is the plain name the user owns, with no head.
+ * Each trigonometric call or callback in `text`, in order: true where it is radian, false where a user function owns
+ * the call. Pass the text before radianCallsText writes it, so ownership is read on the radian name, not on its _rad
+ * rewrite. Its tex has one trigonometric head per mark, so the two line up by position. An owned callback is left out:
+ * its tex is the plain name the user owns, with no head.
  */
-export function radianCallMarks(text: string, owned: ReadonlySet<string>): boolean[] {
+export function radianCallMarks(text: string, owned: Owned): boolean[] {
   const code = maskCode(text)
   return [...code.matchAll(TOKEN)].flatMap((match): boolean[] => {
     const name = match[0]
     const start = match.index
     const end = start + name.length
-    if (!TRIG_CALL_NAMES.has(name.replace(/_rad$/, '')) || !isCalledOrCallback(code, start, end))
+    if (!TRIG_NAMES.has(name.replace(/_rad$/, '')) || !isCalledOrCallback(code, start, end))
       return []
-    if (!isCalled(code, end) && owned.has(name)) return []
-    return [isRadianCall(name, owned)]
+    if (isCalled(code, end)) return [!owned.functions.has(name) && isRadianName(name)]
+    return owned.names.has(name) ? [] : [isRadianName(name)]
   })
 }
 
@@ -136,14 +159,30 @@ export function radianCallMarks(text: string, owned: ReadonlySet<string>): boole
  * A radian result or definition as text to paste in degree mode: each radian call, and each radian callback such as
  * sin in map([30], sin), is written with _rad.
  */
-export function radianCallsText(text: string, owned: ReadonlySet<string>): string {
+export function radianCallsText(text: string, owned: Owned): string {
   const code = maskCode(text)
   const edits = [...code.matchAll(TOKEN)].flatMap((match): Edit[] => {
     const start = match.index
     const end = start + match[0].length
-    if (!DEGREE_NAMES.has(match[0]) || owned.has(match[0])) return []
+    if (!DEGREE_NAMES.has(match[0]) || ownersAt(owned, code, end).has(match[0])) return []
     if (!isCalledOrCallback(code, start, end)) return []
     return [{ start, end, text: `${match[0]}_rad` }]
+  })
+  return applyEdits(text, edits).text
+}
+
+/**
+ * A result with each degree name written as the radian name it stands for, as the user types it. Degree mode reads
+ * that name as the same degree function, so the text reads back the same. Run it after radianCallsText, which would
+ * otherwise write the radian name with _rad.
+ */
+export function typedNamesText(text: string, owned: Owned): string {
+  const code = maskCode(text)
+  const edits = [...code.matchAll(TOKEN)].flatMap((match): Edit[] => {
+    const start = match.index
+    const end = start + match[0].length
+    if (!RADIAN_NAMES.has(match[0]) || ownersAt(owned, code, end).has(match[0])) return []
+    return [{ start, end, text: radianNameOf(match[0]) }]
   })
   return applyEdits(text, edits).text
 }

@@ -6,6 +6,10 @@ const MATH_NAMES: Readonly<Record<string, string>> = {
   Arcsin: 'asin',
   Arccos: 'acos',
   Arctan: 'atan',
+  Arccot: 'acot',
+  Arcsec: 'asec',
+  Arccsc: 'acsc',
+  Arctan2: 'atan2',
 }
 
 const CONSTANT_NAMES: Readonly<Record<string, string>> = {

@@ -701,11 +701,11 @@ test('a degree function keeps its parameter in italics, with the rad mark on its
   )
 })
 
-test('a name the user owns is not marked, but the other radian call still is', () => {
+test('a variable named sin does not stop sin(2) reading in radians', () => {
   const { symbolic, symbolicTex } = calculate('x = acos(1/3) + sin(2)', { sin: '1' }, false, 'deg')
   assert.match(symbolic, /cos_rad\(1\/3\)/)
-  assert.equal(radMarksIn(symbolicTex), 1)
-  assert.match(symbolicTex, /\\sin\\left\(2\\right\)/)
+  assert.match(symbolic, /sin_rad\(1\/90 \* pi\)/)
+  assert.equal(radMarksIn(symbolicTex), 2)
 })
 
 test('a built-in radian call is marked when the user owns a function named with its _rad', () => {
@@ -2082,9 +2082,77 @@ test('a user function named sind is an ordinary name in degree mode', () => {
 test('a radian result inserted in degree mode keeps its value', () => {
   for (const input of ['sin(37)', 'atan(3)/2', 'diff(sin(x))']) {
     const shown = calculate(input, {}, false, 'deg')
-    const inserted = radianCallsText(shown.symbolic, new Set())
+    const inserted = radianCallsText(shown.symbolic, ownedNames('', {}))
     assert.equal(calculate(inserted, {}, false, 'deg').symbolic, shown.symbolic, input)
   }
+})
+
+test('a variable or function named with a trigonometric _rad or _deg suffix is reserved', () => {
+  const reserved = { message: /"sin_rad" is reserved/, hint: /Pick another name/ }
+  for (const angle of ['rad', 'deg'] as const) {
+    assert.throws(() => calculate('sin_rad = 3', {}, false, angle), reserved)
+    assert.throws(() => calculate('sin_rad(x) = x+1', {}, false, angle), reserved)
+  }
+  assert.throws(() => calculate('sin_deg = 3', {}), { message: /"sin_deg" is reserved/ })
+  assert.throws(() => calculate('arcsin_rad = 2', {}), { message: /"arcsin_rad" is reserved/ })
+})
+
+test('a degree result with acot reads back with its radian call written _rad', () => {
+  assert.equal(calculate('acot(y)', {}, false, 'deg').symbolic, '180acot_rad(y)/pi')
+})
+
+test('a result with acot, asec, acsc or atan2 reads back as its value, in both modes', () => {
+  for (const input of ['acot(y)', 'asec(y)', 'acsc(y)', 'atan2(y, 3)']) {
+    for (const angle of ['rad', 'deg'] as const) {
+      const { symbolic } = calculate(input, {}, false, angle)
+      assert.doesNotMatch(symbolic, /arc|Arc/, `${input} ${angle}`)
+      assert.equal(
+        calculate(symbolic, { y: '2' }, false, angle).numeric,
+        calculate(input, { y: '2' }, false, angle).numeric,
+        `${input} ${angle}`,
+      )
+    }
+  }
+})
+
+test('a degree result that calls sin on a list names sin as typed, so it reads back the same', () => {
+  const { symbolic } = calculate('sin([1,y])', {}, false, 'deg')
+  assert.equal(symbolic, 'sin([1, y])')
+  assert.equal(calculate(symbolic, {}, false, 'deg').symbolic, symbolic)
+})
+
+test('a degree result that passes acot as a callback names it as typed', () => {
+  const { symbolic } = calculate('map([y,1],acot)', {}, false, 'deg')
+  assert.equal(symbolic, 'map([y, 1], acot)')
+  assert.equal(calculate(symbolic, {}, false, 'deg').symbolic, symbolic)
+})
+
+test('a variable named as a trigonometric function does not change a call in degree mode', () => {
+  assert.equal(
+    calculate('sin(30)', { sin: '2' }, false, 'deg').numeric,
+    calculate('sin(30)', {}, false, 'deg').numeric,
+  )
+  assert.equal(
+    calculate('arcsin(0.5)', { arcsin: '3' }, false, 'deg').numeric,
+    calculate('arcsin(0.5)', {}, false, 'deg').numeric,
+  )
+})
+
+test('a user function named as a trigonometric function keeps its call in degree mode', () => {
+  assert.equal(calculate('arcsin(0.5)', { arcsin: 'arcsin(x) = 7*x' }, false, 'deg').numeric, '3.5')
+})
+
+test('a variable named as a trigonometric function still calls the built-in one in radian mode', () => {
+  assert.equal(
+    calculate('sin(1)', { sin: '2' }, false, 'rad').numeric,
+    calculate('sin(1)', {}).numeric,
+  )
+})
+
+test('a parameter named sin does not stop its radian call being written _rad', () => {
+  const { symbolic } = calculate('f(a,sin)=max(a,sin)+sin_rad(a)', {}, false, 'deg')
+  assert.match(symbolic, /sin_rad\(a\)/)
+  assert.match(symbolic, /max\(a, sin\)/)
 })
 
 test('a radian callback result in degree mode is written _rad and reads back as radian', () => {
@@ -2128,7 +2196,7 @@ test('a definition pasted in degree mode keeps a parameter named sin', () => {
 })
 
 test('a stored radian value pasted in degree mode keeps its radians', () => {
-  const inserted = radianCallsText('sin(1)', new Set())
+  const inserted = radianCallsText('sin(1)', ownedNames('', {}))
   assert.equal(
     calculate(inserted, {}, false, 'deg').numeric,
     calculate('sin(1)', {}, false, 'rad').numeric,
@@ -2136,7 +2204,12 @@ test('a stored radian value pasted in degree mode keeps its radians', () => {
 })
 
 test('a radian function pasted as a definition in degree mode keeps its radians', () => {
-  const { define } = calculate(radianCallsText('f(x) = sin(x)', new Set()), {}, false, 'deg')
+  const { define } = calculate(
+    radianCallsText('f(x) = sin(x)', ownedNames('', {})),
+    {},
+    false,
+    'deg',
+  )
   assert.equal(
     calculate('f(1)', { f: define?.expr ?? '' }, false, 'deg').numeric,
     calculate('sin(1)', {}, false, 'rad').numeric,
@@ -2214,7 +2287,7 @@ test('a factor or expand result in degree mode pastes back to the same value', (
     ['expand((sin(x)+1)^2)', '(sin(x)+1)^2'],
     ['factor(x^2-sin(30)^2)', 'x^2-sin(30)^2'],
   ] as const) {
-    const pasted = radianCallsText(inDegrees(input).symbolic, new Set())
+    const pasted = radianCallsText(inDegrees(input).symbolic, ownedNames('', {}))
     const scope = { x: '40' }
     assert.equal(
       calculate(pasted, scope, false, 'deg').numeric,
