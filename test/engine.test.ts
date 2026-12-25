@@ -4,6 +4,7 @@ import {
   calculate,
   endsStatement,
   locate,
+  ownedNames,
   restore,
   splitStatements,
   typesetInput,
@@ -2084,6 +2085,46 @@ test('a radian result inserted in degree mode keeps its value', () => {
     const inserted = radianCallsText(shown.symbolic, new Set())
     assert.equal(calculate(inserted, {}, false, 'deg').symbolic, shown.symbolic, input)
   }
+})
+
+test('a radian callback result in degree mode is written _rad and reads back as radian', () => {
+  for (const input of ['map([y,60],sin_rad)', 'f(x)=map([x,1],cos_rad)']) {
+    const shown = inDegrees(input)
+    assert.match(shown.symbolic, /_rad/, input)
+    assert.equal(inDegrees(shown.symbolic).symbolic, shown.symbolic, input)
+    assert.equal(
+      calculate(shown.symbolic, {}, false, 'rad').symbolic,
+      calculate(input, {}, false, 'rad').symbolic,
+      input,
+    )
+  }
+})
+
+test('a radian callback result in degree mode shows its rad subscript in the tex', () => {
+  assert.equal(
+    inDegrees('map([y,60],sin_rad)').symbolicTex,
+    String.raw`\mathrm{map}\left(\begin{bmatrix} y\\60\end{bmatrix}, \mathrm{sin}_{\mathrm{rad}}\right)`,
+  )
+  assert.equal(
+    calculate('map([y,60],sin)', {}, false, 'rad').symbolicTex,
+    String.raw`\mathrm{map}\left(\begin{bmatrix} y\\60\end{bmatrix}, sin\right)`,
+  )
+})
+
+test('a radian callback beside a radian call in degree mode marks both in the tex', () => {
+  assert.equal(
+    inDegrees('map([y,60],sin_rad)+sin_rad(y)').symbolicTex,
+    String.raw`\mathrm{map}\left(\begin{bmatrix} y\\60\end{bmatrix}, \mathrm{sin}_{\mathrm{rad}}\right)+\sin_{\mathrm{rad}}\left( y\right)`,
+  )
+})
+
+test('a definition whose parameter is named sin shows it unchanged in degree mode', () => {
+  assert.equal(inDegrees('f(a,sin)=max(a,sin)').symbolic, 'max(a, sin)')
+})
+
+test('a definition pasted in degree mode keeps a parameter named sin', () => {
+  const text = 'f(a, sin) = max(a, sin)'
+  assert.equal(radianCallsText(text, ownedNames(text, {})), text)
 })
 
 test('a stored radian value pasted in degree mode keeps its radians', () => {

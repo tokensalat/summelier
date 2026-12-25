@@ -36,7 +36,7 @@ import {
   type CmdState,
 } from './commands'
 import KeyHint from './KeyHint.vue'
-import { funcOf, type Entry } from './engine'
+import { funcOf, ownedNames, type Entry } from './engine'
 import { curveLabel } from './graph'
 import { argumentHint } from './argHint'
 import { parseChangelog } from './changelog'
@@ -115,9 +115,9 @@ const PASTE_FORM_OPTIONS: readonly { form: PasteForm; label: string }[] = [
 ]
 
 // Ctrl/Cmd replaces the entire input rather than appending
-// in degree mode a radian call is pasted as its _rad name, so that it reads back in radians
+// in degree mode a radian call or callback is pasted as its _rad name, so that it reads back in radians
 const pasted = (text: string) =>
-  settings.angle === 'deg' ? radianCallsText(text, new Set(Object.keys(store.vars))) : text
+  settings.angle === 'deg' ? radianCallsText(text, ownedNames(text, store.vars)) : text
 
 function insert(name: string, form: PasteForm, replace = false) {
   cancelCommand()

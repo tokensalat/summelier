@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { parse } from '../src/math.ts'
 import { parsesTex } from '../src/tex.ts'
-import { storedTex, typeset } from '../src/typeset.ts'
+import { markRadianHeads, storedTex, typeset } from '../src/typeset.ts'
 
 // spaces are dropped, since they differ between the typesetter and what reads the same
 const compact = (tex: string) => tex.replace(/\s+/g, '')
@@ -174,4 +174,32 @@ test('a radian trigonometric name keeps its own typesetting', () => {
 test('a radian name is written as its radian function with the rad subscript', () => {
   assert.equal(texOf('sin_rad(x)'), '\\sin_{\\mathrm{rad}}\\left(x\\right)')
   assert.equal(texOf('asin_rad(0.5)'), '\\sin^{-1}_{\\mathrm{rad}}\\left(0.5\\right)')
+})
+
+test('a radian callback is marked with its rad subscript as a function name', () => {
+  assert.equal(
+    markRadianHeads(String.raw`\mathrm{map}\left(y, sin\right)`, [true]),
+    String.raw`\mathrm{map}\left(y, \mathrm{sin}_{\mathrm{rad}}\right)`,
+  )
+})
+
+test('an unmarked callback keeps its tex', () => {
+  assert.equal(
+    markRadianHeads(String.raw`\mathrm{map}\left(y, sin\right)`, [false]),
+    String.raw`\mathrm{map}\left(y, sin\right)`,
+  )
+})
+
+test('a radian callback and a radian call each get a mark in order', () => {
+  assert.equal(
+    markRadianHeads(String.raw`\mathrm{map}\left(y, sin\right)+\sin\left( y\right)`, [true, true]),
+    String.raw`\mathrm{map}\left(y, \mathrm{sin}_{\mathrm{rad}}\right)+\sin_{\mathrm{rad}}\left( y\right)`,
+  )
+})
+
+test('a radian callback named by its inverse is marked with its rad subscript as a function name', () => {
+  assert.equal(
+    markRadianHeads(String.raw`\mathrm{map}\left(y, asin\right)`, [true]),
+    String.raw`\mathrm{map}\left(y, \mathrm{asin}_{\mathrm{rad}}\right)`,
+  )
 })

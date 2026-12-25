@@ -53,6 +53,10 @@ const isCalled = (code: string, end: number): boolean => /^\s*\(/.test(code.slic
 const isCallback = (code: string, start: number, end: number): boolean =>
   code.slice(0, start).trimEnd().endsWith(',') && code.slice(end).trimStart().startsWith(')')
 
+// a name read as a function in degree mode: called, or passed as a callback
+const isCalledOrCallback = (code: string, start: number, end: number): boolean =>
+  isCalled(code, end) || isCallback(code, start, end)
+
 const DEGREE_TEXT = new RegExp(
   `\\b(${[...DEGREE_NAMES.values(), ...RADIAN_ALIASES.keys()].join('|')})\\b`,
   'g',
@@ -79,7 +83,7 @@ function readingOf(
   if (alias !== undefined) return alias
   const degrees = DEGREE_NAMES.get(name)
   if (degrees === undefined || angle === 'rad') return undefined
-  return isCalled(code, end) || isCallback(code, start, end) ? degrees : undefined
+  return isCalledOrCallback(code, start, end) ? degrees : undefined
 }
 
 /**
@@ -110,27 +114,35 @@ const isRadianCall = (name: string, owned: ReadonlySet<string>): boolean =>
   !owned.has(name) && (name.endsWith('_rad') || DEGREE_NAMES.has(name))
 
 /**
- * Each trigonometric call in `text`, in order: true where it is a radian call, false for a degree name or a name
- * the user owns. Pass the text before radianCallsText writes it, so ownership is read on the radian name, not on its
- * _rad rewrite. Its tex has one head per call, so the two line up by position.
+ * Each trigonometric call or callback in `text`, in order: true where it is radian, false for a degree name or a
+ * name the user owns. Pass the text before radianCallsText writes it, so ownership is read on the radian name, not on
+ * its _rad rewrite. Its tex has one trigonometric head per mark, so the two line up by position. An owned callback is
+ * left out: its tex is the plain name the user owns, with no head.
  */
 export function radianCallMarks(text: string, owned: ReadonlySet<string>): boolean[] {
   const code = maskCode(text)
   return [...code.matchAll(TOKEN)].flatMap((match): boolean[] => {
     const name = match[0]
-    const end = match.index + name.length
-    if (!TRIG_CALL_NAMES.has(name.replace(/_rad$/, '')) || !isCalled(code, end)) return []
+    const start = match.index
+    const end = start + name.length
+    if (!TRIG_CALL_NAMES.has(name.replace(/_rad$/, '')) || !isCalledOrCallback(code, start, end))
+      return []
+    if (!isCalled(code, end) && owned.has(name)) return []
     return [isRadianCall(name, owned)]
   })
 }
 
-/** A radian result or definition as text to paste in degree mode: each radian call is written with _rad. */
+/**
+ * A radian result or definition as text to paste in degree mode: each radian call, and each radian callback such as
+ * sin in map([30], sin), is written with _rad.
+ */
 export function radianCallsText(text: string, owned: ReadonlySet<string>): string {
   const code = maskCode(text)
   const edits = [...code.matchAll(TOKEN)].flatMap((match): Edit[] => {
     const start = match.index
     const end = start + match[0].length
-    if (!DEGREE_NAMES.has(match[0]) || owned.has(match[0]) || !isCalled(code, end)) return []
+    if (!DEGREE_NAMES.has(match[0]) || owned.has(match[0])) return []
+    if (!isCalledOrCallback(code, start, end)) return []
     return [{ start, end, text: `${match[0]}_rad` }]
   })
   return applyEdits(text, edits).text

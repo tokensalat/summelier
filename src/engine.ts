@@ -944,13 +944,14 @@ type ValueText = Pick<Result, 'symbolic' | 'symbolicTex'>
 const ONE_ARGUMENT_ATAN2 = /\batan2\([^,()]*\)/
 
 /**
- * In degree mode a result's radian calls are written _rad, so typed back they are read as radian, not converted
- * again; each one's head in the tex gets the rad subscript, as its text's call does. A result with an Error call (a
- * wrong number of arguments) or a one-argument atan2 keeps its text, since the rewrite would change the calls in it.
+ * In degree mode a result's radian calls and callbacks are written _rad, so typed back they are read as radian, not
+ * converted again; each one's head in the tex gets the rad subscript, as its text's call does. A name the input
+ * owns, such as a parameter named sin, keeps its text. A result with an Error call (a wrong number of arguments) or
+ * a one-argument atan2 keeps its text, since the rewrite would change the calls in it.
  */
-function radianResult(result: Result, vars: Vars): Result {
+function radianResult(result: Result, input: string, vars: Vars): Result {
   if (/\bError\(/.test(result.symbolic) || ONE_ARGUMENT_ATAN2.test(result.symbolic)) return result
-  const owned = new Set(Object.keys(vars))
+  const owned = ownedNames(input, vars)
   const marks = radianCallMarks(result.symbolic, owned)
   const symbolic = radianCallsText(result.symbolic, owned)
   return { ...result, symbolic, symbolicTex: markRadianHeads(result.symbolicTex, marks) }
@@ -1864,7 +1865,7 @@ export function calculate(
   ce.pushScope()
   try {
     const result = dispatch(typed.text, vars, storeSolutions)
-    return angle === 'deg' ? radianResult(result, vars) : result
+    return angle === 'deg' ? radianResult(result, input, vars) : result
   } catch (e) {
     if (e instanceof ReservedNameError)
       throw fail(e.message, 'Pick another name for it, e.g. pi_1.')

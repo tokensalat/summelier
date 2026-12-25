@@ -108,6 +108,14 @@ test('a radian call is written with _rad so that it reads as radians in degree m
   assert.equal(radianCallsText('x*2', none), 'x*2')
 })
 
+test('a radian callback is written with _rad so that it reads as radian in degree mode', () => {
+  assert.equal(radianCallsText('map([y, 60], sin)', none), 'map([y, 60], sin_rad)')
+})
+
+test('a callback whose name the user owns is left alone when pasted in degree mode', () => {
+  assert.equal(radianCallsText('map([y, 60], sin)', new Set(['sin'])), 'map([y, 60], sin)')
+})
+
 test('a radian call whose name the user owns is left alone when pasted in degree mode', () => {
   const owned: ReadonlySet<string> = new Set(['arcsin'])
   assert.equal(radianCallsText('arcsin(0.5) + sin(1)', owned), 'arcsin(0.5) + sin_rad(1)')
@@ -117,6 +125,19 @@ test('a radian call whose name the user owns is left alone when pasted in degree
 test('a radian call is marked even when the user owns a function named with its _rad', () => {
   const owned: ReadonlySet<string> = new Set(['sin_rad'])
   assert.deepEqual(radianCallMarks('sin(2) + sin_rad(3)', owned), [true, false])
+})
+
+test('a radian callback is marked like a radian call, since its tex has a trigonometric head', () => {
+  assert.deepEqual(radianCallMarks('map([y, 60], sin) + sin(y)', none), [true, true])
+})
+
+test('a callback the user owns is not marked', () => {
+  assert.deepEqual(radianCallMarks('map([y, 60], sin)', new Set(['sin'])), [])
+})
+
+test('a parameter named as a trigonometric function is left alone when pasted in degree mode', () => {
+  const owned: ReadonlySet<string> = new Set(['a', 'sin'])
+  assert.equal(radianCallsText('f(a, sin) = max(a, sin)', owned), 'f(a, sin) = max(a, sin)')
 })
 
 test('a call the user owns is not marked as radian', () => {
