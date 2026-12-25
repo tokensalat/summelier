@@ -105,9 +105,14 @@ const TRIG_CALL_NAMES: ReadonlySet<string> = new Set([
   'arccsc',
 ])
 
+// a call that is radian once written: a _rad name the user does not own, or a radian name radianCallsText rewrites
+const isRadianCall = (name: string, owned: ReadonlySet<string>): boolean =>
+  !owned.has(name) && (name.endsWith('_rad') || DEGREE_NAMES.has(name))
+
 /**
- * Each trigonometric call in `text`, in order: true where it is a radian call written with _rad, false for a
- * degree name or a name the user owns. Its tex has one head per call, so the two line up by position.
+ * Each trigonometric call in `text`, in order: true where it is a radian call, false for a degree name or a name
+ * the user owns. Pass the text before radianCallsText writes it, so ownership is read on the radian name, not on its
+ * _rad rewrite. Its tex has one head per call, so the two line up by position.
  */
 export function radianCallMarks(text: string, owned: ReadonlySet<string>): boolean[] {
   const code = maskCode(text)
@@ -115,7 +120,7 @@ export function radianCallMarks(text: string, owned: ReadonlySet<string>): boole
     const name = match[0]
     const end = match.index + name.length
     if (!TRIG_CALL_NAMES.has(name.replace(/_rad$/, '')) || !isCalled(code, end)) return []
-    return [name.endsWith('_rad') && !owned.has(name)]
+    return [isRadianCall(name, owned)]
   })
 }
 

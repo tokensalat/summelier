@@ -658,6 +658,13 @@ test('a name the user owns is not marked, but the other radian call still is', (
   assert.match(symbolicTex, /\\sin\\left\(2\\right\)/)
 })
 
+test('a built-in radian call is marked when the user owns a function named with its _rad', () => {
+  const vars = { sin_rad: 'sin_rad(x) = x+1' }
+  const { symbolic, symbolicTex } = calculate('x^2=sin(20)', vars, false, 'deg')
+  assert.equal(radCallsIn(symbolic), 2)
+  assert.equal(radMarksIn(symbolicTex), 2)
+})
+
 test('a root stored in degree mode keeps degree math, so using it gives the same value', () => {
   const { define } = calculate('x = acos(1/3)', {}, true, 'deg')
   assert.ok(define)

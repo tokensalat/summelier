@@ -946,8 +946,8 @@ type ValueText = Pick<Result, 'symbolic' | 'symbolicTex'>
 function radianEquation(result: Result, vars: Vars): Result {
   if (result.kind === 'expr') return result
   const owned = new Set(Object.keys(vars))
+  const marks = radianCallMarks(result.symbolic, owned)
   const symbolic = radianCallsText(result.symbolic, owned)
-  const marks = radianCallMarks(symbolic, owned)
   return { ...result, symbolic, symbolicTex: markRadianHeads(result.symbolicTex, marks) }
 }
 
