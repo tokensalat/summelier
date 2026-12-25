@@ -305,8 +305,8 @@ test('unit conversions give the value in the target unit', () => {
 
 test('unit results are symbolic too and keep their units whole', () => {
   const r = calculate('5 km/@h in @m/@s', {})
-  assert.ok(r.numeric.startsWith('1.38888') && r.numeric.endsWith(' @m / @s'), r.numeric)
-  assert.equal(r.symbolic, r.numeric)
+  assert.equal(r.numeric, '1.3888888888889 @m / @s')
+  assert.equal(r.symbolic, '1.3888888888889 @m / @s')
   assert.ok(!r.symbolic.includes('*'), r.symbolic)
   assert.ok(r.symbolicTex.includes('\\mathrm{m}'), r.symbolicTex)
 })
@@ -507,13 +507,13 @@ test('free variables inside a list have no numeric value and do not throw', () =
 })
 
 test('a non-integer power of a negative number takes the math.js principal value', () => {
-  assert.equal(calculate('(-8)^(1/3)', {}).numeric, '1 + 1.732050807568877i')
-  assert.equal(calculate('(-8)^(1/3)', {}).symbolic, '1 + 1.732050807568877i')
+  assert.equal(calculate('(-8)^(1/3)', {}).numeric, '1 + 1.7320508075689i')
+  assert.equal(calculate('(-8)^(1/3)', {}).symbolic, '1 + 1.7320508075689i')
 })
 
 test('a complex-valued power anywhere in the expression takes the math.js path', () => {
-  assert.equal(calculate('2 + (-8)^(1/3)', {}).symbolic, '3 + 1.732050807568877i')
-  assert.equal(calculate('y + 2', { y: '(-8)^(1/3)' }).symbolic, '3 + 1.732050807568877i')
+  assert.equal(calculate('2 + (-8)^(1/3)', {}).symbolic, '3 + 1.7320508075689i')
+  assert.equal(calculate('y + 2', { y: '(-8)^(1/3)' }).symbolic, '3 + 1.7320508075689i')
 })
 
 test('ordinary powers and roots keep their symbolic form', () => {
@@ -1487,4 +1487,82 @@ test('restore keeps a valid shade and roots with their plot, and drops malformed
   const withoutPlot = { ...entry, plot: 'exp(-x)' }
   assert.equal(restore({ history: [withoutPlot] }).history[0].area, undefined)
   assert.equal(restore({ history: [{ ...entry, plot: [] }] }).history[0].area, undefined)
+})
+
+test('a decimal result shows 14 significant digits, with no float noise', () => {
+  const sum = calculate('0.1+0.2', {})
+  assert.equal(sum.symbolic, '0.3')
+  assert.equal(sum.numeric, '0.3')
+  assert.equal(calculate('1.1*3', {}).numeric, '3.3')
+})
+
+test('a math.js value shows 14 significant digits beside its exact result', () => {
+  assert.equal(calculate('1/7 + 1', {}).numeric, '1.1428571428571')
+  assert.equal(calculate('1/7 + 1', {}).symbolic, '8/7')
+})
+
+test('a Compute Engine approximation shows 12 significant digits beside its exact result', () => {
+  assert.equal(calculate('integrate(x^2, 0, 1)', {}).numeric, '0.333333333333')
+  assert.equal(calculate('integrate(x^2, 0, 1)', {}).symbolic, '1/3')
+})
+
+test('cubic roots show 14 significant digits each', () => {
+  assert.equal(
+    calculate('x^3-3x+1 = 0', {}).symbolic,
+    'x in {-1.8793852415718, 0.34729635533386, 1.532088886238}',
+  )
+})
+
+test('a complex root rounds its real and imaginary parts apart', () => {
+  assert.equal(
+    calculate('x^3+x = 1e8', {}).symbolic,
+    'x in {464.15816521638, -232.07908260819 + 401.97400631481i, -232.07908260819 - 401.97400631481i}',
+  )
+})
+
+test('a rounded root keeps every digit it is stored with', () => {
+  assert.equal(calculate('x/3 = 2^0.5', {}, true).define?.expr, '4.242640687119285')
+})
+
+test('an exact result keeps its full precision for ans and for later input', () => {
+  assert.equal(calculate('0.1+0.2', {}).ans, '0.1 + 0.2')
+  assert.equal(calculate('2^0.5 * 3', {}).ans, '(2 ^ 0.5) * 3')
+})
+
+test('a power of two shows its exact integer, with its approximation in exponent form', () => {
+  const power = calculate('2^100', {})
+  assert.equal(power.symbolic, '1267650600228229401496703205376')
+  assert.equal(power.numeric, '1.2676506002282e+30')
+  assert.ok(power.symbolicTex.includes('1\\,267'), power.symbolicTex)
+})
+
+// the exact text and TeX of a result are Compute Engine's, so they match what master writes
+const EXACT_MASTER: readonly [string, string, string][] = [
+  ['2^70/3', '1180591620717411303424/3', '\\frac{1\\,180\\,591\\,620\\,717\\,411\\,303\\,424}{3}'],
+  ['10^400', '1e+400', '1\\cdot10^{400}'],
+  ['0.1^400', '1e-400', '1.0\\cdot10^{-400}'],
+  ['25!', '15511210043330985984e+6', '15\\,511\\,210\\,043\\,330\\,985\\,984\\,000\\,000'],
+  [
+    '1e30/7',
+    '1.42857142857142857143e+29',
+    '1.428\\,571\\,428\\,571\\,428\\,571\\,428\\,571\\,4\\cdot10^{29}',
+  ],
+  ['100000000000000000+1', '100000000000000001', '100\\,000\\,000\\,000\\,000\\,001.0'],
+  [
+    '[1e14+0.3i, 2]',
+    '[100000000000000 + 0.3i, 2]',
+    '\\begin{bmatrix}1\\cdot10^{+14}+0.3 i\\\\2\\end{bmatrix}',
+  ],
+]
+
+for (const [input, symbolic, tex] of EXACT_MASTER) {
+  test(`the exact result of ${input} is written as master writes it`, () => {
+    const shown = calculate(input, {})
+    assert.equal(shown.symbolic, symbolic)
+    assert.equal(shown.symbolicTex, tex)
+  })
+}
+
+test('a complex matrix keeps its imaginary part when its approximation is rounded', () => {
+  assert.ok(calculate('[1e14+0.3i, 2]', {}).numeric.includes('0.3i'))
 })
