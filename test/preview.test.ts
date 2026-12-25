@@ -180,8 +180,8 @@ test('a bracket still open is typeset as if closed, with no result', () => {
 })
 
 test('a result that contains an error shows its typeset input with no result', () => {
-  assert.deepEqual(preview('x(x+1)', {}), {
-    inputTex: calculate('x(x+1)', {}).inputTex,
+  assert.deepEqual(preview('x(x,1)', {}), {
+    inputTex: calculate('x(x,1)', {}).inputTex,
     numeric: '',
     symbolic: '',
     symbolicTex: '',

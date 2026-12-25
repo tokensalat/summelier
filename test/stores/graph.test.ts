@@ -335,3 +335,14 @@ test('a graph error in degree mode is worded and placed as in radian mode', () =
   assert.ok(radian)
   assert.equal(g.error, radian)
 })
+
+test('a plot may call ans as a product, as the calculator does', () => {
+  useCalcStore().evaluate('2+3')
+  const g = useGraphStore()
+  g.submit('ans(x+1)')
+  assert.equal(g.error, '')
+  assert.deepEqual(
+    g.curves.map((c) => c.src),
+    ['ans*(x+1)'],
+  )
+})

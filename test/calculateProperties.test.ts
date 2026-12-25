@@ -171,15 +171,16 @@ test('a wrapper around an expression has the value of the expression', () => {
 
 // a number written next to a name or a bracket is a product, and it reads as the explicit product;
 // two bare letters side by side are one name, so only a bracket is written after a letter.
-// A name written right before a bracket is left out: math.js reads it as a call (see the todo below).
+// A name right before a bracket is a product too: the bracket uses the name, so it is a value there.
 const implicitPair = fc.tuple(
   fc.integer({ min: 2, max: 9 }),
   fc.constantFrom('x', 'a', '(x+1)', '(x-2)', 'b'),
   fc.constantFrom('(x+1)', '(a-1)', '(x-2)', '(b+x)'),
+  fc.constantFrom('x', 'a', 'b'),
 )
 test('implicit multiplication gives the same result as the explicit one', () => {
   fc.assert(
-    fc.property(implicitPair, command, ([n, factor, other], wrap) => {
+    fc.property(implicitPair, command, ([n, factor, other, name], wrap) => {
       assert.deepEqual(
         shownOf(wrap(`${n}${factor}`), VARS),
         shownOf(wrap(`${n}*${factor}`), VARS),
@@ -189,6 +190,11 @@ test('implicit multiplication gives the same result as the explicit one', () => 
         shownOf(`(${factor})${other}`, VARS),
         shownOf(`(${factor})*${other}`, VARS),
         `(${factor})${other}`,
+      )
+      assert.deepEqual(
+        shownOf(wrap(`${name}(${name}+1)`), VARS),
+        shownOf(wrap(`${name}*(${name}+1)`), VARS),
+        `${wrap(`${name}(${name}+1)`)} vs ${wrap(`${name}*(${name}+1)`)}`,
       )
     }),
     { seed: SEED, numRuns: RUNS },
@@ -223,19 +229,11 @@ test('ans holds a result that reads back to the same value, alone and in a sum',
   )
 })
 
-// a name before a bracket is a call in math.js, so these show a call or an internal error text, not the product
-test(
-  'a name right before a bracket is a product, as x*(x+1) is',
-  { todo: 'x(x+1) shows an internal error text as its symbolic result' },
-  () => {
-    assert.deepEqual(shownOf('x(x+1)', NO_VARS), shownOf('x*(x+1)', NO_VARS))
-  },
-)
+test('a name right before a bracket is a product, as x*(x+1) is', () => {
+  assert.deepEqual(shownOf('x(x+1)', NO_VARS), shownOf('x*(x+1)', NO_VARS))
+})
 
-test(
-  'a defined number before a bracket is a product, as a*(a-1) is',
-  { todo: 'a(a-1) with a = 3 shows the call a(2), not the product 6' },
-  () => {
-    assert.deepEqual(shownOf('a(a-1)', VARS), shownOf('a*(a-1)', VARS))
-  },
-)
+test('a defined number before a bracket is a product, as a*(a-1) is', () => {
+  assert.deepEqual(shownOf('a(a-1)', VARS), shownOf('a*(a-1)', VARS))
+  assert.equal(calculate('a(a-1)', VARS).numeric, '6')
+})

@@ -316,9 +316,10 @@ const groupedInput = fc.letrec<{ expr: string }>((tie) => ({
   ),
 })).expr
 
-// math.js alone evaluates units, lists and conversions, so only those inputs are echoed as typed; a unit
-// name before a bracket is a call to math.js, which the symbolic engine reads instead
+// math.js alone evaluates units, lists and conversions, so only those inputs are echoed as typed
 const USES_MATH_JS = /@|\[|\bto\b|\b(?:cm|km|bit|byte)\b(?!\s*\()/
+// a unit name before a bracket is a product (implicitProduct.ts), which math.js alone reads as a call
+const UNIT_BEFORE_BRACKET = /(?:@\w+|\b(?:cm|km|bit|byte))\s*\(/
 
 // an echoed result groups its operands as its input does, and its tex is typeset as the text reads
 test('an echoed result groups as its input does, and its tex parses', () => {
@@ -327,6 +328,7 @@ test('an echoed result groups as its input does, and its tex parses', () => {
     fc.property(groupedInput, (input) => {
       const first = resultOf(input)
       if (!first || first.numeric !== '' || !USES_MATH_JS.test(input)) return
+      if (UNIT_BEFORE_BRACKET.test(input)) return
       checked++
       assert.ok(sameGrouping(parse(input), parse(first.symbolic)), `${input} -> ${first.symbolic}`)
       assert.ok(parsesTex(first.symbolicTex), `${input}: ${first.symbolicTex}`)

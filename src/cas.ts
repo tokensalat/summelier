@@ -215,7 +215,7 @@ function callAt(code: string, input: string, name: CommandName, start: number): 
   }
 }
 
-function closingIndex(code: string, open: number): number {
+export function closingIndex(code: string, open: number): number {
   let depth = 0
   for (let i = open; i < code.length; i++) {
     if (OPENERS.includes(code[i])) depth++
@@ -228,7 +228,7 @@ function closingIndex(code: string, open: number): number {
 }
 
 /** The arguments between `from` and `to`, split at commas that are not inside brackets. */
-function argumentsIn(code: string, input: string, from: number, to: number): Argument[] {
+export function argumentsIn(code: string, input: string, from: number, to: number): Argument[] {
   if (!code.slice(from, to).trim()) return []
   const args: Argument[] = []
   let start = from
