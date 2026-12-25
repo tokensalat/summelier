@@ -99,3 +99,26 @@ test('the product of a name and a bracket gives the value of the explicit produc
   assert.equal(calculate('2x(x+1)', { x: '2' }).numeric, '12')
   assert.equal(calculate('x(x)^2', { x: '3' }).numeric, '27')
 })
+
+test('a conversion word before a bracket is no product, as in(mm) and to(mm) read', () => {
+  assert.equal(text('2.54 cm in (inch)'), '2.54 cm in (inch)')
+  assert.equal(text('5 cm in(mm)'), '5 cm in(mm)')
+  assert.equal(text('5 cm to(mm)'), '5 cm to(mm)')
+  assert.equal(text('7 mod(3)'), '7 mod(3)')
+})
+
+test('a defined value keeps its product where Compute Engine also names a function', () => {
+  assert.equal(text('N(N-1)', { N: '5' }), 'N*(N-1)')
+  assert.equal(text('D(D-1)', { D: '5' }), 'D*(D-1)')
+  assert.equal(calculate('N(N-1)', { N: '5' }).numeric, '20')
+  assert.equal(calculate('D(D-1)', { D: '5' }).numeric, '20')
+})
+
+test('a math.js function keeps its call even where a value of that name is defined', () => {
+  assert.equal(text('sqrt(sqrt)', { sqrt: '2' }), 'sqrt(sqrt)')
+})
+
+test('a name used only as a parameter of a definition head is no plain use', () => {
+  assert.equal(text('f(x) = 2; x(3)'), 'f(x) = 2; x(3)')
+  assert.equal(text('f(x) = x(x+1)'), 'f(x) = x*(x+1)')
+})
