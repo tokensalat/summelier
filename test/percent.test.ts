@@ -86,3 +86,25 @@ test('a minus after a number or name stays binary', () => {
 test('a sign on a percent of is left as a separate sign', () => {
   assert.equal(typedText('-20% of 100', {}).text, '-20/100 * 100')
 })
+
+test('a percent word after a hash comment is not read', () => {
+  assert.equal(typedText('2+2 # 20% of', {}).text, '2+2 # 20% of')
+  assert.equal(typedText('2+2 # 20% off 100', {}).text, '2+2 # 20% off 100')
+})
+
+test('a hash inside a string does not start a comment', () => {
+  assert.equal(typedText('"#" 20% of 80', {}).text, '"#" 20/100 * 80')
+})
+
+test('a percent word inside a string is not read', () => {
+  assert.equal(typedText('"20% of" + 1', {}).text, '"20% of" + 1')
+})
+
+test('a sign after of is unary, so it belongs to the discount literal', () => {
+  assert.equal(typedText('20% of -10% off 100', {}).text, '20/100 * (1 - (-10)/100) * 100')
+  assert.equal(typedText('20% of +10% off 100', {}).text, '20/100 * (1 - (+10)/100) * 100')
+})
+
+test('a sign after off is unary, so it belongs to the discount literal', () => {
+  assert.equal(typedText('50% off -10% off 100', {}).text, '(1 - 50/100) * (1 - (-10)/100) * 100')
+})

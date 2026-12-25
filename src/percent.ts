@@ -1,4 +1,5 @@
 import type { Vars } from './engine.ts'
+import { maskCode } from './cas.ts'
 
 /** The typed input as the calculator reads it, and a way to map its positions back to the typed text. */
 export interface TypedText {
@@ -26,7 +27,7 @@ const PERCENT_WORDS =
   /(?<![\w.])(?<!\d[eE][+-])((?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?)\s*%\s*off\b\s*(?=[\w@.(+-])|\s*%\s*of\b\s*(?=[\w@.(+-])|\s*%\s*(of|off)\b(?!\s*[\w@.(+-])/g
 
 // A unary sign starts an operand: at the start of the input, or after one of these with optional spaces.
-const OPERAND_START = /(?:^|[(,=*/+-])\s*$/
+const OPERAND_START = /(?:^|[(,=*/+-]|\b(?:of|off))\s*$/
 
 /** The sign in front of a number when it is unary, so it belongs to that number; undefined for a binary sign. */
 function unarySign(
@@ -70,10 +71,11 @@ function editFor(match: RegExpExecArray, vars: Vars): Edit | undefined {
 
 /**
  * Reads `X% of Y` as `X/100 * Y` and `N% off Y` as `(1 - N/100) * Y`. Only typed input goes through
- * it: stored, ans and readback text never has a percent word read again.
+ * it: stored, ans and readback text never has a percent word read again. Comments and strings are
+ * masked first, so a percent word there is left alone; the masked text keeps the input's positions.
  */
 export function typedText(input: string, vars: Vars): TypedText {
-  const edits = [...input.matchAll(PERCENT_WORDS)].flatMap((match) => {
+  const edits = [...maskCode(input).matchAll(PERCENT_WORDS)].flatMap((match) => {
     const edit = editFor(match, vars)
     return edit ? [edit] : []
   })
