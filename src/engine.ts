@@ -1933,7 +1933,20 @@ function readAs(input: string, vars: Vars, angle: Angle): TypedText {
   // a comment is blanked, so a line break inside a comment reads as the line break it is typed as
   const typed = typedText(maskComments(input), namesBound(input, vars))
   const read = translate(typed.text, angle, ownedNames(input, vars))
-  return { text: read.text, inputPos: (pos) => typed.inputPos(read.inputPos(pos)) }
+  return {
+    text: read.text,
+    inputPos: (pos) => endOfCode(input, typed.inputPos(read.inputPos(pos))),
+  }
+}
+
+/**
+ * An error past the last code character of an input that ends in a comment sits where it would without the comment,
+ * so the comment does not move the position the error reports.
+ */
+function endOfCode(input: string, pos: number): number {
+  const masked = maskComments(input)
+  const end = masked.trimEnd().length
+  return pos > end && masked.slice(end) !== input.slice(end) ? end : pos
 }
 
 /**

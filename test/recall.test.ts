@@ -372,3 +372,32 @@ test('when the ≈ value is hidden, the exact result inserts the value rather th
 test('a pasted bracketed value before @m multiplies on, so the unit stays a unit', () => {
   assert.equal(pasteAt('@m', 0, 0, 'body', 'x').text, '(x)*@m')
 })
+
+test('a recalled body drops its comments, so it cannot comment out what follows it', () => {
+  assert.equal(inputInsert('2+3 # x = 4')('2', 1, 1).text, '2*(2+3)')
+  assert.equal(pasteAt('2 + 5', 2, 2, 'body', '3 # c').text, '2 *(3)+ 5')
+})
+
+test('a definition typed after a comment line goes on the next line, not after the comment', () => {
+  assert.equal(joinPaste('2 # c', 'def', 'a = 2'), '2 # c\na = 2')
+  assert.equal(inputInsert('a = 2')('2 # c', 5, 5).text, '2 # c\na = 2')
+})
+
+test('a body typed after a comment line goes on the next line', () => {
+  assert.equal(joinPaste('2 # c', 'body', '3+4'), '2 # c\n3+4')
+})
+
+test('a comment typed with the caret inside it keeps the paste inside the comment', () => {
+  assert.equal(pasteAt('2 # c hello', 5, 5, 'body', '3').text, '2 # c3 hello')
+})
+
+test('a body pasted at the end of a line with a comment keeps the rest of the text as code', () => {
+  assert.equal(pasteAt('2 # c\n5', 5, 5, 'body', '3').text, '2 # c\n3\n5')
+})
+
+test('recalling a comment-only input inserts nothing', () => {
+  assert.equal(inputInsert('# note')('2', 1, 1).text, '2')
+  assert.equal(joinPaste('2', 'body', '# note'), '2')
+  assert.equal(joinPaste('a = 1', 'def', '# note'), 'a = 1')
+  assert.equal(pasteAt('2 + 5', 1, 1, 'body', '# note').text, '2 + 5')
+})

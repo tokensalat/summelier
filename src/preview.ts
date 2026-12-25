@@ -1,4 +1,4 @@
-import { maskComments } from './cas.ts'
+import { kindsOf, maskComments } from './cas.ts'
 import {
   calculate,
   commandIn,
@@ -35,8 +35,6 @@ const MAX_REPAIRS = 3
 // a deeper unclosed input is not closed, since each level makes the typesetting slower
 const MAX_AUTO_CLOSED = 8
 const CLOSER: Readonly<Record<string, string>> = { '(': ')', '[': ']', '{': '}' }
-// a quote after one of these is math.js's transpose, as in `A'`, not the start of a string
-const VALUE_END = /[\w)\]}']/
 // a bracket closed right after one of these has nothing after it, so it gets a box inside
 const AWAITING_OPERAND = /[([{,;+\-*/^%]\s*$/
 // math.js counts a matrix row that is short of columns as `(row !== columns)`
@@ -112,28 +110,15 @@ function fillEmptySides(input: string, box: string): string {
   return sides.map((side) => (maskComments(side).trim() ? side : ` ${box} `)).join('=')
 }
 
-/** The closers the brackets of `input` still owe, innermost first; a bracket inside a string does not count. */
+/** The closers the brackets of `input` still owe, innermost first; a bracket inside a string or a comment does not count. */
 export function owedClosers(input: string): string[] {
+  const kinds = kindsOf(input, () => true)
   const owed: string[] = []
-  let quote: string | undefined
-  // the last character outside a string, which says whether a quote opens a string or is transpose
-  let previous = ''
-  for (let i = 0; i < input.length; i++) {
-    const c = input[i]
-    if (quote !== undefined) {
-      if (c === '\\') i++
-      else if (c === quote) {
-        quote = undefined
-        previous = c
-      }
-    } else if (c === '"' || (c === "'" && !VALUE_END.test(previous))) {
-      quote = c
-    } else {
-      if (CLOSER[c]) owed.push(CLOSER[c])
-      else if (')]}'.includes(c)) owed.pop()
-      if (c.trim()) previous = c
-    }
-  }
+  input.split('').forEach((c, i) => {
+    if (kinds[i] !== 'code') return
+    if (CLOSER[c]) owed.push(CLOSER[c])
+    else if (')]}'.includes(c)) owed.pop()
+  })
   return owed
 }
 

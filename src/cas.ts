@@ -56,6 +56,12 @@ export interface Roles {
 }
 
 /**
+ * A quote after one of these is math.js's transpose, as in `A'`, not the start of a string. Shared by the
+ * masks here and the bracket count in preview, so both read a quote the same way.
+ */
+export const VALUE_END = /[\p{L}\p{N}_)\]}'!%.]/u
+
+/**
  * The input with its comments and strings blanked to spaces, the same length: a command written inside one
  * is not run, and the positions still match the input.
  */
@@ -64,7 +70,7 @@ export function maskCode(input: string): string {
 }
 
 /**
- * The input with its comments and its closed strings blanked, the same length. An unclosed double quote is code here,
+ * The input with its comments and its closed strings blanked, the same length. An unclosed quote is code here,
  * so it hides nothing that follows it: this is what statements and arguments are split on.
  */
 export function maskForSplitting(input: string): string {
@@ -84,41 +90,94 @@ export function maskOperands(input: string): string {
   return mask(input, 'q', '#')
 }
 
+/** The input without its comments, and the spaces that stood right before each one. */
+export function withoutComments(input: string): string {
+  const kinds = kindsOf(input, () => true)
+  const kept: string[] = []
+  input.split('').forEach((c, i) => {
+    if (kinds[i] !== 'comment') kept.push(c)
+    else while (kept.at(-1) === ' ') kept.pop()
+  })
+  return kept.join('')
+}
+
+/** True when the last line of `text` has a comment, so text typed after it on that line would be commented out. */
+export function endsInComment(text: string): boolean {
+  const lineStart = text.lastIndexOf('\n') + 1
+  return kindsOf(text, () => true)
+    .slice(lineStart)
+    .includes('comment')
+}
+
+type Kind = 'code' | 'string' | 'comment'
+
 function mask(
   input: string,
   stringMark: string | undefined,
   commentMark: string,
   opensString: (open: number) => boolean = () => true,
 ): string {
-  const chars = input.split('')
-  let state: 'code' | 'string' | 'comment' = 'code'
-  for (let i = 0; i < chars.length; i++) {
-    const c = chars[i]
-    if (state === 'comment') {
-      if (c === '\n') state = 'code'
-      else chars[i] = commentMark
-    } else if (state === 'string') {
-      if (stringMark !== undefined) chars[i] = stringMark
-      if (c === '\\' && i + 1 < chars.length) {
-        if (stringMark !== undefined) chars[++i] = stringMark
-        else i++
-      } else if (c === '"') state = 'code'
-    } else if (c === '#') {
-      state = 'comment'
-      chars[i] = commentMark
-    } else if (c === '"' && opensString(i)) {
-      state = 'string'
-      if (stringMark !== undefined) chars[i] = stringMark
-    }
-  }
-  return chars.join('')
+  const kinds = kindsOf(input, opensString)
+  return input
+    .split('')
+    .map((c, i) => {
+      if (kinds[i] === 'comment') return commentMark
+      if (kinds[i] === 'string' && stringMark !== undefined) return stringMark
+      return c
+    })
+    .join('')
 }
 
-/** True when the double quote at `open` is closed later, so it starts a string; an unclosed one is code. */
+/**
+ * What each character is: a comment runs to its line break, a string to the quote that closes it. A line break
+ * outside brackets ends the value before it, so a quote on the next line is not a transpose of that value.
+ */
+export function kindsOf(input: string, opensString: (open: number) => boolean): Kind[] {
+  const kinds: Kind[] = input.split('').map((): Kind => 'code')
+  let quote: string | undefined
+  let inComment = false
+  let depth = 0
+  // the last character outside a string, which says whether a quote opens a string or is transpose
+  let previous = ''
+  for (let i = 0; i < input.length; i++) {
+    const c = input[i]
+    if (inComment) {
+      if (c === '\n') {
+        inComment = false
+        if (depth === 0) previous = ''
+      } else kinds[i] = 'comment'
+    } else if (quote !== undefined) {
+      kinds[i] = 'string'
+      if (c === '\\' && i + 1 < input.length) kinds[++i] = 'string'
+      else if (c === quote) {
+        quote = undefined
+        previous = c
+      }
+    } else if (c === '#') {
+      inComment = true
+      kinds[i] = 'comment'
+    } else if (opensQuote(c, previous) && opensString(i)) {
+      quote = c
+      kinds[i] = 'string'
+    } else {
+      if (c === '\n' && depth === 0) previous = ''
+      else if (c.trim()) previous = c
+      if (OPENERS.includes(c)) depth++
+      else if (CLOSERS.includes(c)) depth = Math.max(0, depth - 1)
+    }
+  }
+  return kinds
+}
+
+const opensQuote = (c: string, previous: string) =>
+  c === '"' || (c === "'" && !VALUE_END.test(previous))
+
+/** True when the quote at `open` is closed later, so it starts a string; an unclosed one is code. */
 function hasClosingQuote(input: string, open: number): boolean {
+  const quote = input[open]
   for (let i = open + 1; i < input.length; i++) {
     if (input[i] === '\\') i++
-    else if (input[i] === '"') return true
+    else if (input[i] === quote) return true
   }
   return false
 }

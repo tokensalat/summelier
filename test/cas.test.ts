@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { evaluate } from '../src/math.ts'
 import { calculate, restore, typesetInput } from '../src/engine.ts'
+import { maskCode, maskForSplitting } from '../src/cas.ts'
 
 const failure = (input: string, vars: Record<string, string> = {}) => {
   try {
@@ -645,4 +646,35 @@ test('expand of a large power is refused rather than run out of stack', () => {
 
 test('factor of a large power is refused rather than run out of stack', () => {
   assert.equal(failure('factor(x^100000-1)').message, "Can't factor this")
+})
+
+test('a single-quoted string is blanked as a double-quoted one is', () => {
+  assert.equal(maskCode("f('a;b')"), 'f(     )')
+  assert.equal(maskForSplitting("'a=b' + 1"), '      + 1')
+})
+
+test('a quote after a value is transpose and opens no string', () => {
+  assert.equal(maskCode("A';2"), "A';2")
+  assert.equal(maskCode("(A)'; 2"), "(A)'; 2")
+  assert.equal(maskCode("A''; 2"), "A''; 2")
+})
+
+test('an unclosed single quote is code, so it hides nothing that follows it', () => {
+  assert.equal(maskForSplitting("2 + 'a; 3"), "2 + 'a; 3")
+})
+
+test('a transpose after factorial, percent, a decimal point or a letter beyond ASCII is not a string', () => {
+  for (const value of ["A!'", "20%'", "2.'", "α'", "Ä'"]) {
+    assert.equal(maskCode(`${value};2`), `${value};2`, value)
+    assert.equal(maskCode(`${value} # c`), `${value} ` + ' '.repeat(3), value)
+  }
+})
+
+test('a line break at the top level ends the value before it, so a quote after it opens a string', () => {
+  assert.equal(maskCode("1\n'a;b'"), '1\n     ')
+  assert.equal(maskCode("1 # c\n'a;b'"), '1' + ' '.repeat(4) + '\n     ')
+})
+
+test('a line break inside brackets keeps the value before it, so a quote after it is transpose', () => {
+  assert.equal(maskCode("(A\n'a;b')"), "(A\n'a;b')")
 })
