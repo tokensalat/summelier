@@ -124,11 +124,15 @@ const fieldsText = (record: Record<string, unknown>): string =>
     )
     .join(', ')
 
-/** A matrix, a list or a record nested in one, with each row in brackets as math.js writes it. */
+/**
+ * A matrix, a list or a record nested in one, with each row in brackets as math.js writes it.
+ * A string is quoted here, or math.js would read it back as a variable.
+ */
 const bracketed = (value: unknown): string => {
   if (isMatrix(value)) return bracketed(value.toArray())
   if (Array.isArray(value)) return `[${value.map(bracketed).join(', ')}]`
   if (isRecord(value)) return `{${fieldsText(value)}}`
+  if (typeof value === 'string') return JSON.stringify(value)
   return scalarText(value)
 }
 

@@ -85,6 +85,26 @@ test('a record key that is not a plain name is quoted, so it reads back', () => 
   assert.equal(formatValue(evaluate(text)), text)
 })
 
+test('a string field of a record is quoted, so it reads back as text', () => {
+  const text = formatValue(evaluate('{name: "John"}'))
+  assert.equal(text, '{name: "John"}')
+  assert.equal(formatValue(evaluate(text)), text)
+})
+
+test('a string inside a list of records is quoted, so it reads back as text', () => {
+  assert.equal(formatValue(evaluate('[{name: "John"}]')), '[{name: "John"}]')
+})
+
+test('a string inside a matrix is quoted, so it reads back as text', () => {
+  const text = formatValue(evaluate('["a", "b"; "c", "d"]'))
+  assert.equal(text, '[["a", "b"], ["c", "d"]]')
+  assert.equal(formatValue(evaluate(text)), text)
+})
+
+test('a top-level string prints without quotes, as String prints it', () => {
+  assert.equal(formatValue(evaluate('"abc"')), 'abc')
+})
+
 test('a plain list joins its items with commas, as String does', () => {
   assert.equal(formatValue(evaluate('size([1,2;3,4])')), '2,2')
 })
