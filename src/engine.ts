@@ -25,6 +25,7 @@ import {
   UNIT_MARK,
   unitNameOf,
 } from './math.ts'
+import { typedText } from './percent.ts'
 import type {
   FunctionAssignmentNode,
   MathNode,
@@ -1670,10 +1671,11 @@ function dispatch(input: string, vars: Vars, storeSolutions: boolean): Result {
  * preview typesets an equation or a definition this way. Throws the syntax errors calculate would.
  */
 export function typesetInput(input: string, vars: Vars = {}): string {
+  const typed = typedText(input, namesBound(input, vars))
   try {
-    return typesetParts(input, vars)
+    return typesetParts(typed.text, vars)
   } catch (e) {
-    throw withPos(e)
+    throw withPos(e, typed.inputPos)
   }
 }
 
@@ -1704,24 +1706,36 @@ function typesetParts(input: string, vars: Vars): string {
 export function calculate(input: string, vars: Vars, storeSolutions = false): Result {
   if (!input.trim()) throw fail('Nothing to calculate', 'Type an expression, e.g. 2+3.')
   // a scope per input: a name typed as a function here must not stay one for the next input
+  const typed = typedText(input, namesBound(input, vars))
   ce.pushScope()
   try {
-    return dispatch(input, vars, storeSolutions)
+    return dispatch(typed.text, vars, storeSolutions)
   } catch (e) {
     if (e instanceof ReservedNameError)
       throw fail(e.message, 'Pick another name for it, e.g. pi_1.')
-    throw explained(withPos(e))
+    throw explained(withPos(e, typed.inputPos))
   } finally {
     ce.popScope()
   }
 }
 
-/** A math.js syntax error with `pos`, the 0-based index where parsing failed; any other error passes on. */
-function withPos(e: unknown): unknown {
+/**
+ * The names an input binds before its percent words are read: the parameters of a function
+ * definition, so `f(of) = 7 % of` reads `of` as a name, like a defined variable.
+ */
+function namesBound(input: string, vars: Vars): Vars {
+  const [lhs, rhs] = input.split(EQ)
+  const fn = rhs === undefined || lhs === undefined ? undefined : functionHead(lhs)
+  if (!fn) return vars
+  return { ...vars, ...Object.fromEntries(fn.params.map((param) => [param, ''])) }
+}
+
+/** A math.js syntax error with `pos`, the 0-based index where parsing failed, in the typed input; any other error passes on. */
+function withPos(e: unknown, inputPos: (pos: number) => number = (pos) => pos): unknown {
   const char = (e as { char?: number }).char
   if (typeof char !== 'number') return e
   return Object.assign(new Error((e as Error).message.replace(/ \(char \d+\)$/, '')), {
-    pos: char - 1,
+    pos: inputPos(char - 1),
   })
 }
 

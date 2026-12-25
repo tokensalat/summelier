@@ -239,3 +239,13 @@ test('a save from before the switches shows every detail', () => {
   setActivePinia(createPinia())
   assert.deepEqual(useGraphStore().details, { points: true, tangent: true, areas: true })
 })
+
+test('a percent typed as a plot is read as a percent, and a bad one is reported', () => {
+  const g = useGraphStore()
+  g.submit('20% of x; 20% of')
+  assert.deepEqual(
+    g.curves.map((c) => c.src),
+    ['20/100 * x'],
+  )
+  assert.match(g.error, /number after of/)
+})

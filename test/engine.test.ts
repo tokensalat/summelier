@@ -1607,3 +1607,96 @@ for (const [input, symbolic, tex] of EXACT_MASTER) {
 test('a complex matrix keeps its imaginary part when its approximation is rounded', () => {
   assert.ok(calculate('[1e14+0.3i, 2]', {}).numeric.includes('0.3i'))
 })
+
+test('X% of Y and X% off Y calculate as percentages', () => {
+  assert.equal(calculate('20% of 80', {}).numeric, '16')
+  assert.equal(calculate('20% of 80 + 5', {}).numeric, '21')
+  assert.equal(calculate('50% of (2+2)', {}).numeric, '2')
+  assert.equal(calculate('15% off 49.90', {}).numeric, '42.415')
+})
+
+test('a percent of keeps the unit of its operand', () => {
+  assert.equal(calculate('20% of 80 @m', {}).numeric, '16 @m')
+})
+
+test('a percent of with no number after of is refused with a hint', () => {
+  assert.throws(() => calculate('20% of', {}), {
+    message: /number after of/,
+    hint: /20% of 80/,
+  })
+})
+
+test('of stays a plain name when it is defined', () => {
+  assert.equal(calculate('of * 3', { of: '2' }).numeric, '6')
+})
+
+test('a percent of is typeset as a fraction times its operand', () => {
+  assert.equal(typesetInput('20% of 80'), '\\frac{20}{100}\\cdot80')
+})
+
+test('a percent of the product of a factor and the percent is read left to right', () => {
+  assert.equal(calculate('2*20% of 80', {}).numeric, '32')
+  assert.equal(calculate('20% of -80', {}).numeric, '-16')
+  assert.equal(calculate('20% of (2+2)^2', {}).numeric, '3.2')
+})
+
+test('a percent off after a factor or another percent off takes the operand after it', () => {
+  assert.equal(calculate('2*15% off 50', {}).numeric, '85')
+  assert.equal(calculate('30*20% off 50', {}).numeric, '1200')
+  assert.equal(calculate('10% off 20% off 100', {}).numeric, '72')
+})
+
+test('a percent word with nothing after it is refused, even at the end of a statement', () => {
+  assert.throws(() => calculate('20 % off', {}), {
+    message: /number after off/,
+    hint: /20% off 80/,
+  })
+  assert.throws(() => calculate('1+20% of', {}), { pos: 4 })
+})
+
+test('of stays a plain name in a modulo and in a definition', () => {
+  assert.equal(calculate('20 mod of', { of: '7' }).numeric, '6')
+  assert.equal(calculate('7 % of', { of: '5' }).numeric, '2')
+  assert.equal(calculate('of = 5', {}).numeric, '5')
+})
+
+test('a defined of or off followed by a sign is a modulo in a sum', () => {
+  assert.equal(calculate('7 % of - 1', { of: '5' }).numeric, '1')
+  assert.equal(calculate('7 % of + 1', { of: '5' }).numeric, '3')
+  assert.equal(calculate('20 % off - 3', { off: '6' }).numeric, '-1')
+  assert.equal(calculate('7 % of(3)', { of: 'of(x) = x + 1' }).numeric, '3')
+})
+
+test('a sign after a bracket starts a discount in a list', () => {
+  assert.equal(calculate('[-20% off 100, 5]', {}).numeric, '[120, 5]')
+})
+
+test('a percent of a bracket takes the percent of each element', () => {
+  assert.equal(calculate('20% of [1,2]', {}).numeric, '[0.2, 0.4]')
+})
+
+test('a percent in a stored definition is restored and typeset without being read again', () => {
+  const { define } = calculate('b = 20 % (of)', { of: '5' })
+  assert.ok(define)
+  const vars = { of: '5', b: define.expr }
+  assert.equal(calculate('b', vars).numeric, '0')
+  assert.doesNotThrow(() => typesetInput('b = 20 % (of)', { of: '5' }))
+})
+
+test('a syntax error after a percent is reported at its place in the typed input', () => {
+  assert.throws(() => calculate('20% of 80 +*', {}), { pos: 11 })
+})
+
+test('a function parameter named of or off is a name in its definition', () => {
+  assert.doesNotThrow(() => calculate('f(of) = 7 % of', {}))
+  assert.doesNotThrow(() => calculate('f(off) = 7 % off', {}))
+  assert.doesNotThrow(() => typesetInput('f(of) = 7 % of', {}))
+})
+
+test('a percent of with a parameter named of still reads as a percent', () => {
+  assert.doesNotThrow(() => calculate('f(of) = 20% of of', {}))
+})
+
+test('a percent off with an exponent literal calculates on the whole number', () => {
+  assert.equal(calculate('1e-2% off 80', {}).numeric, '79.992')
+})

@@ -58,34 +58,42 @@ export interface Roles {
  * is not run, and the positions still match the input.
  */
 export function maskCode(input: string): string {
-  return mask(input, true)
+  return mask(input, ' ', ' ')
 }
 
 /** The input with only its comments blanked: a string is text around a call, so it is kept. */
 export function maskComments(input: string): string {
-  return mask(input, false)
+  return mask(input, undefined, ' ')
 }
 
-function mask(input: string, blankStrings: boolean): string {
+/**
+ * The input with each string as `q` and each comment as `#`, the same length. Neither mark is a space,
+ * so a pattern that skips spaces cannot run from code into a string or comment.
+ */
+export function maskOperands(input: string): string {
+  return mask(input, 'q', '#')
+}
+
+function mask(input: string, stringMark: string | undefined, commentMark: string): string {
   const chars = input.split('')
   let state: 'code' | 'string' | 'comment' = 'code'
   for (let i = 0; i < chars.length; i++) {
     const c = chars[i]
     if (state === 'comment') {
       if (c === '\n') state = 'code'
-      else chars[i] = ' '
+      else chars[i] = commentMark
     } else if (state === 'string') {
-      if (blankStrings) chars[i] = ' '
+      if (stringMark !== undefined) chars[i] = stringMark
       if (c === '\\' && i + 1 < chars.length) {
-        if (blankStrings) chars[++i] = ' '
+        if (stringMark !== undefined) chars[++i] = stringMark
         else i++
       } else if (c === '"') state = 'code'
     } else if (c === '#') {
       state = 'comment'
-      chars[i] = ' '
+      chars[i] = commentMark
     } else if (c === '"') {
       state = 'string'
-      if (blankStrings) chars[i] = ' '
+      if (stringMark !== undefined) chars[i] = stringMark
     }
   }
   return chars.join('')
