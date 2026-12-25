@@ -14,11 +14,13 @@ import { isEvaluable, mathText, unquoteNames } from './mathtext.ts'
 import { integral } from './quadrature.ts'
 import { ReservedNameError, toMathJson } from './mathjson.ts'
 
-export type CommandName = 'diff' | 'integrate' | 'limit' | 'solve'
+export type CommandName = 'diff' | 'expand' | 'factor' | 'integrate' | 'limit' | 'solve'
 
 /** What a command takes, and an example of it for the hints. */
 export const COMMANDS: Readonly<Record<CommandName, { usage: string; example: string }>> = {
   diff: { usage: 'diff(expr [, var])', example: 'diff(a*x, x)' },
+  expand: { usage: 'expand(expr)', example: 'expand((x+1)^2)' },
+  factor: { usage: 'factor(expr)', example: 'factor(x^2-1)' },
   integrate: {
     usage: 'integrate(expr [, var]) or integrate(expr, [var,] a, b)',
     example: 'integrate(a*x, x)',
@@ -176,6 +178,9 @@ export function rolesOf({ name, args }: Call): Roles | undefined {
     case 'diff':
     case 'solve':
       return count <= 2 ? { expr, variable: rest[0], after: [] } : undefined
+    case 'expand':
+    case 'factor':
+      return count === 1 ? { expr, variable: undefined, after: [] } : undefined
     case 'limit':
       if (count === 2) return { expr, variable: undefined, after: rest }
       return count === 3 ? { expr, variable: rest[0], after: rest.slice(1) } : undefined
@@ -228,6 +233,8 @@ export function parameterSamples(names: readonly string[]): Record<string, numbe
 const UNSOLVED_HEADS: ReadonlySet<unknown> = new Set([
   'D',
   'Derivative',
+  'ExpandAll',
+  'Factor',
   'Integrate',
   'Limit',
   'Apply',
@@ -453,6 +460,19 @@ export function differentiate(problem: Problem): Exact | undefined {
     return value && exactOf(value)
   })
 }
+
+/** `head` applied to the expression, which Compute Engine rewrites in its own terms. */
+const rewritten = (head: 'ExpandAll' | 'Factor', problem: Problem): Exact | undefined =>
+  guarded(() => {
+    const value = evaluated([head, jsonOf(problem.expr, problem.variable)])
+    return value && exactOf(value)
+  })
+
+/** The expression factored; one with no factors beyond itself, such as x^2+1, is returned as it is. */
+export const factorize = (problem: Problem): Exact | undefined => rewritten('Factor', problem)
+
+/** The expression multiplied out. */
+export const expandAll = (problem: Problem): Exact | undefined => rewritten('ExpandAll', problem)
 
 /** The integrand, simplified first so that Compute Engine integrates the same function. */
 function simplifiedIntegrand(problem: Problem): MathJsonExpression {

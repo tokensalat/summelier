@@ -39,6 +39,8 @@ import type {
 import {
   COMMANDS,
   differentiate,
+  expandAll,
+  factorize,
   roundedRoot,
   symbolicText,
   findCalls,
@@ -1043,9 +1045,9 @@ interface Written {
   readonly after: readonly MathNode[]
 }
 
-/** diff, integrate or limit, read and ready to evaluate in `variable`. */
+/** diff, integrate, limit, factor or expand, read and ready to evaluate in `variable`. */
 interface Calculus {
-  readonly name: 'diff' | 'integrate' | 'limit'
+  readonly name: 'diff' | 'expand' | 'factor' | 'integrate' | 'limit'
   readonly variable: string
   readonly problem: Problem
   readonly inputTex: string
@@ -1200,6 +1202,10 @@ function unknownBesideX(written: readonly string[], vars: Vars): string | undefi
   return undefinedNames.length === 1 ? undefinedNames[0] : undefined
 }
 
+/** factor and expand need no variable: their names stay free, so several are no trouble. */
+const isFreeForm = (name: CommandName): name is 'expand' | 'factor' =>
+  name === 'expand' || name === 'factor'
+
 /** The only candidate for the variable, judged after expansion, else as written; undefined when there is none. */
 function variableFor(
   name: CommandName,
@@ -1212,8 +1218,9 @@ function variableFor(
   // written as x, it is the variable even when x has a value: expanding it would pick another name
   if (written.includes(DEFAULT_VARIABLE)) return DEFAULT_VARIABLE
   const expanded = candidatesIn(nodes.map((node) => expand(node, vars)))
-  const candidates = expanded.length ? expanded : candidatesIn(nodes)
-  if (candidates.length > 1)
+  // factor and expand see a defined name as its value, so only the names still unknown can be the variable
+  const candidates = expanded.length || isFreeForm(name) ? expanded : candidatesIn(nodes)
+  if (candidates.length > 1 && !isFreeForm(name))
     throw fail(
       `Can't tell which variable to use (${candidates.join(', ')})`,
       `Name the variable, e.g. ${COMMANDS[name].example}.`,
@@ -1226,11 +1233,27 @@ const withoutName = (vars: Vars, name: string | undefined): Vars =>
   Object.fromEntries(Object.entries(vars).filter(([key]) => key !== name))
 
 /** An equation is over numbers and expressions: a list or text, or a function math.js lacks, is refused. */
-function checkSolvable(nodes: readonly MathNode[]) {
-  const listOrText = nodes.some((node) =>
+const holdsListOrText = (nodes: readonly MathNode[]) =>
+  nodes.some((node) =>
     someNode(node, (n) => isArrayNode(n) || (isConstantNode(n) && typeof n.value === 'string')),
   )
-  if (listOrText)
+
+/** factor and expand work on one expression with a variable: a list or text, or none, is refused with an example. */
+function checkRewritable(name: CommandName, expr: MathNode) {
+  if (holdsListOrText([expr]))
+    throw fail(
+      `Can't ${name} a list or text`,
+      `Give an expression, e.g. ${COMMANDS[name].example}.`,
+    )
+  if (candidatesIn([expr]).length === 0)
+    throw fail(
+      `${name} needs a variable`,
+      `Write an expression with a variable, e.g. ${COMMANDS[name].example}.`,
+    )
+}
+
+function checkSolvable(nodes: readonly MathNode[]) {
+  if (holdsListOrText(nodes))
     throw fail(
       "Can't solve an equation with a list or text",
       'Compare numbers or expressions, e.g. solve(x^2 = 4).',
@@ -1284,6 +1307,9 @@ function typesetCalculus(
   switch (name) {
     case 'diff':
       return `\\frac{\\mathrm{d}}{\\mathrm{d}${variable}}\\left(${typeset(withoutParentheses(written.expr), names)}\\right)`
+    case 'factor':
+    case 'expand':
+      return `\\operatorname{${name}}\\left(${typeset(withoutParentheses(written.expr), names)}\\right)`
     case 'integrate':
       return written.after.length === 2
         ? `\\int_{${typeset(first, names)}}^{${typeset(second, names)}} ${bodyTex(written.expr, names)}\\,\\mathrm{d}${variable}`
@@ -1306,6 +1332,7 @@ function calculusPlan(
   const after = [first, second].filter((node) => node !== undefined)
   checkNotFunctions([expr, ...after], scope, commandHint(name))
   checkUnits(name, [expr, ...after])
+  if (isFreeForm(name)) checkRewritable(name, expr)
   const parameters = candidatesIn([expr, ...after]).filter((n) => n !== variable)
   const problem: Problem = {
     variable,
@@ -1367,6 +1394,14 @@ const UNSOLVED: Readonly<Record<Calculus['name'], { message: string; hint: strin
     message: "Can't find the derivative",
     hint: 'Try a simpler form, e.g. diff(x^2) or diff(sin(x)*x).',
   },
+  factor: {
+    message: "Can't factor this",
+    hint: 'Try a simpler form, e.g. factor(x^2-1) or factor(a*x+a*y).',
+  },
+  expand: {
+    message: "Can't expand this",
+    hint: 'Try a smaller power, e.g. expand((x+1)^3).',
+  },
   integrate: {
     message: "Can't find the integral",
     hint: 'Try a simpler form, e.g. integrate(x^2, x) or integrate(x^2, x, 0, 1).',
@@ -1381,6 +1416,10 @@ function evaluateCalculus(plan: Calculus): Exact | undefined {
   switch (plan.name) {
     case 'diff':
       return differentiate(plan.problem)
+    case 'factor':
+      return factorize(plan.problem)
+    case 'expand':
+      return expandAll(plan.problem)
     case 'integrate':
       return integrate(plan.problem)
     case 'limit':

@@ -1700,3 +1700,15 @@ test('a percent of with a parameter named of still reads as a percent', () => {
 test('a percent off with an exponent literal calculates on the whole number', () => {
   assert.equal(calculate('1e-2% off 80', {}).numeric, '79.992')
 })
+
+test('factor and expand are typeset as operator names with their argument', () => {
+  assert.ok(typesetInput('factor(x^2-1)').startsWith('\\operatorname{factor}\\left('))
+  assert.ok(typesetInput('expand((x+1)^2)').startsWith('\\operatorname{expand}\\left('))
+})
+
+test('factor with no variable gives the example to write', () => {
+  assert.throws(
+    () => calculate('factor(60)', {}),
+    (e: Error & { hint?: string }) => /e\.g\. factor\(x\^2-1\)/.test(e.hint ?? ''),
+  )
+})

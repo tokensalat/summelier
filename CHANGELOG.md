@@ -1,3 +1,14 @@
+## Factor and expand (#TBD)
+
+- `factor(x^2-1)` gives `(x - 1) * (x + 1)`, and `factor(x^2-0.25)` gives `(x - 0.5) * (x + 0.5)`.
+- `expand((x+1)^3)` multiplies out to `x^3 + 3x^2 + 3x + 1`, and `expand((x+1)^2)` gives `x^2 + 2x + 1`.
+- Both use x when it is written, and otherwise the one unknown. Several names are fine, such as `factor(a*x+a*y)` (`a * (x + y)`) and `factor(a^2-b^2)`.
+- A polynomial that does not factor, such as `factor(x^2+1)`, is shown as it is.
+- An expression with no variable, such as `factor(60)` or `expand((2+3)^2)`, gives an error with an example instead of repeating the input. Lists and units are refused.
+- An expansion too large for the time limit is refused with a hint, rather than left to block the page.
+- A function you define with the same name, such as `factor(a) = a^2`, is still called as before.
+- The result is stored in `ans` and reads back as input.
+
 ## Percent of (#55)
 
 - `20% of 80` is 16, the same as `20/100 * 80`: `X% of Y` takes X percent of Y, and works in sums, brackets and units, such as `20% of 80 + 5` (21), `50% of (2+2)` (2) and `20% of 80 @m` (16 m).
