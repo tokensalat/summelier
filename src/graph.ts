@@ -2,6 +2,7 @@ import {
   ConstantNode,
   FunctionNode,
   isBigNumber,
+  isConstantNode,
   isFraction,
   isFunctionNode,
   isParenthesisNode,
@@ -44,10 +45,15 @@ function foldedValueOf(node: MathNode): number | boolean | undefined {
   }
 }
 
+/** Text such as "1/2" is parsed by the call itself, so a call that may get text is kept and read as a number. */
+const isTextual = (node: MathNode): boolean =>
+  node.filter((n) => isConstantNode(n) && typeof n.value === 'string').length > 0
+
 /** fraction(a, b) is a / b and a one-argument call is its argument: math.js throws when an exact value meets an inexact one. */
 function lowerExactCall(call: FunctionCall, name: string): MathNode {
   const args = call.args.map(asNumbers)
-  if (args.length === 1) return args[0]
+  if (args.length === 1)
+    return isTextual(args[0]) ? new FunctionNode('number', [new FunctionNode(name, args)]) : args[0]
   if (name === 'fraction' && args.length === 2) return new OperatorNode('/', 'divide', args)
   return new FunctionNode(name, args)
 }

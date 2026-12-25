@@ -951,3 +951,13 @@ test('a random condition is drawn fresh at each evaluation, not frozen when the 
   const signs = new Set(Array.from({ length: 200 }, () => curve.at(1, {})))
   assert.deepEqual([...signs].sort(), [-1, 1])
 })
+
+test('a fraction whose text is chosen by x gives its value at an inexact x', () => {
+  assertClose(plan('number(fraction(x > 0 ? "1/2" : "1/3")) x', {}).at(Math.PI, {}), Math.PI / 2)
+  assertClose(plan('fraction(x > 0 ? "1/2" : "1/3") x', {}).at(Math.PI, {}), Math.PI / 2)
+  assertClose(plan('fraction(x > 0 ? "1/2" : "1/3") x', {}).at(-Math.PI, {}), -Math.PI / 3)
+})
+
+test('a big number whose text is chosen by x gives its value at an inexact x', () => {
+  assertClose(plan('bignumber(x > 0 ? "1.5" : "2.5") x', {}).at(Math.PI, {}), 1.5 * Math.PI)
+})
