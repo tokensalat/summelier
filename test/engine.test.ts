@@ -4,6 +4,7 @@ import {
   calculate,
   endsStatement,
   locate,
+  ownedNames,
   restore,
   splitStatements,
   typesetInput,
@@ -2097,6 +2098,33 @@ test('a radian callback result in degree mode is written _rad and reads back as 
       input,
     )
   }
+})
+
+test('a radian callback result in degree mode shows its rad subscript in the tex', () => {
+  assert.equal(
+    inDegrees('map([y,60],sin_rad)').symbolicTex,
+    String.raw`\mathrm{map}\left(\begin{bmatrix} y\\60\end{bmatrix}, \mathrm{sin}_{\mathrm{rad}}\right)`,
+  )
+  assert.equal(
+    calculate('map([y,60],sin)', {}, false, 'rad').symbolicTex,
+    String.raw`\mathrm{map}\left(\begin{bmatrix} y\\60\end{bmatrix}, sin\right)`,
+  )
+})
+
+test('a radian callback beside a radian call in degree mode marks both in the tex', () => {
+  assert.equal(
+    inDegrees('map([y,60],sin_rad)+sin_rad(y)').symbolicTex,
+    String.raw`\mathrm{map}\left(\begin{bmatrix} y\\60\end{bmatrix}, \mathrm{sin}_{\mathrm{rad}}\right)+\sin_{\mathrm{rad}}\left( y\right)`,
+  )
+})
+
+test('a definition whose parameter is named sin shows it unchanged in degree mode', () => {
+  assert.equal(inDegrees('f(a,sin)=max(a,sin)').symbolic, 'max(a, sin)')
+})
+
+test('a definition pasted in degree mode keeps a parameter named sin', () => {
+  const text = 'f(a, sin) = max(a, sin)'
+  assert.equal(radianCallsText(text, ownedNames(text, {})), text)
 })
 
 test('a stored radian value pasted in degree mode keeps its radians', () => {

@@ -114,17 +114,20 @@ const isRadianCall = (name: string, owned: ReadonlySet<string>): boolean =>
   !owned.has(name) && (name.endsWith('_rad') || DEGREE_NAMES.has(name))
 
 /**
- * Each trigonometric call in `text`, in order: true where it is a radian call, false for a degree name or a name
- * the user owns. Pass the text before radianCallsText writes it, so ownership is read on the radian name, not on its
- * _rad rewrite. Its tex has one head per call, so the two line up by position. A callback is no call here: its tex
- * has no trigonometric head to mark.
+ * Each trigonometric call or callback in `text`, in order: true where it is radian, false for a degree name or a
+ * name the user owns. Pass the text before radianCallsText writes it, so ownership is read on the radian name, not on
+ * its _rad rewrite. Its tex has one trigonometric head per mark, so the two line up by position. An owned callback is
+ * left out: its tex is the plain name the user owns, with no head.
  */
 export function radianCallMarks(text: string, owned: ReadonlySet<string>): boolean[] {
   const code = maskCode(text)
   return [...code.matchAll(TOKEN)].flatMap((match): boolean[] => {
     const name = match[0]
-    const end = match.index + name.length
-    if (!TRIG_CALL_NAMES.has(name.replace(/_rad$/, '')) || !isCalled(code, end)) return []
+    const start = match.index
+    const end = start + name.length
+    if (!TRIG_CALL_NAMES.has(name.replace(/_rad$/, '')) || !isCalledOrCallback(code, start, end))
+      return []
+    if (!isCalled(code, end) && owned.has(name)) return []
     return [isRadianCall(name, owned)]
   })
 }

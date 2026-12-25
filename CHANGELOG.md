@@ -1,6 +1,6 @@
 ## Radian callbacks read back in degree mode (#66)
 
-- In degree mode, a radian function passed as a callback, such as `map([y, 60], sin_rad)`, now shows with `_rad` in its result, so typing it back gives the same radian values. Before, `map([y, 60], sin)` came back read in degrees.
+- In degree mode, a radian function passed as a callback, such as `map([y, 60], sin_rad)`, now shows with `_rad` in its result and a rad subscript in its display, so typing it back gives the same radian values. Before, `map([y, 60], sin)` came back read in degrees.
 - Pasting a radian result or definition in degree mode keeps its callbacks in radians too.
 
 ## Expression results read back in degrees (#65)
