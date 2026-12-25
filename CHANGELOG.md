@@ -1,3 +1,10 @@
+## Exact true or false for number equations (#77)
+
+- An equation with no unknown whose sides are only number literals in plain arithmetic (decimals, exponent notation, `+ - * /`, brackets, integer powers, `fraction()`) is compared by the digits typed. `1e-20 = 2e-20`, `1000000000000000 = 1000000000000001` and `12345678901234567890 = 12345678901234567891` now show false, where before they showed true.
+- `0.1+0.2 = 0.3` and `1/3*3 = 1` stay true, but `3*0.1 = 0.30000000000000004` and `1/3 = 0.3333333333333333` now show false, where before they showed true.
+- Equations with a name in them, such as a stored variable, `ans` or a function, compare as before, and so do `sqrt`, `pi`, units, complex numbers and lists.
+- A number with more than 2000 digits, or a sum or power whose digits pass the budget for one equation, compares as before rather than exactly.
+
 ## A name before a bracket is a product (#76)
 
 - A name before a bracket is a product when the name is a value, so `x(x+1)` reads as `x*(x+1)` where it showed an internal error text, and `a(a-1)` with `a = 3` gives `6` where it showed `a(2)`.

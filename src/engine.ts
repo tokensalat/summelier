@@ -19,6 +19,7 @@ import {
   OperatorNode,
   ParenthesisNode,
   parse,
+  parseExactly,
   SymbolNode,
   subtract,
   Unit,
@@ -71,6 +72,7 @@ import {
   type Problem,
   type Roles,
 } from './cas.ts'
+import { equalExactly } from './exactEquality.ts'
 import { lowerExactCalls } from './exactCalls.ts'
 import { isEvaluable } from './mathtext.ts'
 import { parsesTex } from './tex.ts'
@@ -931,15 +933,34 @@ function solve(lhs: string, rhs: string, offset: number, vars: Vars, store: bool
       `Can't solve for several unknowns (${free.join(', ')})`,
       'Define all but one first, e.g. y = 2, then solve again.',
     )
-  if (!free.length) return checkedEquation(exactL, exactR, inputTex)
+  if (!free.length)
+    return checkedEquation([exactL, exactR], inputTex, exactVerdict([lhs, rhs], vars))
   refuseUnits('an equation', 'x = 3', [l, r])
   return solutionFor(l, r, free[0], inputTex, canStore(free[0], vars, store)).result
 }
 
-/** An equation with no unknown is true or false, as it stands. */
-function checkedEquation(l: MathNode, r: MathNode, inputTex: string): Result {
-  const ok = String(equalSides(l, r))
+/** An equation with no unknown is true or false, as it stands: exactly when both sides are plain arithmetic. */
+function checkedEquation(
+  sides: readonly [MathNode, MathNode],
+  inputTex: string,
+  exact: boolean | undefined,
+): Result {
+  const ok = String(exact ?? equalSides(...sides))
   return { inputTex, kind: 'eq', numeric: '', symbolic: ok, symbolicTex: `\\text{${ok}}` }
+}
+
+/** A call to fraction, which a user function of that name would shadow. */
+const callsFraction = (node: MathNode): boolean =>
+  node.filter((n) => isFunctionNode(n) && isSymbolNode(n.fn) && n.fn.name === 'fraction').length > 0
+
+/**
+ * Equal by their typed digits when both sides are number literals in plain arithmetic; undefined otherwise. A user
+ * function named fraction is not the built-in, so its sides keep the comparison of the function's values.
+ */
+function exactVerdict([lhs, rhs]: readonly [string, string], vars: Vars): boolean | undefined {
+  const sides: readonly [MathNode, MathNode] = [parseExactly(lhs), parseExactly(rhs)]
+  if (funcOf(vars, 'fraction') && sides.some(callsFraction)) return undefined
+  return equalExactly(sides)
 }
 
 /** Units compare only with units of the same kind; a unit against a number has no answer, so it is refused. */
@@ -1230,12 +1251,20 @@ interface Equation {
   readonly rhs: MathNode
   /** The sides as math.js reads them, so fraction() stays exact when no unknown is left to solve. */
   readonly exactSides: readonly [MathNode, MathNode]
+  /** The sides as typed, so an equation with no unknown is compared by the digits typed. */
+  readonly sideTexts: readonly [string, string]
   readonly inputTex: string
 }
 
 type Plan = Calculus | Equation
 
 const parseArgument = (arg: Argument) => parseAt(arg.text, arg.offset)
+
+/** The typed text of each side of an equation argument; a lone expression stands for `expr = 0`. */
+function sideTextsOf(arg: Argument): readonly [string, string] {
+  const sides = sidesOf(arg.text)
+  return sides.length === 1 ? [arg.text, '0'] : [sides[0], sides[1]]
+}
 
 /** `lhs = rhs`, or a lone expression, which stands for `expr = 0`. */
 function equationOf(arg: Argument): Pick<Written, 'expr' | 'after'> {
@@ -1521,7 +1550,14 @@ function calculusPlan(
   return { name, variable, problem, inputTex }
 }
 
-function equationPlan(written: Written, variable: string | undefined, vars: Vars): Equation {
+function equationPlan(
+  written: Written,
+  {
+    variable,
+    vars,
+    sideTexts,
+  }: { variable: string | undefined; vars: Vars; sideTexts: readonly [string, string] },
+): Equation {
   if (variable !== undefined) reserveAns(variable)
   const scope = withoutName(vars, variable)
   const [rhs] = written.after
@@ -1538,6 +1574,7 @@ function equationPlan(written: Written, variable: string | undefined, vars: Vars
     lhs,
     rhs: rightSide,
     exactSides: [exactLhs, exactRhs],
+    sideTexts,
     inputTex: `${typeset(written.expr, names)} = ${typeset(rhs, names)}`,
   }
 }
@@ -1558,7 +1595,8 @@ function planOf(call: Call, vars: Vars): Plan {
         call.name === 'solve' ? [written.expr, ...written.after] : [written.expr],
         vars,
       )
-  if (call.name === 'solve') return equationPlan(written, variable, vars)
+  if (call.name === 'solve')
+    return equationPlan(written, { variable, vars, sideTexts: sideTextsOf(roles.expr) })
   return calculusPlan(call.name, written, variable ?? DEFAULT_VARIABLE, vars)
 }
 
@@ -1832,7 +1870,7 @@ function runCommand(call: Call, vars: Vars, storeSolutions: boolean): Result {
   const plan = planOf(call, vars)
   if (plan.name === 'solve') {
     if (plan.variable === undefined)
-      return checkedEquation(plan.exactSides[0], plan.exactSides[1], plan.inputTex)
+      return checkedEquation(plan.exactSides, plan.inputTex, exactVerdict(plan.sideTexts, vars))
     const store = canStore(plan.variable, vars, storeSolutions)
     const { result, roots } = solutionFor(plan.lhs, plan.rhs, plan.variable, plan.inputTex, store)
     return withPlot(result, equationCurves(plan), rootsShown(roots))

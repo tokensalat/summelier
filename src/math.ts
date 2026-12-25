@@ -1,4 +1,11 @@
-import { all, create, type BigNumber, type MathType, type Unit as MathUnit } from 'mathjs'
+import {
+  all,
+  create,
+  parseDependencies,
+  type BigNumber,
+  type MathType,
+  type Unit as MathUnit,
+} from 'mathjs'
 
 /** Written before a single-letter unit name: `3 @m` is three metres, and a bare `m` is a variable. */
 export const UNIT_MARK = '@'
@@ -23,6 +30,7 @@ export const {
   equal,
   evaluate,
   FunctionNode,
+  fraction,
   isArrayNode,
   isBigNumber,
   isComplex,
@@ -55,6 +63,11 @@ Unit.isValuelessUnit = (name: string) => name.length > 1 && isMathJsUnit(name)
 // a name may start with @, so `@m` is one symbol
 const isAlphaBefore = parse.isAlpha
 parse.isAlpha = (c, cPrev, cNext) => c === UNIT_MARK || isAlphaBefore(c, cPrev, cNext)
+
+// a second parser whose number literals are BigNumbers, which keep every digit typed (a double would round them);
+// it reads the same grammar, so a text that parses here parses to the same tree
+export const parseExactly = create({ parseDependencies }, { number: 'BigNumber' }).parse
+parseExactly.isAlpha = parse.isAlpha
 
 // math.js has no value for `@m`: the metre is registered under that name
 const singleLetterUnits = Object.fromEntries(
