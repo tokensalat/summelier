@@ -98,12 +98,18 @@ test('a degree name is read back as its radian name in a message or a hint', () 
 })
 
 test('a radian call is written with _rad so that it reads as radians in degree mode', () => {
-  assert.equal(radianCallsText('sin(37/180 * pi)'), 'sin_rad(37/180 * pi)')
-  assert.equal(radianCallsText('atan(3) / 2'), 'atan_rad(3) / 2')
+  assert.equal(radianCallsText('sin(37/180 * pi)', none), 'sin_rad(37/180 * pi)')
+  assert.equal(radianCallsText('atan(3) / 2', none), 'atan_rad(3) / 2')
   assert.equal(
-    radianCallsText('1/180 * pi * cos(1/180 * pi * x)'),
+    radianCallsText('1/180 * pi * cos(1/180 * pi * x)', none),
     '1/180 * pi * cos_rad(1/180 * pi * x)',
   )
-  assert.equal(radianCallsText('sin_deg(x) + 2 sec(x)'), 'sin_deg(x) + 2 sec_rad(x)')
-  assert.equal(radianCallsText('x*2'), 'x*2')
+  assert.equal(radianCallsText('sin_deg(x) + 2 sec(x)', none), 'sin_deg(x) + 2 sec_rad(x)')
+  assert.equal(radianCallsText('x*2', none), 'x*2')
+})
+
+test('a radian call whose name the user owns is left alone when pasted in degree mode', () => {
+  const owned: ReadonlySet<string> = new Set(['arcsin'])
+  assert.equal(radianCallsText('arcsin(0.5) + sin(1)', owned), 'arcsin(0.5) + sin_rad(1)')
+  assert.equal(radianCallsText('arcsin(0.5)', new Set()), 'arcsin_rad(0.5)')
 })

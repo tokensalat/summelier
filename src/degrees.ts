@@ -98,12 +98,12 @@ export function translate(text: string, angle: Angle, owned: ReadonlySet<string>
 }
 
 /** A radian result or definition as text to paste in degree mode: each radian call is written with _rad. */
-export function radianCallsText(text: string): string {
+export function radianCallsText(text: string, owned: ReadonlySet<string>): string {
   const code = maskCode(text)
   const edits = [...code.matchAll(TOKEN)].flatMap((match): Edit[] => {
     const start = match.index
     const end = start + match[0].length
-    if (!DEGREE_NAMES.has(match[0]) || !isCalled(code, end)) return []
+    if (!DEGREE_NAMES.has(match[0]) || owned.has(match[0]) || !isCalled(code, end)) return []
     return [{ start, end, text: `${match[0]}_rad` }]
   })
   return applyEdits(text, edits).text

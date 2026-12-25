@@ -116,7 +116,8 @@ const PASTE_FORM_OPTIONS: readonly { form: PasteForm; label: string }[] = [
 
 // Ctrl/Cmd replaces the entire input rather than appending
 // in degree mode a radian call is pasted as its _rad name, so that it reads back in radians
-const pasted = (text: string) => (settings.angle === 'deg' ? radianCallsText(text) : text)
+const pasted = (text: string) =>
+  settings.angle === 'deg' ? radianCallsText(text, new Set(Object.keys(store.vars))) : text
 
 function insert(name: string, form: PasteForm, replace = false) {
   cancelCommand()

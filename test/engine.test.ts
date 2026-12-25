@@ -1828,13 +1828,13 @@ test('a user function named sind is an ordinary name in degree mode', () => {
 test('a radian result inserted in degree mode keeps its value', () => {
   for (const input of ['sin(37)', 'atan(3)/2', 'diff(sin(x))']) {
     const shown = calculate(input, {}, false, 'deg')
-    const inserted = radianCallsText(shown.symbolic)
+    const inserted = radianCallsText(shown.symbolic, new Set())
     assert.equal(calculate(inserted, {}, false, 'deg').symbolic, shown.symbolic, input)
   }
 })
 
 test('a stored radian value pasted in degree mode keeps its radians', () => {
-  const inserted = radianCallsText('sin(1)')
+  const inserted = radianCallsText('sin(1)', new Set())
   assert.equal(
     calculate(inserted, {}, false, 'deg').numeric,
     calculate('sin(1)', {}, false, 'rad').numeric,
@@ -1842,7 +1842,7 @@ test('a stored radian value pasted in degree mode keeps its radians', () => {
 })
 
 test('a radian function pasted as a definition in degree mode keeps its radians', () => {
-  const { define } = calculate(radianCallsText('f(x) = sin(x)'), {}, false, 'deg')
+  const { define } = calculate(radianCallsText('f(x) = sin(x)', new Set()), {}, false, 'deg')
   assert.equal(
     calculate('f(1)', { f: define?.expr ?? '' }, false, 'deg').numeric,
     calculate('sin(1)', {}, false, 'rad').numeric,
@@ -1920,7 +1920,7 @@ test('a factor or expand result in degree mode pastes back to the same value', (
     ['expand((sin(x)+1)^2)', '(sin(x)+1)^2'],
     ['factor(x^2-sin(30)^2)', 'x^2-sin(30)^2'],
   ] as const) {
-    const pasted = radianCallsText(inDegrees(input).symbolic)
+    const pasted = radianCallsText(inDegrees(input).symbolic, new Set())
     const scope = { x: '40' }
     assert.equal(
       calculate(pasted, scope, false, 'deg').numeric,
