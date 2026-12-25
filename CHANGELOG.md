@@ -1,3 +1,11 @@
+## Readable eigs results (#54)
+
+- `eigs` shows its eigenvalues and their eigenvectors, such as `{values: [1, 3], eigenvectors: [...]}` for `eigs([2,1;1,2])`, instead of `[object Object]`.
+- Other results made of several parts, such as `lup`, `qr` and `schur`, show each part the same way, with its labels. The shown text reads back as input.
+- A list of records, such as `eigs(...).eigenvectors`, is bracketed, so it reads back as input.
+- Record keys that are not plain names are quoted, so they read back.
+- Saved results stored as `[object Object]` load blank instead.
+
 ## Cleaner decimal results (#53)
 
 - Results show at most 14 significant digits, with no trailing zeros: `0.1+0.2` shows `0.3` and `1.1*3` shows `3.3`, with no float noise. Cubic roots print 14 digits each, so they fit a phone screen.
