@@ -566,6 +566,44 @@ test('a definition in degree mode typed back keeps its value, with its radian ca
   }
 })
 
+test('a bare radian expression in degree mode is written _rad and typed back as its value', () => {
+  const { numeric, symbolic } = calculate('acos(1/3)', {}, false, 'deg')
+  assert.match(symbolic, /_rad\(/)
+  assert.equal(calculate(symbolic, {}, false, 'deg').numeric, numeric)
+})
+
+test('a bare expression with an unknown in degree mode typed back keeps its value', () => {
+  const cases: { input: string; vars: Record<string, string>; radians: string }[] = [
+    { input: 'sin(y)', vars: { y: '0.5' }, radians: 'sin(1/180 * pi * y)' },
+    {
+      input: 'integrate(cos(x),x)',
+      vars: { x: '0.5' },
+      radians: '180sin(1/180 * pi * x)/pi',
+    },
+  ]
+  for (const { input, vars, radians } of cases) {
+    const { symbolic } = calculate(input, {}, false, 'deg')
+    assert.match(symbolic, /_rad\(/, input)
+    assert.equal(
+      calculate(symbolic, vars, false, 'deg').numeric,
+      calculate(radians, vars, false, 'rad').numeric,
+      input,
+    )
+  }
+})
+
+test('a name ending in Error does not stop the radian calls of an expression being written _rad', () => {
+  const { symbolic, symbolicTex } = calculate('myError(y)+acos(1/3)', {}, false, 'deg')
+  assert.match(symbolic, /arccos_rad\(1\/3\)/)
+  assert.equal(radMarksIn(symbolicTex), radCallsIn(symbolic))
+})
+
+test('a bare radian expression in radian mode is not written _rad', () => {
+  for (const input of ['acos(1/3)', 'sin(y)', 'integrate(cos(x),x)']) {
+    assert.doesNotMatch(calculate(input, {}).symbolic, /_rad/, input)
+  }
+})
+
 test('a solved single root in degree mode is written _rad and typed back as its value', () => {
   const { kind, symbolic } = calculate('2x = acos(1/3)', {}, false, 'deg')
   assert.equal(kind, 'eq')
@@ -624,11 +662,22 @@ test('every radian call in a degree result has one rad mark in its tex', () => {
     'x = sqrt(tan(2))',
     'x = sin(20)^2 + cos(y)',
     'x = asin(y)+sec(3)*y',
+    'acos(1/3)',
+    'sin(y)',
+    'integrate(cos(x),x)',
   ]
   for (const input of inputs) {
     const { symbolic, symbolicTex } = calculate(input, {}, false, 'deg')
     assert.equal(radMarksIn(symbolicTex), radCallsIn(symbolic), input)
     assert.ok(parsesTex(symbolicTex), input)
+  }
+})
+
+test('a bare radian expression in degree mode has a rad mark for each _rad call', () => {
+  for (const input of ['acos(1/3)', 'sin(y)', 'integrate(cos(x),x)']) {
+    const { symbolic, symbolicTex } = calculate(input, {}, false, 'deg')
+    assert.equal(radCallsIn(symbolic), 1, input)
+    assert.equal(radMarksIn(symbolicTex), 1, input)
   }
 })
 
