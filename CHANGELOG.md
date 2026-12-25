@@ -1,4 +1,4 @@
-## Expression results read back in degrees (#64)
+## Expression results read back in degrees (#65)
 
 - In degree mode, results such as `acos(1/3)`, `sin(y)` or `integrate(cos(x), x)` now show their radian functions with a small rad subscript, so these examples typed back give the same value. Before, `acos(1/3)` came back as 4041 instead of 70.5.
 - Results in radian mode, and results with a wrong number of arguments, show as they did.
