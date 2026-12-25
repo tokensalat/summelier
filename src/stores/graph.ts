@@ -1,7 +1,21 @@
 import { defineStore } from 'pinia'
 import { ref, watch } from 'vue'
-import { commandIn, funcOf, splitStatements } from '../engine.ts'
-import { canonicalCurve, isStepChoice, plan, type StepChoice } from '../graph.ts'
+import {
+  commandIn,
+  funcOf,
+  isInterval,
+  splitStatements,
+  type Entry,
+  type Interval,
+} from '../engine.ts'
+import {
+  canonicalCurve,
+  isStepChoice,
+  plan,
+  type Curve,
+  type Point,
+  type StepChoice,
+} from '../graph.ts'
 import { useCalcStore } from './calc.ts'
 
 const KEY = 'summelier:graph'
@@ -11,17 +25,23 @@ const COLORS = ['#3b6fd4', '#d4553b', '#2f9e6e', '#9b59d0', '#d4a017', '#2a9bb5'
 export interface Plotted {
   src: string
   color: string
+  /** The interval shaded between this curve and the x axis, when it is a definite integral's integrand. */
+  area?: Interval
 }
 
 const isStrings = (v: unknown): v is string[] =>
   Array.isArray(v) && v.every((s) => typeof s === 'string')
 
+/** A saved curve keeps its shade only when the shade is well formed. */
+const restoredCurve = (c: Plotted): Plotted =>
+  isInterval(c.area) ? c : { src: c.src, color: c.color }
+
 function load() {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? 'null')
-    const curves = (Array.isArray(raw?.curves) ? raw.curves : []).filter(
-      (c: Plotted) => typeof c?.src === 'string' && typeof c?.color === 'string',
-    )
+    const curves = (Array.isArray(raw?.curves) ? raw.curves : [])
+      .filter((c: Plotted) => typeof c?.src === 'string' && typeof c?.color === 'string')
+      .map(restoredCurve)
     const step: StepChoice = isStepChoice(raw?.step) ? raw.step : 'auto'
     return {
       curves: curves as Plotted[],
@@ -42,6 +62,8 @@ export const useGraphStore = defineStore('graph', () => {
   const step = ref<StepChoice>(saved.step)
   /** Why the last input didn't plot, if it didn't. */
   const error = ref('')
+  /** Points the graph should bring into view, from a solve's plot; cleared once the view has moved to them. */
+  const reveal = ref<Point[]>()
 
   function add(src: string) {
     const command = commandIn(src, calc.vars)
@@ -79,14 +101,46 @@ export const useGraphStore = defineStore('graph', () => {
     }
   }
 
-  /** Plots a command result's curves; one already plotted is not added again, and one that fails shows its error. */
-  function plotResult(srcs: readonly string[]) {
+  /** Shades the area under a plotted curve, found by its own text so that its spacing does not matter. */
+  function shadeCurve(src: string, area: Interval) {
+    const key = canonicalCurve(src, calc.vars)
+    const curve = curves.value.find((c) => canonicalCurve(c.src, calc.vars) === key)
+    if (curve) curve.area = area
+  }
+
+  /** The roots as points on the curve, where it is drawn; a root it is not drawn at is not asked for. */
+  function revealRoots(src: string, roots: readonly number[]) {
+    let curve: Curve
+    try {
+      curve = plan(src, calc.scope())
+    } catch (e) {
+      error.value = (e as Error).message
+      return
+    }
+    const points = roots.flatMap((x): Point[] => {
+      const y = curve.at(x, {})
+      return Number.isFinite(y) ? [[x, y]] : []
+    })
+    if (points.length) reveal.value = points
+  }
+
+  /**
+   * Plots a command result's curves; one already plotted is not added again, and one that fails shows its error.
+   * The first curve is the one shaded and the one whose roots are shown.
+   */
+  function plotResult(srcs: readonly string[], shown: Pick<Entry, 'area' | 'roots'> = {}) {
     error.value = ''
     for (const src of srcs) {
-      const key = canonicalCurve(src)
-      if (!curves.value.some((c) => canonicalCurve(c.src) === key)) add(src)
+      const key = canonicalCurve(src, calc.vars)
+      if (!curves.value.some((c) => canonicalCurve(c.src, calc.vars) === key)) add(src)
     }
+    const [first] = srcs
+    if (first === undefined) return
+    if (shown.area) shadeCurve(first, shown.area)
+    if (shown.roots?.length) revealRoots(first, shown.roots)
   }
+
+  const clearReveal = () => (reveal.value = undefined)
 
   const remove = (i: number) => curves.value.splice(i, 1)
   const clear = () => (curves.value = [])
@@ -108,5 +162,5 @@ export const useGraphStore = defineStore('graph', () => {
     { deep: true },
   )
 
-  return { curves, history, step, error, submit, plotResult, remove, clear }
+  return { curves, history, step, error, reveal, clearReveal, submit, plotResult, remove, clear }
 })

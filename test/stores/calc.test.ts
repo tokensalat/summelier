@@ -166,6 +166,26 @@ test('a plot curve the graph cannot draw is left out, and so is its button', () 
   assert.equal(entry.plot, undefined)
 })
 
+test('a definite integral keeps the area it shades with its plot', () => {
+  const [entry] = useCalcStore().evaluate('integrate(x^2, x, 0, 1)')
+  assert.deepEqual(entry.plot, ['x ^ 2'])
+  assert.deepEqual(entry.area, { from: '0', to: '1' })
+})
+
+test('a solve keeps its real roots with its plot', () => {
+  const [entry] = useCalcStore().evaluate('solve(x^2 = 4, x)')
+  assert.deepEqual(
+    [...(entry.roots ?? [])].sort((a, b) => a - b),
+    [-2, 2],
+  )
+})
+
+test('a solve with a real root keeps no roots when none of its curves can be drawn', () => {
+  const [entry] = useCalcStore().evaluate('solve(sqrt(-1)*x + x = 2 + sqrt(-1)*x, x)')
+  assert.equal(entry.plot, undefined)
+  assert.equal(entry.roots, undefined)
+})
+
 test('a command result plots a curve once when its derivative is the same curve', () => {
   const [entry] = useCalcStore().evaluate('diff(exp(x))')
   assert.deepEqual(entry.plot, ['exp(x)'])

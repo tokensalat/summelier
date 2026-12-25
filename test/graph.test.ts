@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
+  canonicalCurve,
   distinctCurves,
   drawable,
   curveLabel,
@@ -14,6 +15,7 @@ import {
   placeLabel,
   plan,
   revealedCentre,
+  shadedPolygons,
   slopeAt,
   snapToStep,
   stepBeyond,
@@ -22,6 +24,7 @@ import {
   trace,
   traceFields,
   traceReadout,
+  viewIncluding,
   type Point,
   type Rect,
   type Sampler,
@@ -687,4 +690,163 @@ test('an @ inside a name is refused in a plot, so the curve is not drawn', () =>
 
 test('a unit with no number is not drawn', () => {
   assert.equal(drawable('3 @m'), false)
+})
+
+const SHADE_VIEW = { x0: -5, x1: 5, span: 100, samples: 200 }
+
+test('the shade of x^2 from 0 to 1 closes on the x axis under the curve', () => {
+  const polygons = shadedPolygons((x) => x * x, [0, 1], SHADE_VIEW)
+  assert.equal(polygons.length, 1)
+  const [first, ...rest] = polygons[0]
+  assert.deepEqual(first, [0, 0])
+  assert.deepEqual(rest.at(-1), [1, 0])
+  assert.ok(rest.some(([x, y]) => Math.abs(y - x * x) < 1e-9 && x > 0.5))
+})
+
+test('a shade below the axis is drawn there, and reversed bounds give the same region', () => {
+  const below = shadedPolygons((x) => -x, [0, 2], SHADE_VIEW)
+  assert.ok(below[0].some(([, y]) => y < 0))
+  assert.deepEqual(
+    shadedPolygons((x) => -x, [2, 0], SHADE_VIEW),
+    below,
+  )
+})
+
+test('infinite bounds shade to the edge of the view', () => {
+  const polygons = shadedPolygons((x) => Math.exp(-x * x), [-Infinity, Infinity], SHADE_VIEW)
+  const xs = polygons.flat().map(([x]) => x)
+  assert.equal(Math.min(...xs), SHADE_VIEW.x0)
+  assert.equal(Math.max(...xs), SHADE_VIEW.x1)
+})
+
+test('nothing is shaded across a pole or where the curve is undefined', () => {
+  const polygons = shadedPolygons((x) => 1 / x, [-1, 1], SHADE_VIEW)
+  assert.ok(polygons.length >= 1)
+  for (const polygon of polygons) {
+    const xs = polygon.map(([x]) => x)
+    assert.ok(Math.max(...xs) <= 0 || Math.min(...xs) >= 0, `shade crosses the pole: ${xs}`)
+  }
+})
+
+test('an empty interval, or one outside the view, shades nothing', () => {
+  assert.deepEqual(
+    shadedPolygons((x) => x, [1, 1], SHADE_VIEW),
+    [],
+  )
+  assert.deepEqual(
+    shadedPolygons((x) => x, [6, 7], SHADE_VIEW),
+    [],
+  )
+})
+
+const FRAME = { width: 400, height: 300, margin: 16 }
+
+test('a view that already shows the points with a margin is left as it is', () => {
+  const view = { cx: 0, cy: 0, s: 40 }
+  assert.equal(viewIncluding(view, [[1, 1]], FRAME), view)
+  assert.equal(viewIncluding(view, [], FRAME), view)
+})
+
+test('a point off the edge pans the view just far enough to show it, without a zoom', () => {
+  assert.deepEqual(viewIncluding({ cx: 0, cy: 0, s: 40 }, [[30, 0]], FRAME), {
+    cx: 25.4,
+    cy: 0,
+    s: 40,
+  })
+})
+
+test('points too far apart for the view zoom out until they fit with the margin', () => {
+  const view = viewIncluding(
+    { cx: 0, cy: 0, s: 40 },
+    [
+      [-20, 0],
+      [20, 0],
+    ],
+    FRAME,
+  )
+  assert.equal(view.s, (FRAME.width - 2 * FRAME.margin) / 40)
+  assert.equal(view.cx, 0)
+})
+
+test('the view is never zoomed in to reach points that are already close together', () => {
+  const view = { cx: 0, cy: 0, s: 40 }
+  assert.equal(
+    viewIncluding(
+      view,
+      [
+        [-0.1, 0],
+        [0.1, 0],
+      ],
+      FRAME,
+    ),
+    view,
+  )
+})
+
+test('a point above the view pans the view up just far enough to show it', () => {
+  assert.deepEqual(viewIncluding({ cx: 0, cy: 0, s: 40 }, [[0, 100]], FRAME), {
+    cx: 0,
+    cy: 96.65,
+    s: 40,
+  })
+})
+
+test('a point past the zoom limit leaves the view where it is', () => {
+  const view = { cx: 0, cy: 0, s: 40 }
+  assert.equal(
+    viewIncluding(
+      view,
+      [
+        [-1e15, 0],
+        [1e15, 0],
+      ],
+      FRAME,
+    ),
+    view,
+  )
+})
+
+test('a root above the view keeps the x axis in view when that zooms out at most 4 times', () => {
+  const view = viewIncluding({ cx: 0, cy: 0, s: 40 }, [[1, 20]], FRAME)
+  assert.ok(Math.abs(view.s - 13.4) < 1e-9, `scale ${view.s}`)
+  assert.ok(Math.abs(view.cy - 10) < 1e-9, `centre ${view.cy}`)
+})
+
+test('a root far above the view is shown without the x axis when the axis would zoom out more than 4 times', () => {
+  const view = viewIncluding({ cx: 0, cy: 0, s: 40 }, [[1, 1000]], FRAME)
+  assert.equal(view.s, 40)
+  assert.ok(Math.abs(view.cy - 996.65) < 1e-9, `centre ${view.cy}`)
+})
+
+test('a shade follows a steep rise that does not cross the axis to its end', () => {
+  const polygons = shadedPolygons(Math.exp, [0, 10], { x0: 0, x1: 10, span: 5, samples: 2000 })
+  assert.equal(polygons.length, 1)
+  assert.equal(polygons[0].at(-1)?.[0], 10)
+})
+
+test('a shade of a steep curve that keeps its sign reaches its start', () => {
+  const polygons = shadedPolygons((x) => 1 / (x * x), [0.1, 1], {
+    x0: 0,
+    x1: 1,
+    span: 1,
+    samples: 100,
+  })
+  assert.equal(polygons.length, 1)
+  assert.equal(polygons[0][0][0], 0.1)
+})
+
+test('a curve in brackets is the same curve as the one without them', () => {
+  assert.equal(canonicalCurve('(x)', {}), canonicalCurve('x', {}))
+  assert.equal(canonicalCurve('((x ^ 2))', {}), canonicalCurve('x^2', {}))
+})
+
+test('brackets around a stored function name are kept, since (f) is not the function f', () => {
+  const vars = { f: 'f(x) = x^2' }
+  assert.notEqual(canonicalCurve('(f)', vars), canonicalCurve('f', vars))
+  assert.equal(canonicalCurve('((f))', vars), canonicalCurve('(f)', vars))
+})
+
+test('a view that already shows the points is left as it is, even when the axis is off screen', () => {
+  const view = { cx: 0, cy: 5, s: 40 }
+  assert.equal(viewIncluding(view, [[0, 4]], FRAME), view)
 })

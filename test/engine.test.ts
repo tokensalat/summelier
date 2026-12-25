@@ -1422,3 +1422,69 @@ test('an error the calculator does not know is passed on unchanged', () => {
     (e: unknown) => e instanceof TypeError && e.message === 'a programming error' && !('hint' in e),
   )
 })
+
+test('a definite integral shades the interval it covers under its integrand', () => {
+  const entry = calculate('integrate(x^2, x, 0, 1)', {})
+  assert.deepEqual(entry.plot, ['x ^ 2'])
+  assert.deepEqual(entry.area, { from: '0', to: '1' })
+})
+
+test('reversed bounds are kept as typed; the shade reads them as the same region', () => {
+  assert.deepEqual(calculate('integrate(x^2, x, 1, 0)', {}).area, { from: '1', to: '0' })
+})
+
+test('an infinite bound is kept as text, since JSON cannot hold an infinity', () => {
+  assert.deepEqual(calculate('integrate(exp(-x), x, 0, Infinity)', {}).area, {
+    from: '0',
+    to: 'Infinity',
+  })
+})
+
+test('a bound that is a defined name is shaded at its value', () => {
+  assert.deepEqual(calculate('integrate(x^2, x, 0, c)', { c: '2' }).area, { from: '0', to: '2' })
+})
+
+test('a bound with a free name has no number to shade to, and the curve still plots', () => {
+  const entry = calculate('integrate(x^2, x, 0, b)', {})
+  assert.deepEqual(entry.plot, ['x ^ 2'])
+  assert.equal(entry.area, undefined)
+})
+
+test('an indefinite integral and a derivative have no area', () => {
+  assert.equal(calculate('integrate(x^2, x)', {}).area, undefined)
+  assert.equal(calculate('diff(x^2)', {}).area, undefined)
+})
+
+test('a solve keeps its real roots as numbers for the graph', () => {
+  const roots = calculate('solve(x^2 = 4, x)', {}).roots ?? []
+  assert.deepEqual(
+    [...roots].sort((a, b) => a - b),
+    [-2, 2],
+  )
+})
+
+test('a root that is not real has no number on the graph and is left out', () => {
+  const entry = calculate('solve(x^2 = -1, x)', {})
+  assert.deepEqual(entry.plot, ['x ^ 2', '-1'])
+  assert.equal(entry.roots, undefined)
+})
+
+test('restore keeps a valid shade and roots with their plot, and drops malformed ones', () => {
+  const plotted = calculate('integrate(exp(-x), x, 0, Infinity)', {})
+  const entry = { input: 'integrate(exp(-x), x, 0, Infinity)', ...plotted }
+  assert.deepEqual(restore({ history: [entry] }).history, [entry])
+  const solved = { input: 'solve(x^2 = 4, x)', ...calculate('solve(x^2 = 4, x)', {}) }
+  assert.deepEqual(restore({ history: [{ ...solved, roots: [-2, 2] }] }).history[0].roots, [-2, 2])
+  assert.equal(restore({ history: [{ ...solved, roots: [] }] }).history[0].roots, undefined)
+  assert.equal(restore({ history: [{ ...solved, roots: ['2'] }] }).history[0].roots, undefined)
+  const shaded = { ...entry, area: { from: '0', to: '1' } }
+  assert.deepEqual(restore({ history: [shaded] }).history[0].area, { from: '0', to: '1' })
+  assert.equal(
+    restore({ history: [{ ...entry, area: { from: 'a', to: '1' } }] }).history[0].area,
+    undefined,
+  )
+  assert.equal(restore({ history: [{ ...entry, area: { from: '0' } }] }).history[0].area, undefined)
+  const withoutPlot = { ...entry, plot: 'exp(-x)' }
+  assert.equal(restore({ history: [withoutPlot] }).history[0].area, undefined)
+  assert.equal(restore({ history: [{ ...entry, plot: [] }] }).history[0].area, undefined)
+})

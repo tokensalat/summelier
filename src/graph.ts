@@ -1,4 +1,4 @@
-import { isSymbolNode } from './math.ts'
+import { isParenthesisNode, isSymbolNode } from './math.ts'
 import type { MathNode } from 'mathjs'
 import { checkPointsFor } from './cas.ts'
 import { checkValues, expand, funcOf, parseAt, unknowns, type Vars } from './engine.ts'
@@ -90,10 +90,17 @@ export function distinctCurves(srcs: readonly string[]): string[] {
   return srcs.filter((src, i) => !srcs.slice(0, i).some((earlier) => sameCurve(earlier, src)))
 }
 
-/** A curve as math.js writes it, so `x^2` and `x ^ 2` are the same curve; the text itself when it does not parse. */
-export function canonicalCurve(src: string): string {
+/** The node inside any brackets around it: `(x)` is `x`, but `(f)` stays bracketed when f is a stored function. */
+function unbracketed(node: MathNode, vars: Vars): MathNode {
+  if (!isParenthesisNode(node)) return node
+  const inner = unbracketed(node.content, vars)
+  return isSymbolNode(inner) && funcOf(vars, inner.name) ? node : inner
+}
+
+/** A curve as math.js writes it, so `x^2`, `x ^ 2` and `(x^2)` are the same curve; the text itself when it does not parse. */
+export function canonicalCurve(src: string, vars: Vars): string {
   try {
-    return parseAt(src).toString()
+    return unbracketed(parseAt(src), vars).toString()
   } catch {
     return src
   }
@@ -138,17 +145,22 @@ export function plan(src: string, vars: Vars): Curve {
 }
 
 /**
- * Sample `at` over [x0, x1] and split into polylines wherever it is undefined
- * or jumps by more than `span` (the visible height), so 1/x and tan(x) don't draw an asymptote.
+ * Sample `at` over [x0, x1] as polylines, cut wherever it is undefined or `breaks(previous, y)` says the
+ * curve breaks between two samples.
  */
-export function trace(at: (x: number) => number, x0: number, x1: number, n: number, span: number) {
+function sampleLines(
+  at: Sampler,
+  [x0, x1]: readonly [number, number],
+  n: number,
+  breaks: (previous: number, y: number) => boolean,
+): Point[][] {
   const lines: Point[][] = []
   let line: Point[] = []
   let prev = Number.NaN
   for (let i = 0; i <= n; i++) {
     const x = x0 + ((x1 - x0) * i) / n
     const y = at(x)
-    if (!Number.isFinite(y) || Math.abs(y - prev) > span) {
+    if (!Number.isFinite(y) || breaks(prev, y)) {
       if (line.length > 1) lines.push(line)
       line = []
     }
@@ -157,6 +169,43 @@ export function trace(at: (x: number) => number, x0: number, x1: number, n: numb
   }
   if (line.length > 1) lines.push(line)
   return lines
+}
+
+/**
+ * Sample `at` over [x0, x1] and split into polylines wherever it is undefined
+ * or jumps by more than `span` (the visible height), so 1/x and tan(x) don't draw an asymptote.
+ */
+export function trace(at: (x: number) => number, x0: number, x1: number, n: number, span: number) {
+  return sampleLines(at, [x0, x1], n, (prev, y) => Math.abs(y - prev) > span)
+}
+
+/** The x range a shade is drawn over, with the most a curve may jump across and the samples taken across it. */
+export interface ShadeView {
+  x0: number
+  x1: number
+  span: number
+  samples: number
+}
+
+/**
+ * The polygons between a curve and the x axis over the bounds, each closed on the axis. The bounds are
+ * clipped to the view. A shade splits where the curve is undefined, or where it jumps across the axis
+ * (a pole); a steep rise that stays on one side of the axis is still shaded to its end.
+ */
+export function shadedPolygons(
+  at: Sampler,
+  [from, to]: readonly [number, number],
+  view: ShadeView,
+): Point[][] {
+  const [low, high] = [Math.max(Math.min(from, to), view.x0), Math.min(Math.max(from, to), view.x1)]
+  if (!(low < high)) return []
+  const crossesAxis = (prev: number, y: number) =>
+    Math.abs(y - prev) > view.span && Math.sign(y) !== Math.sign(prev)
+  return sampleLines(at, [low, high], view.samples, crossesAxis).map((line) => [
+    [line[0][0], 0],
+    ...line,
+    [line[line.length - 1][0], 0],
+  ])
 }
 
 /** 1, 2 or 5 times a power of ten, at least `min`: grid spacing. */
@@ -253,6 +302,74 @@ export function tangentDashOffset(anchor: Point, [start, end]: [Point, Point]): 
   const [dx, dy] = [end[0] - start[0], end[1] - start[1]]
   const along = ((anchor[0] - start[0]) * dx + (anchor[1] - start[1]) * dy) / Math.hypot(dx, dy)
   return -along
+}
+
+/** A view's centre and scale: the centre of the plot in world units, and pixels per unit. */
+export interface View {
+  cx: number
+  cy: number
+  s: number
+}
+
+/** The largest scale at which values spread over `pixels` still fit with `margin` pixels to spare at each end. */
+function scaleFitting(values: readonly number[], pixels: number, margin: number): number {
+  const spread = Math.max(...values) - Math.min(...values)
+  const room = pixels - 2 * margin
+  return spread > 0 && room > 0 ? room / spread : Number.POSITIVE_INFINITY
+}
+
+/** The zoom limits of a plot: the scale never leaves this range. */
+export const MIN_SCALE = 1e-6
+export const MAX_SCALE = 1e6
+
+/** The x axis is kept in view with the points only while that zooms out no more than this many times. */
+const AXIS_ZOOM_OUT_LIMIT = 4
+
+/** The centre that brings the values into view at `scale` with the least pan: the low end first, then the high. */
+function centreShowing(
+  values: readonly number[],
+  centre: number,
+  pixels: number,
+  scale: number,
+  margin: number,
+): number {
+  const [low, high] = [Math.min(...values), Math.max(...values)]
+  const shownLow = revealedCentre(low, { centre, extent: pixels, scale }, margin)
+  return revealedCentre(high, { centre: shownLow, extent: pixels, scale }, margin)
+}
+
+/** The view that shows the points at the largest scale they fit, with the least zoom out and pan; undefined when that scale is past the zoom limit. */
+function viewShowing(view: View, points: readonly Point[], frame: Box & { margin: number }) {
+  const xs = points.map(([x]) => x)
+  const ys = points.map(([, y]) => y)
+  const s = Math.min(
+    view.s,
+    scaleFitting(xs, frame.width, frame.margin),
+    scaleFitting(ys, frame.height, frame.margin),
+  )
+  if (s < MIN_SCALE) return undefined
+  const cx = centreShowing(xs, view.cx, frame.width, s, frame.margin)
+  const cy = centreShowing(ys, view.cy, frame.height, s, frame.margin)
+  return { cx, cy, s }
+}
+
+/**
+ * The view that brings every point inside a plot of `frame` with `margin` pixels to spare. It zooms out only
+ * as far as the points need and pans only as far as they need; a view that already shows them is returned as it is.
+ * The x axis is brought in too when that costs at most AXIS_ZOOM_OUT_LIMIT times zoom out. A view that would
+ * need a scale past the zoom limits is not moved at all.
+ */
+export function viewIncluding(
+  view: View,
+  points: readonly Point[],
+  frame: Box & { margin: number },
+): View {
+  if (!points.length) return view
+  const needed = viewShowing(view, points, frame)
+  if (!needed || (needed.cx === view.cx && needed.cy === view.cy && needed.s === view.s))
+    return view
+  const withAxis = viewShowing(view, [...points, ...points.map(([x]): Point => [x, 0])], frame)
+  return withAxis && withAxis.s >= needed.s / AXIS_ZOOM_OUT_LIMIT ? withAxis : needed
 }
 
 /** Samples across `reach` either side of a tap; the drawn polyline is split where `trace` splits it. */

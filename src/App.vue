@@ -34,7 +34,7 @@ import {
   type CmdState,
 } from './commands'
 import KeyHint from './KeyHint.vue'
-import { funcOf } from './engine'
+import { funcOf, type Entry } from './engine'
 import { curveLabel } from './graph'
 import { argumentHint } from './argHint'
 import { parseChangelog } from './changelog'
@@ -589,9 +589,9 @@ watch(input, () =>
   }),
 )
 
-// a command's curves are drawn on the Graph tab, where its error shows too
-function plotResult(srcs: readonly string[]) {
-  graph.plotResult(srcs)
+// a command's curves are drawn on the Graph tab, where its error shows too, with any shade or roots it has
+function plotResult(entry: Entry) {
+  graph.plotResult(entry.plot ?? [], { area: entry.area, roots: entry.roots })
   tab.value = 'Graph'
 }
 
@@ -718,7 +718,7 @@ onMounted(() => field.value?.focus())
                 type="button"
                 class="chip plot-result"
                 :aria-label="`Plot ${e.plot.map(curveLabel).join(' and ')}`"
-                @click="plotResult(e.plot)"
+                @click="plotResult(e)"
               >
                 Plot
               </button>
@@ -767,6 +767,8 @@ Graph:
   crossings are marked; tap one,
   or Shift+Left/Right to step
   between them, for its x and y.
+  A definite integral's area is
+  shaded under its curve.
 
 Keys:
   Enter             run (Shift+Enter: new line)

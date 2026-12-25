@@ -319,6 +319,12 @@ function boundValue(node: MathNode, values: Record<string, number>): number | un
   return evaluatorOf(node)(values)
 }
 
+/** A bound's value when it has no unknown, the infinite bounds included; undefined when it has no number. */
+export const numericBound = (node: MathNode): number | undefined => {
+  const value = boundValue(node, {})
+  return value === undefined || Number.isNaN(value) ? undefined : value
+}
+
 /** The real value of `expr` at `values`, or undefined when it is not a finite real number there. */
 function realValue(expr: Expression, values: Record<string, number>): number | undefined {
   const { re, im } = expr.subs(values).N()

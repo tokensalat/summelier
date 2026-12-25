@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
 import { useGraphStore } from '../../src/stores/graph.ts'
 import { mountApp, pressKey, textarea, typeText, unmountApp, type MountedApp } from './mountApp.ts'
@@ -45,6 +45,22 @@ describe('Plot button on a command result', () => {
     expect(graphTab().attributes('aria-selected')).toBe('true')
     expect(useGraphStore(app.pinia).curves.map((c) => c.src)).toEqual(['x ^ 2', '2 * x'])
     expect(field().value).toBe('')
+  })
+
+  it('the plot button of an integral shades the area under the curve it plots', async () => {
+    await submit('integrate(x^2, x, 0, 1)')
+    await plotButton('Plot x ^ 2').trigger('click')
+    await flushPromises()
+
+    expect(useGraphStore(app.pinia).curves[0].area).toEqual({ from: '0', to: '1' })
+  })
+
+  it('the plot button of a solve hands its roots to the graph', async () => {
+    await submit('solve(x = 30, x)')
+    const spy = vi.spyOn(useGraphStore(app.pinia), 'plotResult')
+    await plotButton('Plot (x) and 30').trigger('click')
+
+    expect(spy).toHaveBeenCalledWith(['(x)', '30'], { roots: [30] })
   })
 
   it('tapping it again does not plot the same curves twice', async () => {

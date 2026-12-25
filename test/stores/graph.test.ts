@@ -151,3 +151,74 @@ test('a curve written with other spacing than a plotted one is not plotted again
     ['x^2'],
   )
 })
+
+const SHADE = { from: '0', to: '1' }
+
+test('a definite integral shades its curve, and replotting it with other bounds updates the shade', () => {
+  const g = useGraphStore()
+  g.plotResult(['x ^ 2'], { area: SHADE })
+  g.plotResult(['x ^ 2'], { area: { from: '0', to: '2' } })
+  assert.equal(g.curves.length, 1)
+  assert.deepEqual(g.curves[0].area, { from: '0', to: '2' })
+})
+
+test('replotting a curve without a shade keeps the shade it has', () => {
+  const g = useGraphStore()
+  g.plotResult(['x ^ 2'], { area: SHADE })
+  g.plotResult(['x^2'])
+  assert.deepEqual(g.curves[0].area, SHADE)
+})
+
+test('a shade belongs to its own curve only', () => {
+  const g = useGraphStore()
+  g.plotResult(['x ^ 2'], { area: SHADE })
+  g.plotResult(['2 * x'])
+  assert.equal(g.curves[1].area, undefined)
+})
+
+test('a shade is saved with its curve and comes back on reload, infinite ends included', async () => {
+  const shade = { from: '-Infinity', to: '1' }
+  useGraphStore().plotResult(['exp(-x^2)'], { area: shade })
+  await nextTick()
+  setActivePinia(createPinia())
+  assert.deepEqual(useGraphStore().curves[0].area, shade)
+})
+
+test('a saved shade that is malformed is dropped, and its curve is kept', () => {
+  globalThis.localStorage.setItem(
+    'summelier:graph',
+    JSON.stringify({ curves: [{ src: 'x ^ 2', color: '#3b6fd4', area: { from: 'a', to: '1' } }] }),
+  )
+  setActivePinia(createPinia())
+  assert.deepEqual(useGraphStore().curves, [{ src: 'x ^ 2', color: '#3b6fd4' }])
+})
+
+test('removing a shaded curve removes its shade with it', () => {
+  const g = useGraphStore()
+  g.plotResult(['x ^ 2'], { area: SHADE })
+  g.remove(0)
+  assert.deepEqual(g.curves, [])
+})
+
+test('a solve asks the graph to bring its roots into view, each on the curve', () => {
+  const g = useGraphStore()
+  g.plotResult(['x ^ 2', '4'], { roots: [-2, 2] })
+  assert.deepEqual(g.reveal, [
+    [-2, 4],
+    [2, 4],
+  ])
+  g.clearReveal()
+  assert.equal(g.reveal, undefined)
+})
+
+test('a root where the curve is not drawn is not asked to be seen', () => {
+  const g = useGraphStore()
+  g.plotResult(['1 / x'], { roots: [0] })
+  assert.equal(g.reveal, undefined)
+})
+
+test('a plot without roots asks for no view', () => {
+  const g = useGraphStore()
+  g.plotResult(['x ^ 2'], { area: SHADE })
+  assert.equal(g.reveal, undefined)
+})
