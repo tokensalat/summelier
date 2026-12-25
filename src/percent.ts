@@ -8,7 +8,7 @@ export interface TypedText {
   readonly inputPos: (pos: number) => number
 }
 
-interface Edit {
+export interface Edit {
   readonly start: number
   readonly end: number
   readonly text: string
@@ -94,7 +94,8 @@ export function typedText(input: string, vars: Vars): TypedText {
   return applyEdits(input, edits)
 }
 
-function applyEdits(input: string, edits: readonly Edit[]): TypedText {
+/** `input` with each edit made, and a map of positions in the result back to `input`. Edits are in input order. */
+export function applyEdits(input: string, edits: readonly Edit[]): TypedText {
   const placed: Placed[] = []
   let text = ''
   let copied = 0

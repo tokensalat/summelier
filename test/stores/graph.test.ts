@@ -3,6 +3,7 @@ import { beforeEach, test } from 'node:test'
 import { createPinia, setActivePinia } from 'pinia'
 import { nextTick } from 'vue'
 import { useCalcStore } from '../../src/stores/calc.ts'
+import { useSettingsStore } from '../../src/stores/settings.ts'
 import { useGraphStore } from '../../src/stores/graph.ts'
 import { plan } from '../../src/graph.ts'
 
@@ -148,7 +149,7 @@ test('a curve written with other spacing than a plotted one is not plotted again
   g.plotResult(['x ^ 2'])
   assert.deepEqual(
     g.curves.map((c) => c.src),
-    ['x^2'],
+    ['x ^ 2'],
   )
 })
 
@@ -248,4 +249,82 @@ test('a percent typed as a plot is read as a percent, and a bad one is reported'
     ['20/100 * x'],
   )
   assert.match(g.error, /number after of/)
+})
+
+test('a typed curve is drawn in the angle setting and redraws when it changes', () => {
+  const settings = useSettingsStore()
+  const g = useGraphStore()
+  g.submit('sin(x)')
+  assert.equal(g.sourceOf(g.curves[0]), 'sin(x)')
+  settings.angle = 'deg'
+  assert.equal(g.sourceOf(g.curves[0]), 'sin_deg(x)')
+  assert.equal(g.curves[0].src, 'sin(x)')
+})
+
+test('a result plotted from the calculator is in radians whatever the setting', () => {
+  const settings = useSettingsStore()
+  const g = useGraphStore()
+  settings.angle = 'deg'
+  g.plotResult(['sin(x)'])
+  settings.angle = 'rad'
+  assert.equal(g.sourceOf(g.curves[0]), 'sin(x)')
+  settings.angle = 'deg'
+  assert.equal(g.sourceOf(g.curves[0]), 'sin(x)')
+  assert.equal(g.curves[0].fixed, true)
+})
+
+test('a fixed result is kept fixed when the graph is saved and restored', async () => {
+  const settings = useSettingsStore()
+  settings.angle = 'deg'
+  useGraphStore().plotResult(['sin(x)'])
+  await nextTick()
+  setActivePinia(createPinia()) // a fresh page load
+  const restored = useGraphStore()
+  assert.equal(restored.curves[0].fixed, true)
+  assert.equal(restored.sourceOf(restored.curves[0]), 'sin(x)')
+})
+
+test('a result matches a typed curve by its effective source, so it is not plotted twice', () => {
+  const settings = useSettingsStore()
+  const g = useGraphStore()
+  settings.angle = 'deg'
+  g.submit('sin(x)')
+  g.plotResult(['sin_deg(x)'])
+  assert.equal(g.curves.length, 1)
+})
+
+test('a result does not match a typed curve that reads differently in the setting', () => {
+  const g = useGraphStore()
+  g.submit('sin(x)') // radians while the setting is radians
+  useSettingsStore().angle = 'deg'
+  g.plotResult(['sin(x)'])
+  assert.equal(g.curves.length, 2)
+})
+
+test('the roots of a result are revealed on its own radian curve in degree mode', () => {
+  const settings = useSettingsStore()
+  const g = useGraphStore()
+  settings.angle = 'deg'
+  g.plotResult(['sin(x)'], { roots: [1] })
+  assert.ok(g.reveal)
+  assert.ok(Math.abs((g.reveal?.[0]?.[1] ?? NaN) - Math.sin(1)) < 1e-12)
+})
+
+test('a result that matches a typed curve takes over its text and is fixed', () => {
+  const g = useGraphStore()
+  g.submit('x^2')
+  g.plotResult(['x ^ 2'])
+  assert.equal(g.curves.length, 1)
+  assert.equal(g.curves[0].src, 'x ^ 2')
+  assert.equal(g.curves[0].fixed, true)
+})
+
+test('a graph error in degree mode is worded and placed as in radian mode', () => {
+  const g = useGraphStore()
+  g.submit('sin(')
+  const radian = g.error
+  useSettingsStore().angle = 'deg'
+  g.submit('sin(')
+  assert.ok(radian)
+  assert.equal(g.error, radian)
 })

@@ -8,6 +8,7 @@ import {
   isSymbolNode,
   unitNameOf,
 } from './math.ts'
+import { radianNameOf } from './degrees.ts'
 import type { FunctionNode, OperatorNode, OperatorNodeFn, OperatorNodeOp, MathNode } from 'mathjs'
 
 type AnyOperatorNode = OperatorNode<OperatorNodeOp, OperatorNodeFn>
@@ -53,6 +54,98 @@ const FUNCTION_NAMES: ReadonlyMap<string, string> = new Map([
   ['max', 'Max'],
   ['floor', 'Floor'],
   ['ceil', 'Ceil'],
+])
+
+// a degree function is its radian function with the degrees converted, since Compute Engine works in radians
+const inRadians = (degrees: MathJsonExpression): MathJsonExpression => [
+  'Multiply',
+  degrees,
+  ['Divide', 'Pi', 180],
+]
+const inDegrees = (radians: MathJsonExpression): MathJsonExpression => [
+  'Multiply',
+  ['Divide', 180, 'Pi'],
+  radians,
+]
+const reciprocal = (x: MathJsonExpression): MathJsonExpression => ['Divide', 1, x]
+
+const always = (): boolean => true
+const inUnitRange = (x: number): boolean => Math.abs(x) <= 1
+// a secant or cosecant is inverted from 1/x, which is in the unit range only outside the open interval (-1, 1)
+const outsideUnit = (x: number): boolean => Math.abs(x) >= 1
+
+// an inverse of a plain number is worked out here, so Compute Engine never writes it as a decimal over pi
+const inverseDegrees = (
+  x: MathJsonExpression,
+  radiansOf: (value: number) => number,
+  inDomain: (value: number) => boolean,
+  otherwise: (value: MathJsonExpression) => MathJsonExpression,
+): MathJsonExpression =>
+  typeof x === 'number' && inDomain(x)
+    ? Number(((radiansOf(x) * 180) / Math.PI).toPrecision(15))
+    : otherwise(x)
+
+interface DegreeFunction {
+  /** The arguments it takes; with any other number it is read as its radian function, as the radian input is. */
+  readonly arity: number
+  readonly convert: (args: readonly MathJsonExpression[]) => MathJsonExpression
+}
+
+const unary = (convert: (x: MathJsonExpression) => MathJsonExpression): DegreeFunction => ({
+  arity: 1,
+  convert: ([x]) => convert(x),
+})
+
+const DEGREE_FUNCTIONS: ReadonlyMap<string, DegreeFunction> = new Map([
+  ['sin_deg', unary((x) => ['Sin', inRadians(x)])],
+  ['cos_deg', unary((x) => ['Cos', inRadians(x)])],
+  ['tan_deg', unary((x) => ['Tan', inRadians(x)])],
+  ['sec_deg', unary((x) => reciprocal(['Cos', inRadians(x)]))],
+  ['csc_deg', unary((x) => reciprocal(['Sin', inRadians(x)]))],
+  ['cot_deg', unary((x) => reciprocal(['Tan', inRadians(x)]))],
+  [
+    'asin_deg',
+    unary((x) => inverseDegrees(x, Math.asin, inUnitRange, (a) => inDegrees(['Arcsin', a]))),
+  ],
+  [
+    'acos_deg',
+    unary((x) => inverseDegrees(x, Math.acos, inUnitRange, (a) => inDegrees(['Arccos', a]))),
+  ],
+  ['atan_deg', unary((x) => inverseDegrees(x, Math.atan, always, (a) => inDegrees(['Arctan', a])))],
+  [
+    'asec_deg',
+    unary((x) =>
+      inverseDegrees(
+        x,
+        (v) => Math.acos(1 / v),
+        outsideUnit,
+        (a) => inDegrees(['Arcsec', a]),
+      ),
+    ),
+  ],
+  [
+    'acsc_deg',
+    unary((x) =>
+      inverseDegrees(
+        x,
+        (v) => Math.asin(1 / v),
+        outsideUnit,
+        (a) => inDegrees(['Arccsc', a]),
+      ),
+    ),
+  ],
+  [
+    'acot_deg',
+    unary((x) =>
+      inverseDegrees(
+        x,
+        (v) => Math.atan(1 / v),
+        always,
+        (a) => inDegrees(['Arccot', a]),
+      ),
+    ),
+  ],
+  ['atan2_deg', { arity: 2, convert: ([y, x]) => inDegrees(['Arctan2', y, x]) }],
 ])
 
 const UNIT_HEADS: ReadonlyMap<string, string> = new Map([
@@ -178,8 +271,11 @@ function convertFunction(node: FunctionNode, bound: Bound): MathJsonExpression {
   const name = isSymbolNode(node.fn) ? node.fn.name : undefined
   if (name === undefined) throw new Error('Only named functions can be called')
   const args = node.args.map((arg) => convert(arg, bound))
-  if (name === 'log') return args.length === 1 ? ['Ln', args[0]] : ['Log', ...args]
-  if (name === 'log10') return ['Log', args[0], 10]
-  const head = FUNCTION_NAMES.get(name) ?? name
+  const degrees = DEGREE_FUNCTIONS.get(name)
+  if (degrees && args.length === degrees.arity) return degrees.convert(args)
+  const plain = radianNameOf(name)
+  if (plain === 'log') return args.length === 1 ? ['Ln', args[0]] : ['Log', ...args]
+  if (plain === 'log10') return ['Log', args[0], 10]
+  const head = FUNCTION_NAMES.get(plain) ?? plain
   return [head, ...args]
 }

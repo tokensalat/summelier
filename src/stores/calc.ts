@@ -46,7 +46,12 @@ export const useCalcStore = defineStore('calc', () => {
   function evaluateOne(input: string) {
     const entry: Entry = { input, inputTex: '', numeric: '', symbolic: '', symbolicTex: '' }
     try {
-      const { define, plot, ...result } = calculate(input, scope(), settings.storeSolutions)
+      const { define, plot, ...result } = calculate(
+        input,
+        scope(),
+        settings.storeSolutions,
+        settings.angle,
+      )
       Object.assign(entry, result)
       const curves = distinctCurves(plot?.filter(drawable) ?? [])
       if (curves.length) entry.plot = curves

@@ -716,6 +716,21 @@ nav button span {
   color: var(--rose-ink);
 }
 
+/* the radian or degree switch: sized like the clear key beside it */
+.angle {
+  flex: none;
+  min-width: 2.75rem;
+  padding: 0 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--dim);
+  font: inherit;
+  font-size: 0.95rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
 /* touch keys: only on coarse pointers, where the on-screen keyboard lacks symbols */
 .keyrow {
   display: none;

@@ -65,7 +65,7 @@ const size = reactive({ w: 0, h: 0 })
 const curves = computed(() =>
   graph.curves.map((c) => {
     try {
-      return { ...c, curve: plan(c.src, store.scope()) as Curve | undefined, error: '' }
+      return { ...c, curve: plan(graph.sourceOf(c), store.scope()) as Curve | undefined, error: '' }
     } catch (e) {
       return { ...c, curve: undefined, error: (e as Error).message }
     }

@@ -1,6 +1,7 @@
 import {
   isConstantNode,
   isFunctionAssignmentNode,
+  isFunctionNode,
   isOperatorNode,
   isParenthesisNode,
   isSymbolNode,
@@ -8,7 +9,7 @@ import {
   SymbolNode,
   UNIT_MARK,
 } from './math.ts'
-import type { MathNode, SymbolNode as SymbolNodeType } from 'mathjs'
+import type { FunctionNode, MathNode, SymbolNode as SymbolNodeType } from 'mathjs'
 import { isUnitName, NO_BOUND } from './mathjson.ts'
 
 /** Names written in italics: variables, function parameters and the command's variable. */
@@ -111,8 +112,41 @@ function powerTex(operands: readonly MathNode[], options: TexOptions): string {
   return `{${baseTex}}^{${withoutParentheses(exponent).toTex(options)}}`
 }
 
+// a degree function is written as its radian function with the degree subscript; an inverse takes -1 as a power
+const DEGREE_SUBSCRIPT: ReadonlyMap<string, string> = new Map([
+  ['sin_deg', '\\sin_{\\mathrm{deg}}'],
+  ['cos_deg', '\\cos_{\\mathrm{deg}}'],
+  ['tan_deg', '\\tan_{\\mathrm{deg}}'],
+  ['sec_deg', '\\sec_{\\mathrm{deg}}'],
+  ['csc_deg', '\\csc_{\\mathrm{deg}}'],
+  ['cot_deg', '\\cot_{\\mathrm{deg}}'],
+  ['asin_deg', '\\sin^{-1}_{\\mathrm{deg}}'],
+  ['acos_deg', '\\cos^{-1}_{\\mathrm{deg}}'],
+  ['atan_deg', '\\tan^{-1}_{\\mathrm{deg}}'],
+  ['asec_deg', '\\sec^{-1}_{\\mathrm{deg}}'],
+  ['acsc_deg', '\\csc^{-1}_{\\mathrm{deg}}'],
+  ['acot_deg', '\\cot^{-1}_{\\mathrm{deg}}'],
+  ['atan2_deg', '\\mathrm{atan2}_{\\mathrm{deg}}'],
+])
+
+// a radian name pasted in degree mode is written as the radian function with the rad subscript
+const DEGREE_TEX: ReadonlyMap<string, string> = new Map(
+  [...DEGREE_SUBSCRIPT].flatMap(([name, tex]) => [
+    [name, tex],
+    [name.replace(/_deg$/, '_rad'), tex.replace('mathrm{deg}', 'mathrm{rad}')],
+  ]),
+)
+
+function degreeCallTex(node: FunctionNode, options: TexOptions): string | undefined {
+  const head = DEGREE_TEX.get(node.fn.name)
+  if (head === undefined) return undefined
+  const args = node.args.map((arg) => arg.toTex(options)).join(',\\,')
+  return `${head}\\left(${args}\\right)`
+}
+
 function ownTex(node: MathNode, names: Names, options: TexOptions): string | undefined {
   if (isSymbolNode(node)) return symbolTex(node, names)
+  if (isFunctionNode(node)) return degreeCallTex(node, options)
   if (!isOperatorNode(node)) return undefined
   if (node.fn === 'multiply' && node.implicit) return productTex(node.args, names, options)
   // auto already leaves out the brackets a fraction or power does not need

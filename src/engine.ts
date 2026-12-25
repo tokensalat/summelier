@@ -25,7 +25,8 @@ import {
   UNIT_MARK,
   unitNameOf,
 } from './math.ts'
-import { typedText } from './percent.ts'
+import { typedText, type TypedText } from './percent.ts'
+import { radianText, translate, type Angle } from './degrees.ts'
 import type {
   FunctionAssignmentNode,
   MathNode,
@@ -41,6 +42,7 @@ import {
   differentiate,
   expandAll,
   factorize,
+  foldedExpression,
   roundedRoot,
   symbolicText,
   findCalls,
@@ -404,9 +406,9 @@ const unknownNamesOf = (node: MathNode, bound: Bound): Names =>
 
 /** The symbolic form Compute Engine gives `node`, with `bound` names kept as plain symbols and unquoted. */
 function symbolicOf(node: MathNode, bound: Bound) {
-  const simplified = box(node, bound).simplify()
-  const symbolic = symbolicText(simplified)
-  const exact = { symbolic, latex: simplified.latex, numeric: '' }
+  const shown = foldedExpression(box(node, bound).simplify())
+  const symbolic = symbolicText(shown)
+  const exact = { symbolic, latex: shown.latex, numeric: '' }
   return { symbolic, symbolicTex: symbolicTexOf(exact, unknownNamesOf(node, bound)) }
 }
 
@@ -792,7 +794,20 @@ function rootsOf(l: MathNode, r: MathNode, v: string): Expression[] | undefined 
   return undefined
 }
 
-const PERIODIC = new Set(['sin', 'cos', 'tan', 'cot', 'sec', 'csc'])
+const PERIODIC = new Set([
+  'sin',
+  'cos',
+  'tan',
+  'cot',
+  'sec',
+  'csc',
+  'sin_deg',
+  'cos_deg',
+  'tan_deg',
+  'cot_deg',
+  'sec_deg',
+  'csc_deg',
+])
 
 function callsPeriodic(...nodes: MathNode[]): boolean {
   let found = false
@@ -890,7 +905,7 @@ function solutionFor(
       `Can't solve for ${v}`,
       `This equation can't be solved for ${v}. Try a simpler form, e.g. x^2 = 4 or 2x+1 = 7.`,
     )
-  const shown = roots.map(roundedRoot)
+  const shown = roots.map((root) => foldedExpression(roundedRoot(root)))
   const texts = shown.map(symbolicText)
   const tex = shown.map((root, i) =>
     symbolicTexOf({ symbolic: texts[i], latex: root.latex, numeric: '' }),
@@ -1709,8 +1724,8 @@ function dispatch(input: string, vars: Vars, storeSolutions: boolean): Result {
  * The tex calculate shows for `input` as its entry's input, without evaluating or solving it: a
  * preview typesets an equation or a definition this way. Throws the syntax errors calculate would.
  */
-export function typesetInput(input: string, vars: Vars = {}): string {
-  const typed = typedText(input, namesBound(input, vars))
+export function typesetInput(input: string, vars: Vars = {}, angle: Angle = 'rad'): string {
+  const typed = readAs(input, vars, angle)
   try {
     return typesetParts(typed.text, vars)
   } catch (e) {
@@ -1742,20 +1757,62 @@ function typesetParts(input: string, vars: Vars): string {
  * anything else is an equation (checked if closed, solved if it has one unknown).
  * Syntax errors carry `pos`, the 0-based index in `input` where parsing failed.
  */
-export function calculate(input: string, vars: Vars, storeSolutions = false): Result {
+export function calculate(
+  input: string,
+  vars: Vars,
+  storeSolutions = false,
+  angle: Angle = 'rad',
+): Result {
   if (!input.trim()) throw fail('Nothing to calculate', 'Type an expression, e.g. 2+3.')
   // a scope per input: a name typed as a function here must not stay one for the next input
-  const typed = typedText(input, namesBound(input, vars))
+  const typed = readAs(input, vars, angle)
   ce.pushScope()
   try {
     return dispatch(typed.text, vars, storeSolutions)
   } catch (e) {
     if (e instanceof ReservedNameError)
       throw fail(e.message, 'Pick another name for it, e.g. pi_1.')
-    throw explained(withPos(e, typed.inputPos))
+    throw inTypedNames(explained(withPos(e, typed.inputPos)), angle)
   } finally {
     ce.popScope()
   }
+}
+
+/**
+ * The typed input as the calculator reads it in `angle`. In degree mode each trigonometric name is read as
+ * its degree version; the positions still map back to what was typed, past both rewrites.
+ */
+function readAs(input: string, vars: Vars, angle: Angle): TypedText {
+  const typed = typedText(input, namesBound(input, vars))
+  const read = translate(typed.text, angle, ownedNames(input, vars))
+  return { text: read.text, inputPos: (pos) => typed.inputPos(read.inputPos(pos)) }
+}
+
+/**
+ * The names the user owns in `input`: every variable, each name it defines, and the parameters of a function it
+ * defines. A degree translation leaves these alone, so `tan = 0.2` or `arcsin(x) = 7*x` means what it means in radians.
+ */
+export function ownedNames(input: string, vars: Vars): ReadonlySet<string> {
+  const owned = new Set(Object.keys(vars))
+  for (const statement of input.split(';')) {
+    if (!hasEquation(statement)) continue
+    const [lhs] = statement.split(EQ)
+    const fn = functionHead(lhs)
+    if (fn) owned.add(fn.name)
+    const plain = /^\s*([A-Za-z_]\w*)\s*$/.exec(lhs)
+    if (plain) owned.add(plain[1])
+    fn?.params.forEach((param) => owned.add(param))
+  }
+  return owned
+}
+
+/** An error from math.js names a degree function as the radian one the user typed, so the message reads as typed. */
+function inTypedNames(error: unknown, angle: Angle): unknown {
+  if (angle === 'rad' || !(error instanceof Error)) return error
+  error.message = radianText(error.message)
+  const { hint } = error as { hint?: string }
+  if (typeof hint === 'string') Object.assign(error, { hint: radianText(hint) })
+  return error
 }
 
 /**
@@ -1772,10 +1829,13 @@ function namesBound(input: string, vars: Vars): Vars {
 /** A math.js syntax error with `pos`, the 0-based index where parsing failed, in the typed input; any other error passes on. */
 function withPos(e: unknown, inputPos: (pos: number) => number = (pos) => pos): unknown {
   const char = (e as { char?: number }).char
-  if (typeof char !== 'number') return e
-  return Object.assign(new Error((e as Error).message.replace(/ \(char \d+\)$/, '')), {
-    pos: inputPos(char - 1),
-  })
+  if (typeof char === 'number') {
+    return Object.assign(new Error((e as Error).message.replace(/ \(char \d+\)$/, '')), {
+      pos: inputPos(char - 1),
+    })
+  }
+  const pos = (e as { pos?: number }).pos
+  return typeof pos === 'number' ? Object.assign(e as Error, { pos: inputPos(pos) }) : e
 }
 
 /** What math.js or the symbolic engine rejected, in the calculator's words, and what to write instead. */

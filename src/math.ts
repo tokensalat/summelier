@@ -1,15 +1,25 @@
-import { all, create, type Unit as MathUnit } from 'mathjs'
+import { all, create, type MathType, type Unit as MathUnit } from 'mathjs'
 
 /** Written before a single-letter unit name: `3 @m` is three metres, and a bare `m` is a variable. */
 export const UNIT_MARK = '@'
 
 // the app's own math.js, so the unit rules below reach every node and value it makes
 const math = create(all)
+const typed = math.typed
 
 export const {
   abs,
+  acos,
+  acot,
+  acsc,
+  asec,
+  asin,
+  atan,
+  atan2,
   ConstantNode,
   complex,
+  cos,
+  divide,
   equal,
   evaluate,
   FunctionNode,
@@ -23,11 +33,14 @@ export const {
   isParenthesisNode,
   isSymbolNode,
   isUnit,
+  multiply,
   OperatorNode,
   ParenthesisNode,
   parse,
+  sin,
   subtract,
   SymbolNode,
+  tan,
   Unit,
   unit,
 } = math
@@ -48,6 +61,41 @@ const singleLetterUnits = Object.fromEntries(
     .map((letter) => [UNIT_MARK + letter, unit(letter)]),
 )
 math.import(singleLetterUnits)
+
+// math.js types each function for one kind of number at a time; these take any of them, as the functions do at run time
+type Widened = (...args: MathType[]) => MathType
+const widen = (fn: unknown): Widened => fn as Widened // the functions are typed narrowly; the call sites check nothing more
+
+// a plain number is degrees; an angle unit is already an angle, so it is taken as it is
+const DEGREE = Math.PI / 180
+const multiplyBy = widen(multiply)
+const angleOf = (value: MathType): MathType => (isUnit(value) ? value : multiplyBy(value, DEGREE))
+const degreesOf = (radians: MathType): MathType => multiplyBy(radians, 1 / DEGREE)
+
+// the degree versions of math.js's trigonometry: what the calculator's degree mode types as. Typed, so a wrong
+// number of arguments is refused as math.js refuses it for the radian functions
+const sinOf = widen(sin)
+const cosOf = widen(cos)
+const tanOf = widen(tan)
+const dividedBy = widen(divide)
+const degreeFunctions = {
+  sin_deg: typed('sin_deg', { any: (x: MathType) => sinOf(angleOf(x)) }),
+  cos_deg: typed('cos_deg', { any: (x: MathType) => cosOf(angleOf(x)) }),
+  tan_deg: typed('tan_deg', { any: (x: MathType) => tanOf(angleOf(x)) }),
+  sec_deg: typed('sec_deg', { any: (x: MathType) => dividedBy(1, cosOf(angleOf(x))) }),
+  csc_deg: typed('csc_deg', { any: (x: MathType) => dividedBy(1, sinOf(angleOf(x))) }),
+  cot_deg: typed('cot_deg', { any: (x: MathType) => dividedBy(1, tanOf(angleOf(x))) }),
+  asin_deg: typed('asin_deg', { any: (x: MathType) => degreesOf(widen(asin)(x)) }),
+  acos_deg: typed('acos_deg', { any: (x: MathType) => degreesOf(widen(acos)(x)) }),
+  atan_deg: typed('atan_deg', { any: (x: MathType) => degreesOf(widen(atan)(x)) }),
+  asec_deg: typed('asec_deg', { any: (x: MathType) => degreesOf(widen(asec)(x)) }),
+  acsc_deg: typed('acsc_deg', { any: (x: MathType) => degreesOf(widen(acsc)(x)) }),
+  acot_deg: typed('acot_deg', { any: (x: MathType) => degreesOf(widen(acot)(x)) }),
+  atan2_deg: typed('atan2_deg', {
+    'any, any': (y: MathType, x: MathType) => degreesOf(widen(atan2)(y, x)),
+  }),
+}
+math.import(degreeFunctions, { override: false })
 
 /** A single letter math.js knows as a unit: m, s, h, g and the like. */
 export const isSingleLetterUnit = (name: string): boolean => name.length === 1 && isMathJsUnit(name)

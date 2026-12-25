@@ -158,3 +158,52 @@ test('a complex value rounds its real and imaginary parts apart, so a small imag
   assert.equal(formatValue(evaluate('1e14 + 0.3i')), '100000000000000 + 0.3i')
   assert.equal(formatValue(evaluate('[1e14+0.3i, 2]')), '[100000000000000 + 0.3i, 2]')
 })
+
+test('degree functions take degrees: a plain number is read as degrees', () => {
+  assert.equal(formatValue(evaluate('sin_deg(30)')), '0.5')
+  assert.equal(formatValue(evaluate('cos_deg(60)')), '0.5')
+  assert.equal(formatValue(evaluate('tan_deg(45)')), '1')
+  assert.equal(formatValue(evaluate('csc_deg(30)')), '2')
+  assert.equal(formatValue(evaluate('sec_deg(60)')), '2')
+  assert.equal(formatValue(evaluate('cot_deg(45)')), '1')
+})
+
+test('an angle unit given to a degree function is respected', () => {
+  assert.equal(formatValue(evaluate('sin_deg(30 deg)')), '0.5')
+  assert.ok(Math.abs(Number(evaluate('sin_deg(pi rad)'))) < 1e-12)
+})
+
+test('inverse degree functions return a plain number of degrees', () => {
+  assert.equal(formatValue(evaluate('asin_deg(0.5)')), '30')
+  assert.equal(formatValue(evaluate('acos_deg(0.5)')), '60')
+  assert.equal(formatValue(evaluate('atan_deg(1)')), '45')
+  assert.equal(formatValue(evaluate('acsc_deg(2)')), '30')
+  assert.equal(formatValue(evaluate('asec_deg(2)')), '60')
+  assert.equal(formatValue(evaluate('acot_deg(1)')), '45')
+})
+
+test('atan2_deg returns the angle of a point in degrees', () => {
+  assert.equal(formatValue(evaluate('atan2_deg(1, 1)')), '45')
+  assert.equal(formatValue(evaluate('atan2_deg(-1, -1)')), '-135')
+})
+
+test('degree functions accept complex numbers', () => {
+  const value = evaluate('sin_deg(1i)') as { re: number; im: number }
+  assert.ok(Math.abs(value.re) < 1e-12)
+  assert.ok(Math.abs(value.im - Math.sinh(Math.PI / 180)) < 1e-12)
+})
+
+test('degree functions evaluate when compiled, as a graph does', () => {
+  assert.ok(Math.abs(parse('sin_deg(x)').compile().evaluate({ x: 30 }) - 0.5) < 1e-12)
+})
+
+test('a degree function refuses the wrong number of arguments, as math.js does', () => {
+  assert.throws(() => evaluate('sin_deg(1, 2)'), /Too many arguments in function sin_deg/)
+  assert.throws(() => evaluate('sin_deg()'), /Too few arguments in function sin_deg/)
+  assert.throws(() => evaluate('atan2_deg(1)'), /Too few arguments in function atan2_deg/)
+})
+
+test('an inverse degree function at its limits gives its angle in degrees', () => {
+  assert.equal(formatValue(evaluate('acot_deg(0)')), '90')
+  assert.equal(formatValue(evaluate('asec_deg(1)')), '0')
+})

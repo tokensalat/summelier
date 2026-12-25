@@ -226,3 +226,20 @@ test('a save at a later version than this app knows is loaded as it was written'
   saved.set(KEY, JSON.stringify({ version: 3, history: [], vars: { y: '3 m' } }))
   assert.equal(useCalcStore().vars.y, '3 m')
 })
+
+test('the calculator reads trigonometric names in the angle setting', () => {
+  const calc = useCalcStore()
+  useSettingsStore().angle = 'deg'
+  calc.evaluate('sin(30)')
+  assert.equal(calc.history.at(-1)?.numeric, '0.5')
+})
+
+test('a definition typed in degrees keeps its degrees after the setting changes', () => {
+  const calc = useCalcStore()
+  const settings = useSettingsStore()
+  settings.angle = 'deg'
+  calc.evaluate('a = sin(30)')
+  settings.angle = 'rad'
+  calc.evaluate('a')
+  assert.equal(calc.history.at(-1)?.numeric, '0.5')
+})

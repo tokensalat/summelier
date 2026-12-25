@@ -1,7 +1,9 @@
 import { isParenthesisNode, isSymbolNode } from './math.ts'
 import type { MathNode } from 'mathjs'
 import { checkPointsFor } from './cas.ts'
-import { checkValues, expand, funcOf, parseAt, unknowns, type Vars } from './engine.ts'
+import { checkValues, expand, funcOf, ownedNames, parseAt, unknowns, type Vars } from './engine.ts'
+import { radianText, translate, type Angle } from './degrees.ts'
+import type { TypedText } from './percent.ts'
 
 export type Point = [number, number]
 
@@ -118,6 +120,37 @@ export function curveLabel(src: string): string {
     /(?<![\w.])\d+\.\d+(?![\w.])/g,
     (digits) => NAMED_CONSTANTS.get(digits) ?? digits,
   )
+}
+
+/**
+ * The source a curve is drawn from. A curve the user typed reads its trigonometric names in the angle setting,
+ * except the names the user owns; a fixed one, a result already in radians, is drawn as it is.
+ */
+export function effectiveSource(
+  curve: { readonly src: string; readonly fixed?: boolean },
+  angle: Angle,
+  vars: Vars = {},
+): string {
+  return effectiveRead(curve, angle, vars).text
+}
+
+/** The source a curve is drawn from, with the map from its positions back to the source as the user typed it. */
+export function effectiveRead(
+  curve: { readonly src: string; readonly fixed?: boolean },
+  angle: Angle,
+  vars: Vars = {},
+): TypedText {
+  if (curve.fixed) return { text: curve.src, inputPos: (pos) => pos }
+  return translate(curve.src, angle, ownedNames(curve.src, vars))
+}
+
+/** A plan error as the user typed the curve: its names as typed, and its char position in the typed text. */
+export function readError(e: unknown, read: TypedText): string {
+  const message = (e as Error).message
+  const char = (e as { char?: number }).char
+  if (typeof char !== 'number') return radianText(message)
+  const typed = read.inputPos(char - 1) + 1
+  return radianText(message.replace(/\(char \d+\)$/, `(char ${typed})`))
 }
 
 /** Turn an expression (or a bare function name like `f`) into something callable. */
