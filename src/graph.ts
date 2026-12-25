@@ -1,5 +1,14 @@
-import { isParenthesisNode, isSymbolNode } from './math.ts'
-import type { MathNode } from 'mathjs'
+import {
+  ConstantNode,
+  FunctionNode,
+  isBigNumber,
+  isFraction,
+  isFunctionNode,
+  isParenthesisNode,
+  isSymbolNode,
+  OperatorNode,
+} from './math.ts'
+import type { FunctionNode as FunctionCall, MathNode } from 'mathjs'
 import { checkPointsFor } from './cas.ts'
 import { checkValues, expand, funcOf, ownedNames, parseAt, unknowns, type Vars } from './engine.ts'
 import { radianText, translate, type Angle } from './degrees.ts'
@@ -22,10 +31,41 @@ interface Model {
   code: ReturnType<MathNode['compile']>
 }
 
+const EXACT_CONSTRUCTORS = ['fraction', 'bignumber']
+
+/** The number of a closed subtree that math.js gives as a Fraction or BigNumber; undefined otherwise. */
+function exactValueOf(node: MathNode): number | undefined {
+  try {
+    const value: unknown = node.evaluate()
+    return isFraction(value) || isBigNumber(value) ? Number(value) : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** fraction(a, b) is a / b and a one-argument call is its argument: math.js throws when an exact value meets an inexact one. */
+function lowerExactCall(call: FunctionCall, name: string): MathNode {
+  const args = call.args.map(asNumbers)
+  if (args.length === 1) return args[0]
+  if (name === 'fraction' && args.length === 2) return new OperatorNode('/', 'divide', args)
+  return new FunctionNode(name, args)
+}
+
+/** A closed Fraction or BigNumber becomes its number; an exact call with variables becomes plain arithmetic. */
+function asNumbers(node: MathNode): MathNode {
+  if (unknowns(node).length === 0) {
+    const value = exactValueOf(node)
+    if (value !== undefined) return new ConstantNode(value)
+  }
+  if (isFunctionNode(node) && isSymbolNode(node.fn) && EXACT_CONSTRUCTORS.includes(node.fn.name))
+    return lowerExactCall(node, node.fn.name)
+  return node.map(asNumbers)
+}
+
 /** `variable` is the x when it is among `names`; otherwise the first name, or `variable` if there is none. */
 function modelOf(node: MathNode, names: string[], variable: string): Model {
   const x = names.includes(variable) ? variable : (names[0] ?? variable)
-  return { x, free: names.filter((n) => n !== x), code: node.compile() }
+  return { x, free: names.filter((n) => n !== x), code: asNumbers(node).compile() }
 }
 
 /** The value at `scope`; undefined when math.js throws on it. */

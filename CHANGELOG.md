@@ -1,3 +1,9 @@
+## Curves with fractions and big numbers draw (#67)
+
+- Curves such as `fraction(1,3) x`, `bignumber(2) x` and `bignumber(2) sin(x)` now draw, where before they were left out of the graph.
+- A fraction or big number inside a curve, or a stored one used in it, now gives a value at every x on the graph, instead of failing at x values such as 0.1+0.2 or pi.
+- A fraction of x, such as `fraction(x, 2)`, now plots as `x/2`.
+
 ## Fractions and big numbers read back (#64)
 
 - A fraction shows as `1/3` or `-7/3`, and a whole one as `2`, so tapping a result such as `1/3` gives the fraction back instead of `0.(3)`, which read back as 0.

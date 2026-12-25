@@ -866,3 +866,78 @@ test('a typed curve is read in the angle setting: its trigonometric names are de
 test('a fixed curve, a result in radians, is never read in degrees', () => {
   assert.equal(effectiveSource({ src: 'sin(x)', fixed: true }, 'deg'), 'sin(x)')
 })
+
+test('a curve with a fraction or a big number is drawable', () => {
+  assert.equal(drawable('fraction(1,3) x'), true)
+  assert.equal(drawable('bignumber(2) x'), true)
+})
+
+test('a fraction or big number curve gives a number at an inexact x', () => {
+  assert.ok(Math.abs(plan('fraction(1,3) x', {}).at(0.1 + 0.2, {}) - (0.1 + 0.2) / 3) < 1e-12)
+  assert.ok(Math.abs(plan('fraction(1,3) x', {}).at(Math.PI, {}) - Math.PI / 3) < 1e-12)
+  assert.ok(Math.abs(plan('bignumber(2) sin(x)', {}).at(Math.PI / 2, {}) - 2) < 1e-12)
+  assert.ok(Math.abs(plan('fraction(1,3)+x', {}).at(Math.PI, {}) - (1 / 3 + Math.PI)) < 1e-12)
+})
+
+test('a stored fraction or big number passed as a variable still gives a number at an inexact x', () => {
+  const curve = plan('k*x', { k: 'fraction(1,3)' })
+  assert.ok(Math.abs(curve.at(0.1 + 0.2, {}) - (0.1 + 0.2) / 3) < 1e-12)
+})
+
+test('a fraction inside a big number curve gives a number at an inexact x', () => {
+  assert.equal(drawable('bignumber(fraction(1,3)) x'), true)
+  assert.ok(
+    Math.abs(plan('bignumber(fraction(1,3)) x', {}).at(0.1 + 0.2, {}) - (0.1 + 0.2) / 3) < 1e-12,
+  )
+})
+
+const assertClose = (actual: number, expected: number) =>
+  assert.ok(Math.abs(actual - expected) <= 1e-12 * Math.max(1, Math.abs(expected)), `${actual}`)
+
+test('fraction(x, 2) gives its value at an inexact x', () => {
+  assertClose(plan('fraction(x, 2)', {}).at(Math.PI, {}), Math.PI / 2)
+})
+
+test('fraction(2x, 3) gives its value at an inexact x', () => {
+  assertClose(plan('fraction(2x, 3)', {}).at(Math.PI, {}), (2 * Math.PI) / 3)
+})
+
+test('fraction(1, x) gives its value at an inexact x', () => {
+  assertClose(plan('fraction(1, x)', {}).at(Math.PI, {}), 1 / Math.PI)
+})
+
+test('a stored fraction of its parameter plots as a curve at an inexact x', () => {
+  assertClose(plan('f(x)', { f: 'f(t) = fraction(t, 2)' }).at(Math.PI, {}), Math.PI / 2)
+})
+
+test('fraction(pi, 2) x gives its value at an inexact x', () => {
+  assertClose(plan('fraction(pi, 2) x', {}).at(2, {}), Math.PI)
+})
+
+test('number of a big number quotient is its whole value', () => {
+  assertClose(
+    plan('number(factorial(bignumber(200))/factorial(bignumber(199))) x', {}).at(1, {}),
+    200,
+  )
+})
+
+test('number of a big power quotient is its whole value', () => {
+  assertClose(plan('number(bignumber(10)^400/bignumber(10)^399) x', {}).at(1, {}), 10)
+})
+
+test('a big number difference keeps its tiny part', () => {
+  const tiny = plan('number(bignumber("1.00000000000000000001")-bignumber(1)) x', {}).at(1, {})
+  assertClose(tiny, 1e-20)
+})
+
+test('numeric with a BigNumber type gives a number at an inexact x', () => {
+  assertClose(plan('numeric(2, "BigNumber") x', {}).at(Math.PI, {}), 2 * Math.PI)
+})
+
+test('a fraction passed to map plots as a curve at an inexact x', () => {
+  assertClose(plan('map([1, 2], fraction)[2] x', {}).at(Math.PI, {}), 2 * Math.PI)
+})
+
+test('a stored function whose parameter is named number plots at an inexact x', () => {
+  assertClose(plan('f', { f: 'f(number) = fraction(1, 2) number' }).at(Math.PI, {}), Math.PI / 2)
+})
