@@ -57,6 +57,7 @@ import {
   integrate,
   limit,
   maskCode,
+  maskForSplitting,
   maskComments,
   naturalLogAsLog,
   numericBound,
@@ -1929,7 +1930,8 @@ export function calculate(
  * its degree version; the positions still map back to what was typed, past both rewrites.
  */
 function readAs(input: string, vars: Vars, angle: Angle): TypedText {
-  const typed = typedText(input, namesBound(input, vars))
+  // a comment is blanked, so a line break inside a comment reads as the line break it is typed as
+  const typed = typedText(maskComments(input), namesBound(input, vars))
   const read = translate(typed.text, angle, ownedNames(input, vars))
   return { text: read.text, inputPos: (pos) => typed.inputPos(read.inputPos(pos)) }
 }
@@ -2065,7 +2067,7 @@ export function locate(input: string, pos: number): Where {
 
 /** Split at any of `seps`, but not inside brackets (`[1,2;3,4]`); trims and drops empty parts. */
 function splitTopLevel(input: string, seps: string): string[] {
-  const code = maskCode(input)
+  const code = maskForSplitting(input)
   const out: string[] = []
   let depth = 0
   let start = 0
@@ -2082,8 +2084,15 @@ function splitTopLevel(input: string, seps: string): string[] {
   return out.map((s) => s.trim()).filter(Boolean)
 }
 
-/** Statements are separated by `;` or a newline. */
-export const splitStatements = (input: string) => splitTopLevel(input, ';\n')
+/**
+ * Statements are separated by `;` or a newline. A part with only a comment is no statement, unless every part is one:
+ * then the first stays, so a line that is only a comment is still refused as nothing to calculate.
+ */
+export function splitStatements(input: string): string[] {
+  const parts = splitTopLevel(input, ';\n')
+  const statements = parts.filter((part) => !isBlank(part))
+  return statements.length > 0 ? statements : parts.slice(0, 1)
+}
 
 /** True when the text ends a statement: a `;`, or a newline, before any trailing spaces. */
 export function endsStatement(text: string): boolean {

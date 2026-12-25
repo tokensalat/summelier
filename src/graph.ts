@@ -10,7 +10,7 @@ import {
   OperatorNode,
 } from './math.ts'
 import type { FunctionNode as FunctionCall, MathNode } from 'mathjs'
-import { checkPointsFor } from './cas.ts'
+import { checkPointsFor, maskComments } from './cas.ts'
 import {
   checkValues,
   expand,
@@ -217,6 +217,7 @@ export function readError(e: unknown, read: TypedText): string {
 
 /** Turn an expression (or a bare function name like `f`) into something callable. */
 export function plan(src: string, vars: Vars): Curve {
+  if (!maskComments(src).trim()) throw new Error('Nothing to calculate')
   if (hasEquation(src)) throw new Error('Plot an expression like x^2, not an equation')
   let node = parseAt(src)
   let variable = 'x'
