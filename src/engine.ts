@@ -933,7 +933,8 @@ function solve(lhs: string, rhs: string, offset: number, vars: Vars, store: bool
       `Can't solve for several unknowns (${free.join(', ')})`,
       'Define all but one first, e.g. y = 2, then solve again.',
     )
-  if (!free.length) return checkedEquation([exactL, exactR], inputTex, exactVerdict([lhs, rhs]))
+  if (!free.length)
+    return checkedEquation([exactL, exactR], inputTex, exactVerdict([lhs, rhs], vars))
   refuseUnits('an equation', 'x = 3', [l, r])
   return solutionFor(l, r, free[0], inputTex, canStore(free[0], vars, store)).result
 }
@@ -948,9 +949,18 @@ function checkedEquation(
   return { inputTex, kind: 'eq', numeric: '', symbolic: ok, symbolicTex: `\\text{${ok}}` }
 }
 
-/** Equal by their typed digits when both sides are number literals in plain arithmetic; undefined otherwise. */
-function exactVerdict([lhs, rhs]: readonly [string, string]): boolean | undefined {
-  return equalExactly([parseExactly(lhs), parseExactly(rhs)])
+/** A call to fraction, which a user function of that name would shadow. */
+const callsFraction = (node: MathNode): boolean =>
+  node.filter((n) => isFunctionNode(n) && isSymbolNode(n.fn) && n.fn.name === 'fraction').length > 0
+
+/**
+ * Equal by their typed digits when both sides are number literals in plain arithmetic; undefined otherwise. A user
+ * function named fraction is not the built-in, so its sides keep the comparison of the function's values.
+ */
+function exactVerdict([lhs, rhs]: readonly [string, string], vars: Vars): boolean | undefined {
+  const sides: readonly [MathNode, MathNode] = [parseExactly(lhs), parseExactly(rhs)]
+  if (funcOf(vars, 'fraction') && sides.some(callsFraction)) return undefined
+  return equalExactly(sides)
 }
 
 /** Units compare only with units of the same kind; a unit against a number has no answer, so it is refused. */
@@ -1860,7 +1870,7 @@ function runCommand(call: Call, vars: Vars, storeSolutions: boolean): Result {
   const plan = planOf(call, vars)
   if (plan.name === 'solve') {
     if (plan.variable === undefined)
-      return checkedEquation(plan.exactSides, plan.inputTex, exactVerdict(plan.sideTexts))
+      return checkedEquation(plan.exactSides, plan.inputTex, exactVerdict(plan.sideTexts, vars))
     const store = canStore(plan.variable, vars, storeSolutions)
     const { result, roots } = solutionFor(plan.lhs, plan.rhs, plan.variable, plan.inputTex, store)
     return withPlot(result, equationCurves(plan), rootsShown(roots))

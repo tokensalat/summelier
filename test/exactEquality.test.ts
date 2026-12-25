@@ -117,3 +117,15 @@ test('an equation with pi keeps its tolerant comparison', () => {
 test('division by zero keeps its current answer', () => {
   assert.equal(symbolicOf('1/0 = 1/0'), 'true')
 })
+
+test('a user function named fraction is compared as the function, not the built-in', () => {
+  const vars = { fraction: 'fraction(t) = 2t' }
+  assert.equal(symbolicOf('fraction(1) = 2', vars), 'true')
+  assert.equal(symbolicOf('fraction(1) = 1', vars), 'false')
+})
+
+test('solve of a user function named fraction is compared as the function', () => {
+  const vars = { fraction: 'fraction(t) = 2t' }
+  assert.equal(symbolicOf('solve(fraction(1) = 2)', vars), 'true')
+  assert.equal(symbolicOf('solve(fraction(1) = 1)', vars), 'false')
+})
