@@ -125,3 +125,57 @@ test('a string before a unary sign is an operand, so the sign stays binary', () 
 test('a comment is never covered by a percent edit, even across a newline', () => {
   assert.throws(() => typedText('20% of # c\n80', {}), { message: /number after of/ })
 })
+
+test('of stays a modulo when it is defined and a sign follows it', () => {
+  assert.equal(typedText('7 % of - 1', { of: '5' }).text, '7 % of - 1')
+  assert.equal(typedText('7 % of + 1', { of: '5' }).text, '7 % of + 1')
+})
+
+test('of stays a modulo when it is defined and a bracket follows it', () => {
+  assert.equal(typedText('7 % of(3)', { of: 'x + 1' }).text, '7 % of(3)')
+})
+
+test('off stays a modulo when it is defined and a sign follows the number before it', () => {
+  assert.equal(typedText('20 % off - 3', { off: '6' }).text, '20 % off - 3')
+})
+
+test('a defined of followed by a bracket in a function definition stays a modulo', () => {
+  assert.equal(typedText('f(of)= 7 % of - of', { of: '' }).text, 'f(of)= 7 % of - of')
+})
+
+test('a percent of followed by a list is read when of is defined', () => {
+  assert.equal(typedText('20% of [1,2]', { of: '5' }).text, '20/100 * [1,2]')
+})
+
+test('a sign after a bracket is unary, so it belongs to the discount literal', () => {
+  assert.equal(typedText('[-20% off 100, 5]', {}).text, '[(1 - (-20)/100) * 100, 5]')
+})
+
+test('a sign after a separator, brace, comparison, colon, caret or mod is unary', () => {
+  assert.equal(typedText('1;-20% off 100', {}).text, '1;(1 - (-20)/100) * 100')
+  assert.equal(typedText('{-20% off 100}', {}).text, '{(1 - (-20)/100) * 100}')
+  assert.equal(typedText('1<-20% off 100', {}).text, '1<(1 - (-20)/100) * 100')
+  assert.equal(typedText('1>-20% off 100', {}).text, '1>(1 - (-20)/100) * 100')
+  assert.equal(typedText('a:-20% off 100', {}).text, 'a:(1 - (-20)/100) * 100')
+  assert.equal(typedText('2^-20% off 100', {}).text, '2^(1 - (-20)/100) * 100')
+  assert.equal(typedText('7 mod -20% off 100', {}).text, '7 mod (1 - (-20)/100) * 100')
+})
+
+test('a sign after a percent sign stays binary', () => {
+  assert.equal(typedText('7 % -20% off 100', {}).text, '7 % -(1 - 20/100) * 100')
+})
+
+test('a bracket is a valid operand of a percent of', () => {
+  assert.equal(typedText('20% of [1,2]', {}).text, '20/100 * [1,2]')
+})
+
+test('a bracket is a valid operand of a percent off', () => {
+  assert.equal(typedText('15% off [100, 50]', {}).text, '(1 - 15/100) * [100, 50]')
+})
+
+test('a long run of spaces before a percent word is read in linear time', () => {
+  const input = `1+${' '.repeat(50000)}2`
+  const started = performance.now()
+  assert.equal(typedText(input, {}).text, input)
+  assert.ok(performance.now() - started < 500)
+})

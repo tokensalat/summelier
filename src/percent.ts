@@ -22,12 +22,13 @@ interface Placed {
 }
 
 // groups: 1 the literal N of `N% off`, with any exponent, 2 a percent word with no operand after it.
-// The lookbehinds keep a match from starting inside a number, such as the 2 of 1e-2.
+// The lookbehinds keep a match from starting inside a number, such as the 2 of 1e-2. The `(?<!\s)`
+// before a leading space run means each run is scanned once, not once per space, so long runs stay linear.
 const PERCENT_WORDS =
-  /(?<![\w.])(?<!\d[eE][+-])((?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?)\s*%\s*off\b\s*(?=[\w@.(+-])|\s*%\s*of\b\s*(?=[\w@.(+-])|\s*%\s*(of|off)\b(?!\s*[\w@.(+-])/g
+  /(?<![\w.])(?<!\d[eE][+-])((?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?)\s*%\s*off\b\s*(?=[\w@.[(+-])|(?<!\s)\s*%\s*of\b\s*(?=[\w@.[(+-])|(?<!\s)\s*%\s*(of|off)\b(?!\s*[\w@.[(+-])/g
 
 // A unary sign starts an operand: at the start of the input, or after one of these with optional spaces.
-const OPERAND_START = /(?:^|[(,=*/+-]|\b(?:of|off))\s*$/
+const OPERAND_START = /(?:^|[([,;{<>:=^*/+-]|\b(?:of|off|mod))\s*$/
 
 /** The sign in front of a number when it is unary, so it belongs to that number; undefined for a binary sign. */
 function unarySign(
@@ -54,14 +55,25 @@ function discountEdit(
   }
 }
 
-/** The edit that reads one percent word match, or none when the name is a variable with nothing after it. */
+/** A defined `of` or `off` followed by a sign or a bracket is a name in a sum or a call, so it is no percent word. */
+function isDefinedName(vars: Vars, name: string, input: string, end: number): boolean {
+  return Object.hasOwn(vars, name) && /[+(-]/.test(input.charAt(end))
+}
+
+/** The edit that reads one percent word match, or none when the name is a variable, not a percent word. */
 function editFor(match: RegExpExecArray, vars: Vars): Edit | undefined {
   const [whole, literal, bare] = match
   const start = match.index
   const end = start + whole.length
-  if (literal !== undefined) return discountEdit(match.input, { start, end, literal })
+  if (literal !== undefined) {
+    if (isDefinedName(vars, 'off', match.input, end)) return undefined
+    return discountEdit(match.input, { start, end, literal })
+  }
 
-  if (bare === undefined) return { start, end, text: '/100 * ' }
+  if (bare === undefined) {
+    if (isDefinedName(vars, 'of', match.input, end)) return undefined
+    return { start, end, text: '/100 * ' }
+  }
   if (Object.hasOwn(vars, bare)) return undefined
   throw Object.assign(new Error(`A percent needs a number after ${bare}`), {
     hint: `Write the amount after ${bare}, e.g. 20% ${bare} 80.`,

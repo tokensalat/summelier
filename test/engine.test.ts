@@ -1660,6 +1660,21 @@ test('of stays a plain name in a modulo and in a definition', () => {
   assert.equal(calculate('of = 5', {}).numeric, '5')
 })
 
+test('a defined of or off followed by a sign is a modulo in a sum', () => {
+  assert.equal(calculate('7 % of - 1', { of: '5' }).numeric, '1')
+  assert.equal(calculate('7 % of + 1', { of: '5' }).numeric, '3')
+  assert.equal(calculate('20 % off - 3', { off: '6' }).numeric, '-1')
+  assert.equal(calculate('7 % of(3)', { of: 'of(x) = x + 1' }).numeric, '3')
+})
+
+test('a sign after a bracket starts a discount in a list', () => {
+  assert.equal(calculate('[-20% off 100, 5]', {}).numeric, '[120, 5]')
+})
+
+test('a percent of a bracket takes the percent of each element', () => {
+  assert.equal(calculate('20% of [1,2]', {}).numeric, '[0.2, 0.4]')
+})
+
 test('a percent in a stored definition is restored and typeset without being read again', () => {
   const { define } = calculate('b = 20 % (of)', { of: '5' })
   assert.ok(define)
