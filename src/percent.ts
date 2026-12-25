@@ -20,9 +20,10 @@ interface Placed {
   readonly textEnd: number
 }
 
-// groups: 1 the literal N of `N% off`, 2 a percent word with no operand after it
+// groups: 1 the literal N of `N% off`, with any exponent, 2 a percent word with no operand after it.
+// The lookbehinds keep a match from starting inside a number, such as the 2 of 1e-2.
 const PERCENT_WORDS =
-  /(?<![\w.])(\d+(?:\.\d+)?|\.\d+)\s*%\s*off\b\s*(?=[\w@.(+-])|\s*%\s*of\b\s*(?=[\w@.(+-])|\s*%\s*(of|off)\b(?!\s*[\w@.(+-])/g
+  /(?<![\w.])(?<!\d[eE][+-])((?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?)\s*%\s*off\b\s*(?=[\w@.(+-])|\s*%\s*of\b\s*(?=[\w@.(+-])|\s*%\s*(of|off)\b(?!\s*[\w@.(+-])/g
 
 /** The edit that reads one percent word match, or none when the name is a variable with nothing after it. */
 function editFor(match: RegExpExecArray, vars: Vars): Edit | undefined {

@@ -1671,3 +1671,17 @@ test('a percent in a stored definition is restored and typeset without being rea
 test('a syntax error after a percent is reported at its place in the typed input', () => {
   assert.throws(() => calculate('20% of 80 +*', {}), { pos: 11 })
 })
+
+test('a function parameter named of or off is a name in its definition', () => {
+  assert.doesNotThrow(() => calculate('f(of) = 7 % of', {}))
+  assert.doesNotThrow(() => calculate('f(off) = 7 % off', {}))
+  assert.doesNotThrow(() => typesetInput('f(of) = 7 % of', {}))
+})
+
+test('a percent of with a parameter named of still reads as a percent', () => {
+  assert.doesNotThrow(() => calculate('f(of) = 20% of of', {}))
+})
+
+test('a percent off with an exponent literal calculates on the whole number', () => {
+  assert.equal(calculate('1e-2% off 80', {}).numeric, '79.992')
+})

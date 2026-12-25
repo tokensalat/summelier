@@ -57,3 +57,8 @@ test('a position in the read text maps back to the typed input', () => {
   assert.equal(typed.inputPos(0), 0)
   assert.equal(typed.inputPos(typed.text.indexOf('80')), '20% of 80 +'.indexOf('80'))
 })
+
+test('an exponent is part of the number a percent word takes', () => {
+  assert.equal(typedText('1e-2% off 80', {}).text, '(1 - 1e-2/100) * 80')
+  assert.equal(typedText('2.5E+1% of 80', {}).text, '2.5E+1/100 * 80')
+})
