@@ -3,8 +3,8 @@
 - In degree mode, a variable or parameter named like a trigonometric function, such as `sin = 2`, no longer changes a call to it: `sin(30)` is 1/2, where before it was computed in radians. A user function of that name still keeps its call, such as `arcsin(x) = 7*x`.
 - A radian call on a parameter named `sin`, as in `f(a, sin) = max(a, sin) + sin_rad(a)`, now shows `sin_rad(a)`, so typing the result back gives radians.
 - Results with arccot, arcsec, arccsc and atan2 are written acot, asec, acsc and atan2, so `acot(y)` in degree mode gives `180acot_rad(y)/pi`, which reads back as its value.
-- A result such as `sin([1, y])` or `map([y, 1], acot)` shows its names as typed, so it reads back the same.
-- Defining a variable or function named with a trigonometric _rad or _deg suffix, such as `sin_rad = 3`, now gives an error. Definitions made before keep working.
+- Defining a variable named with a trigonometric _rad or _deg suffix, such as `sin_rad = 3`, now gives an error. `sin_rad(x) = 0.5` reads as the equation `sin(x) = 0.5`, and definitions made before keep working.
+- A degree function passed as a callback, such as `acot` in `map([y, 1], acot)`, is shown with the degree subscript, as the other degree functions are.
 
 ## Radian callbacks read back in degree mode (#66)
 

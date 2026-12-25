@@ -32,7 +32,6 @@ import {
   radianCallsText,
   radianText,
   translate,
-  typedNamesText,
   type Angle,
   type Owned,
 } from './degrees.ts'
@@ -699,10 +698,13 @@ const isFunctionName = (node: MathNode, vars: Vars) => {
   return isSymbolNode(bare) && funcOf(vars, bare.name) !== undefined && !isValueName(bare.name)
 }
 
-/** The function a left side defines, `f(x)`, unless it calls a built-in such as `sqrt(x)`. */
+/**
+ * The function a left side defines, `f(x)`, unless it calls a built-in such as `sqrt(x)`, or a trigonometric name
+ * with _rad or _deg, which reads as a built-in call.
+ */
 function functionHead(lhs: string): { name: string; params: string[] } | undefined {
   const call = CALL.exec(lhs)
-  if (!call || builtin(call[1])) return undefined
+  if (!call || builtin(call[1]) || isReservedTrigName(call[1])) return undefined
   return { name: call[1], params: call[2].split(',').map((p) => p.trim()) }
 }
 
@@ -884,7 +886,7 @@ function storable(l: MathNode, r: MathNode, v: string, root: Expression): boolea
 
 /** A solution is stored as a value, which would overwrite a function of the same name, so a function is never stored. */
 const canStore = (name: string, vars: Vars, store: boolean) =>
-  store && funcOf(vars, name) === undefined
+  store && funcOf(vars, name) === undefined && !isReservedTrigName(name)
 
 function solve(lhs: string, rhs: string, offset: number, vars: Vars, store: boolean): Result {
   const [pl, pr] = [parseAt(lhs), parseAt(rhs, offset)]
@@ -971,16 +973,15 @@ const ONE_ARGUMENT_ATAN2 = /\batan2\([^,()]*\)/
 
 /**
  * In degree mode a result's radian calls and callbacks are written _rad, so typed back they are read as radian, not
- * converted again; each one's head in the tex gets the rad subscript, as its text's call does. Its degree names are
- * written as the radian names typed for them, which read back the same. A name the input owns keeps its text where
- * it is owned, such as a parameter named sin passed as a callback. A result with an Error call (a wrong number of
- * arguments) or a one-argument atan2 keeps its text, since the rewrite would change the calls in it.
+ * converted again; each one's head in the tex gets the rad subscript, as its text's call does. A name the input owns
+ * keeps its text where it is owned, such as a parameter named sin passed as a callback. A result with an Error call (a
+ * wrong number of arguments) or a one-argument atan2 keeps its text, since the rewrite would change the calls in it.
  */
 function radianResult(result: Result, input: string, vars: Vars): Result {
   if (/\bError\(/.test(result.symbolic) || ONE_ARGUMENT_ATAN2.test(result.symbolic)) return result
   const owned = ownedNames(input, vars)
   const marks = radianCallMarks(result.symbolic, owned)
-  const symbolic = typedNamesText(radianCallsText(result.symbolic, owned), owned)
+  const symbolic = radianCallsText(result.symbolic, owned)
   return { ...result, symbolic, symbolicTex: markRadianHeads(result.symbolicTex, marks) }
 }
 

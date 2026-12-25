@@ -2091,7 +2091,6 @@ test('a variable or function named with a trigonometric _rad or _deg suffix is r
   const reserved = { message: /"sin_rad" is reserved/, hint: /Pick another name/ }
   for (const angle of ['rad', 'deg'] as const) {
     assert.throws(() => calculate('sin_rad = 3', {}, false, angle), reserved)
-    assert.throws(() => calculate('sin_rad(x) = x+1', {}, false, angle), reserved)
   }
   assert.throws(() => calculate('sin_deg = 3', {}), { message: /"sin_deg" is reserved/ })
   assert.throws(() => calculate('arcsin_rad = 2', {}), { message: /"arcsin_rad" is reserved/ })
@@ -2115,16 +2114,37 @@ test('a result with acot, asec, acsc or atan2 reads back as its value, in both m
   }
 })
 
-test('a degree result that calls sin on a list names sin as typed, so it reads back the same', () => {
-  const { symbolic } = calculate('sin([1,y])', {}, false, 'deg')
-  assert.equal(symbolic, 'sin([1, y])')
-  assert.equal(calculate(symbolic, {}, false, 'deg').symbolic, symbolic)
+test('a degree callback is written in tex as its name with the degree subscript, as a function', () => {
+  const { symbolicTex } = calculate('map([y, 1], acot)', {}, false, 'deg')
+  assert.match(symbolicTex, /\\mathrm\{acot\}_\{\\mathrm\{deg\}\}/)
+  assert.doesNotMatch(symbolicTex, /acot\\_deg/)
 })
 
-test('a degree result that passes acot as a callback names it as typed', () => {
-  const { symbolic } = calculate('map([y,1],acot)', {}, false, 'deg')
-  assert.equal(symbolic, 'map([y, 1], acot)')
-  assert.equal(calculate(symbolic, {}, false, 'deg').symbolic, symbolic)
+test('a degree callback beside a radian call keeps one rad mark, on the call', () => {
+  const { symbolicTex } = calculate('map([y, 1], acot) + sin_rad(y)', {}, false, 'deg')
+  assert.equal(radMarksIn(symbolicTex), 1)
+  assert.match(symbolicTex, /\\mathrm\{acot\}_\{\\mathrm\{deg\}\}/)
+})
+
+test('a solve with store on does not define a reserved trigonometric name', () => {
+  for (const angle of ['rad', 'deg'] as const)
+    assert.equal(calculate('solve(2*sin_deg=6, sin_deg)', {}, true, angle).define, undefined, angle)
+})
+
+test('sin_rad(x)=0.5 is an equation read as sin(x)=0.5, not a reserved definition', () => {
+  assert.equal(
+    calculate('sin_rad(x)=0.5', {}, false, 'rad').symbolic,
+    calculate('sin(x)=0.5', {}, false, 'rad').symbolic,
+  )
+  assert.equal(calculate('sin_rad(x)=0.5', {}, false, 'deg').kind, 'eq')
+  assert.equal(calculate('sin_rad(x)=0.5', {}, true, 'deg').define, undefined)
+})
+
+test('sin_rad(x)=x+1 is an equation that does not define anything, as sin(x)=x+1 is not', () => {
+  for (const angle of ['rad', 'deg'] as const)
+    assert.throws(() => calculate('sin_rad(x)=x+1', {}, true, angle), {
+      message: /Can't solve for x/,
+    })
 })
 
 test('a variable named as a trigonometric function does not change a call in degree mode', () => {

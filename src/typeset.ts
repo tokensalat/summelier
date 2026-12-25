@@ -53,6 +53,8 @@ function nameTex(name: string): string {
 /** A name in `names` is italic, a multi-letter one as \mathit; a unit written with @ is upright without it. */
 function symbolTex(node: SymbolNodeType, names: Names): string | undefined {
   if (node.name.startsWith(UNIT_MARK)) return `\\mathrm{${node.name.slice(UNIT_MARK.length)}}`
+  const degrees = DEGREE_SYMBOLS.get(node.name)
+  if (degrees !== undefined) return ` ${degrees}`
   if (!names.has(node.name)) return undefined
   // the space keeps a command before the symbol from running into its name
   return ` ${nameTex(node.name)}`
@@ -134,6 +136,14 @@ const DEGREE_TEX: ReadonlyMap<string, string> = new Map(
   [...DEGREE_SUBSCRIPT].flatMap(([name, tex]) => [
     [name, tex],
     [name.replace(/_deg$/, '_rad'), tex.replace('mathrm{deg}', 'mathrm{rad}')],
+  ]),
+)
+
+// a degree name used as a value, or passed as a callback, is written as its name with the degree subscript
+const DEGREE_SYMBOLS: ReadonlyMap<string, string> = new Map(
+  [...DEGREE_SUBSCRIPT.keys()].map((name) => [
+    name,
+    `\\mathrm{${name.replace(/_deg$/, '')}}_{\\mathrm{deg}}`,
   ]),
 )
 

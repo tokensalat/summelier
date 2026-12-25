@@ -170,19 +170,3 @@ export function radianCallsText(text: string, owned: Owned): string {
   })
   return applyEdits(text, edits).text
 }
-
-/**
- * A result with each degree name written as the radian name it stands for, as the user types it. Degree mode reads
- * that name as the same degree function, so the text reads back the same. Run it after radianCallsText, which would
- * otherwise write the radian name with _rad.
- */
-export function typedNamesText(text: string, owned: Owned): string {
-  const code = maskCode(text)
-  const edits = [...code.matchAll(TOKEN)].flatMap((match): Edit[] => {
-    const start = match.index
-    const end = start + match[0].length
-    if (!RADIAN_NAMES.has(match[0]) || ownersAt(owned, code, end).has(match[0])) return []
-    return [{ start, end, text: radianNameOf(match[0]) }]
-  })
-  return applyEdits(text, edits).text
-}
