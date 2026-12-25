@@ -3,6 +3,13 @@
 - In degree mode a result that uses a radian function, such as `2x = acos(1/3)` or `cos(x) = 1/3`, now shows it with a small rad subscript, as in `90 cos^-1_rad(1/3)/pi`, so typing it back with `_rad` does not convert it twice.
 - Results in radian mode, and results with no radian function, show as they did.
 
+## Graph on small phone screens (#62)
+
+- With the keyboard open or the phone held sideways, the graph has more room: panel spacing is tighter and the pending key hint stays on one line that scrolls sideways.
+- A phone held sideways shows the maths keys in one row.
+- The point readout is narrower, so it covers less of the graph.
+- With the keyboard open, the list of curves no longer runs under the Reset button.
+
 ## Solution sets read back (#60)
 
 - A solution shown as `x in {2, -2}` can be typed back in, with or without a comment after it, and gives the same set. Its values are evaluated like any input, and nothing is stored.

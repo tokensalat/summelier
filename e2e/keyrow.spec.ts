@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from '@playwright/test'
+import { devices, expect, test, type Locator, type Page } from '@playwright/test'
 
 interface KeyBox {
   readonly label: string | null
@@ -19,6 +19,13 @@ async function boxOf(locator: Locator) {
   const box = await locator.boundingBox()
   if (!box) throw new Error('element has no bounding box')
   return box
+}
+
+async function expectEveryKeyTapSized(page: Page) {
+  for (const key of await keyBoxes(page)) {
+    expect(key.width, key.label ?? '').toBeGreaterThanOrEqual(44)
+    expect(key.height, key.label ?? '').toBeGreaterThanOrEqual(44)
+  }
 }
 
 async function keyBoxes(page: Page): Promise<KeyBox[]> {
@@ -146,5 +153,17 @@ test.describe('on a short phone screen', () => {
   }) => {
     const screen = await page.locator('.screen').boundingBox()
     expect(screen?.height ?? 0).toBeGreaterThanOrEqual(100)
+  })
+
+  test('every key is 44 px wide and tall when the screen is short', async ({ page }) => {
+    await expectEveryKeyTapSized(page)
+  })
+})
+
+test.describe('on an iPhone 16 in landscape', () => {
+  test.use({ viewport: devices['iPhone 16 landscape'].viewport })
+
+  test('every key is 44 px wide and tall in landscape', async ({ page }) => {
+    await expectEveryKeyTapSized(page)
   })
 })

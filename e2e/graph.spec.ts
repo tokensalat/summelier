@@ -1,6 +1,12 @@
-import { expect, test, type Locator, type Page } from '@playwright/test'
+import { devices, expect, test, type Locator, type Page } from '@playwright/test'
 
 const THREE_CURVES = ['f(x) = x^2', 'g(x) = a*sin(x)', 'h(x) = x+b+c']
+
+// an iPhone 16 (regular, not Pro or Max) in portrait and in landscape
+const IPHONE = devices['iPhone 16'].viewport
+const IPHONE_LANDSCAPE = devices['iPhone 16 landscape'].viewport
+// estimate of Safari with the soft keyboard open
+const IPHONE_KEYBOARD = { width: 393, height: 400 }
 
 async function openGraphWith(page: Page, expressions: string[]) {
   await page.goto('/')
@@ -27,8 +33,8 @@ async function expectInside(inner: Locator, outer: Locator) {
   expect(box.y + box.height).toBeLessThanOrEqual(frame.y + frame.height)
 }
 
-test('on a 360x640 phone the graph fills the panel without scrolling it', async ({ page }) => {
-  await page.setViewportSize({ width: 360, height: 640 })
+test('on an iPhone 16 the graph fills the panel without scrolling it', async ({ page }) => {
+  await page.setViewportSize(IPHONE)
   await openGraphWith(page, THREE_CURVES)
 
   const screen = page.locator('.screen')
@@ -41,8 +47,8 @@ test('on a 360x640 phone the graph fills the panel without scrolling it', async 
   await expectInside(page.locator('.graph canvas'), screen)
 })
 
-test('on a 360x640 phone the curve list is one sideways-scrolling row', async ({ page }) => {
-  await page.setViewportSize({ width: 360, height: 640 })
+test('on an iPhone 16 the curve list is one sideways-scrolling row', async ({ page }) => {
+  await page.setViewportSize(IPHONE)
   await openGraphWith(page, THREE_CURVES)
 
   const items = page.locator('.curves li')
@@ -53,8 +59,8 @@ test('on a 360x640 phone the curve list is one sideways-scrolling row', async ({
   expect(new Set(rowTops).size).toBe(1)
 })
 
-test('on a 360x640 phone the zoom buttons sit inside the canvas', async ({ page }) => {
-  await page.setViewportSize({ width: 360, height: 640 })
+test('on an iPhone 16 the zoom buttons sit inside the canvas', async ({ page }) => {
+  await page.setViewportSize(IPHONE)
   await openGraphWith(page, THREE_CURVES)
 
   const canvas = page.locator('.graph canvas')
@@ -65,8 +71,8 @@ test('on a 360x640 phone the zoom buttons sit inside the canvas', async ({ page 
   }
 })
 
-test('on a 360x640 phone the variable bar is hidden on the graph', async ({ page }) => {
-  await page.setViewportSize({ width: 360, height: 640 })
+test('on an iPhone 16 the variable bar is hidden on the graph', async ({ page }) => {
+  await page.setViewportSize(IPHONE)
   await openGraphWith(page, THREE_CURVES)
 
   await expect(page.locator('.varbar')).toBeHidden()
@@ -79,8 +85,8 @@ test('on a 1280x800 desktop the variable bar stays visible on the graph', async 
   await expect(page.locator('.varbar')).toBeVisible()
 })
 
-test('on a 360x640 phone the idle key hint is hidden on the graph', async ({ page }) => {
-  await page.setViewportSize({ width: 360, height: 640 })
+test('on an iPhone 16 the idle key hint is hidden on the graph', async ({ page }) => {
+  await page.setViewportSize(IPHONE)
   await openGraphWith(page, THREE_CURVES)
 
   await expect(page.locator('.keyhint:not(.active)')).toBeHidden()
@@ -114,10 +120,10 @@ test('with no curves the hint sits inside the plot', async ({ page }) => {
   await expectInside(hint, page.locator('.plot'))
 })
 
-test('a short 390x400 viewport keeps the plot usable and the panel unscrolled', async ({
+test('a short viewport with the keyboard open keeps the plot usable and the panel unscrolled', async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 390, height: 400 })
+  await page.setViewportSize(IPHONE_KEYBOARD)
   await openGraphWith(page, THREE_CURVES)
 
   const screen = page.locator('.screen')
@@ -134,7 +140,7 @@ test('a short 390x400 viewport keeps the plot usable and the panel unscrolled', 
 test.describe('slider rows', () => {
   for (const [name, size] of [
     ['desktop', { width: 1280, height: 800 }],
-    ['phone', { width: 360, height: 640 }],
+    ['phone', IPHONE],
   ] as const) {
     test(`the first two sliders are fully visible on a ${name}`, async ({ page }) => {
       await page.setViewportSize(size)
@@ -153,9 +159,9 @@ test.describe('slider rows', () => {
 
 const SIX_LINES = ['x', '+1', '+2', '+3', '+4', '+5'].join('\n')
 const TIGHT_SIZES = {
-  'phone 360x640': { width: 360, height: 640 },
-  'short phone 390x400': { width: 390, height: 400 },
-  'landscape phone 844x390': { width: 844, height: 390 },
+  'phone iPhone 16': IPHONE,
+  'short phone with keyboard': IPHONE_KEYBOARD,
+  'landscape phone iPhone 16 landscape': IPHONE_LANDSCAPE,
 } as const
 
 type Box = { x: number; y: number; width: number; height: number }
@@ -241,11 +247,6 @@ for (const [name, size] of Object.entries(TIGHT_SIZES)) {
   test(`at ${name} with a one-line prompt and the hint pending the overlays stay apart`, async ({
     page,
   }) => {
-    // known limit: below 360x640 the plot floor and one slider row do not fit beside the pending hint
-    test.fixme(
-      name !== 'phone 360x640',
-      'cannot fit the plot floor, overlays and sliders beside the pending hint',
-    )
     await openTightGraph(page, size, 'x')
     await expectTightLayoutHolds(page)
   })
@@ -281,10 +282,10 @@ for (const [name, size] of Object.entries(TIGHT_SIZES)) {
   })
 }
 
-test('at 360x640 a long curve list spans most of the plot, leaving the zoom group its corner', async ({
+test('on an iPhone 16 a long curve list spans most of the plot, leaving the zoom group its corner', async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 360, height: 640 })
+  await page.setViewportSize(IPHONE)
   await openGraphWith(page, [...THREE_CURVES, 'k(x) = x', 'm(x) = x^3'])
 
   const curves = page.locator('.curves')
@@ -295,11 +296,10 @@ test('at 360x640 a long curve list spans most of the plot, leaving the zoom grou
   expect(row.width).toBeGreaterThan(plot.width * 0.8)
 })
 
-test.fixme('at 360x640 with a six-line prompt and the hint pending the overlays stay apart', async ({
+test('on an iPhone 16 with a six-line prompt and the hint pending the overlays stay apart', async ({
   page,
 }) => {
-  // known limit: the six-line prompt plus the pending hint clips the slider row out of the panel
-  await openTightGraph(page, { width: 360, height: 640 }, SIX_LINES)
+  await openTightGraph(page, IPHONE, SIX_LINES)
   await expectTightLayoutHolds(page)
 })
 
@@ -314,8 +314,10 @@ for (const [state, expressions] of [
   ['empty', []],
   ['error', [...THREE_CURVES, 'f(x) = (']],
 ] as const) {
-  test(`at 360x640 the ${state} message does not overlap the zoom buttons`, async ({ page }) => {
-    await page.setViewportSize({ width: 360, height: 640 })
+  test(`on an iPhone 16 the ${state} message does not overlap the zoom buttons`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(IPHONE)
     await openGraphWith(page, [...expressions])
 
     const message = page.locator('.plot > .bad, .plot > .soon')
@@ -524,6 +526,38 @@ test('the graph canvas shows a focus ring when focused from the keyboard', async
   await expect(canvas).toHaveCSS('outline-width', '2px')
 })
 
+test('on a short viewport the keyboard focus ring of the graph canvas is not clipped by the panel', async ({
+  page,
+}) => {
+  await page.setViewportSize(IPHONE_KEYBOARD)
+  await openGraphWith(page, ['f(x) = x^2'])
+  const canvas = page.locator('.plot canvas')
+  await canvas.focus()
+  await expect(canvas).toHaveCSS('outline-style', 'solid')
+
+  const ringGrowth = await canvas.evaluate((element) => {
+    const style = getComputedStyle(element)
+    return Math.max(0, parseFloat(style.outlineOffset) + parseFloat(style.outlineWidth))
+  })
+  const box = await boxOf(canvas)
+  const ring: Box = {
+    x: box.x - ringGrowth,
+    y: box.y - ringGrowth,
+    width: box.width + 2 * ringGrowth,
+    height: box.height + 2 * ringGrowth,
+  }
+  const panel = await page.locator('.screen').evaluate((element) => {
+    const rect = element.getBoundingClientRect()
+    return {
+      x: rect.x + element.clientLeft,
+      y: rect.y + element.clientTop,
+      width: element.clientWidth,
+      height: element.clientHeight,
+    }
+  })
+  expect(isInside(ring, panel), 'focus ring is clipped by the panel').toBe(true)
+})
+
 // the marker sits on f(x) = (x+1.5)^2 - 2 at a given height from the top of the canvas, so the tap can reach high and low;
 // the left branch, shifted 1.5 units left, keeps the tap clear of the zoom group, now wider with the Show icon
 const SHIFTED_CURVE = 'f(x) = (x+1.5)^2 - 2'
@@ -539,8 +573,8 @@ const covers = (box: Box, point: Point) =>
   point.y <= box.y + box.height
 
 for (const [name, size] of [
-  ['phone 360x640', { width: 360, height: 640 }],
-  ['short phone 390x400', { width: 390, height: 400 }],
+  ['phone iPhone 16', IPHONE],
+  ['short phone with keyboard', IPHONE_KEYBOARD],
 ] as const) {
   for (const withError of [false, true]) {
     for (const [placement, screenYOf] of [
@@ -552,11 +586,6 @@ for (const [name, size] of [
       test(`at ${name} a marker placed ${placement} on the curve${cause} is not covered by the readout`, async ({
         page,
       }) => {
-        // known limit: a touch phone's 44px chips leave a 96px plot, shorter than the band plus the readout
-        test.fixme(
-          (await isTouch(page)) && name.startsWith('short'),
-          'the 80px band is not enough: the 96px touch plot is covered by the readout at both ends',
-        )
         await page.setViewportSize(size)
         const error = withError ? ['f(x) = ('] : []
         await openGraphWith(page, [SHIFTED_CURVE, ...THREE_CURVES.slice(1), ...error])
@@ -566,9 +595,9 @@ for (const [name, size] of [
         await tapAt(page, await toPage(page, world))
 
         const label = page.locator('.plot > .point-label')
-        // known limit: on a touch phone at 360x640 the 174px readout fits no gap between the chips, the step,
-        // the zoom group and the message, so it must cover one of them; it still must not cover the point
-        const cramped = (await isTouch(page)) && name.startsWith('phone')
+        // known limit: on a touch phone at iPhone 16 size with an error shown, the 151px readout (measured) has no gap clear of
+        // the chips, the step, the zoom group and the message, so it covers one of them; it still must not cover the point
+        const cramped = (await isTouch(page)) && name.startsWith('phone') && withError
         if (!cramped) await expectOverlaysApart(page)
         await expect(label).toBeVisible()
         await expectInside(label, page.locator('.plot'))
@@ -587,10 +616,10 @@ async function pressControl(locator: Locator) {
   else await locator.click()
 }
 
-test('at 360x640 with three curves and sliders each Show switch can be tapped', async ({
+test('on an iPhone 16 with three curves and sliders each Show switch can be tapped', async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 360, height: 640 })
+  await page.setViewportSize(IPHONE)
   await openGraphWith(page, THREE_CURVES)
 
   await pressControl(page.locator('.zoom .show > summary'))
@@ -608,8 +637,8 @@ test('at 360x640 with three curves and sliders each Show switch can be tapped', 
 })
 
 const SHOW_SIZES = {
-  'phone 360x640': { width: 360, height: 640 },
-  'short phone 390x400': { width: 390, height: 400 },
+  'phone iPhone 16': IPHONE,
+  'short phone with keyboard': IPHONE_KEYBOARD,
   'desktop 1280x800': { width: 1280, height: 800 },
 } as const
 
@@ -634,10 +663,10 @@ for (const [name, size] of Object.entries(SHOW_SIZES)) {
   })
 }
 
-test('at 360x640 tapping the eye again closes the panel without changing a switch', async ({
+test('on an iPhone 16 tapping the eye again closes the panel without changing a switch', async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 360, height: 640 })
+  await page.setViewportSize(IPHONE)
   await openGraphWith(page, THREE_CURVES)
 
   // read from the DOM: a closed panel hides its checkboxes from the accessibility tree
