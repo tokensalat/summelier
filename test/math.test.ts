@@ -274,3 +274,18 @@ test('eigs of a big number matrix gives its values to 14 significant digits', ()
     '[1.3819660112501, 3.6180339887499]',
   )
 })
+
+test('eigs of a non-symmetric matrix gives the same eigenvectors on every call', () => {
+  const first = formatValue(evaluate('eigs([1,2;3,4])'))
+  for (let call = 0; call < 10; call++) {
+    assert.equal(formatValue(evaluate('eigs([1,2;3,4])')), first)
+  }
+})
+
+test('eigs leaves Math.random as it was, also when it throws', () => {
+  const original = Math.random
+  evaluate('eigs([1,2;3,4])')
+  assert.equal(Math.random, original)
+  assert.throws(() => evaluate('eigs([1,2,3])'), /Matrix must be square/)
+  assert.equal(Math.random, original)
+})
