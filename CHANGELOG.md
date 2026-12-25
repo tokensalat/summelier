@@ -1,4 +1,4 @@
-## Stable eigenvectors (#TBD)
+## Stable eigenvectors (#71)
 
 - `eigs` of a non-symmetric matrix gives the same eigenvectors on every read: `ans` and `A = eigs(B)` no longer change sign or basis between reads.
 - A complex eigenvector keeps the same phase each time it is calculated, so the result reads back the same.
