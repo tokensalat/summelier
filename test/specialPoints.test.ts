@@ -348,3 +348,39 @@ test('a cusp maximum at 1 is marked at 1, with its exact value', () => {
   assert.equal(maximum.x, 1)
   assert.equal(maximum.y, 2)
 })
+
+test('a cusp with a 1/6 power is marked at its exact minimum and maximum', () => {
+  const [minimum] = kindOf(findSpecialPoints([sampler('1+abs(x)^(1/6)')], WIDE), 'minimum')
+  assert.equal(minimum.x, 0)
+  assert.equal(minimum.y, 1)
+  const [maximum] = kindOf(findSpecialPoints([sampler('2-abs(x-1)^(1/6)')], WIDE), 'maximum')
+  assert.equal(maximum.x, 1)
+  assert.equal(maximum.y, 2)
+})
+
+test('a cusp with a 0.17 power at 2.5 is marked at its exact minimum', () => {
+  const [minimum] = kindOf(findSpecialPoints([sampler('1+abs(x-2.5)^0.17')], WIDE), 'minimum')
+  assert.equal(minimum.x, 2.5)
+  assert.equal(minimum.y, 1)
+})
+
+test('a cusp at a position of seven significant digits is marked exactly', () => {
+  const [minimum] = kindOf(
+    findSpecialPoints([sampler('1+abs(x-1.2345678)^(1/5)')], WIDE),
+    'minimum',
+  )
+  assert.equal(minimum.x, 1.2345678)
+  assert.equal(minimum.y, 1)
+})
+
+test('a cusp at pi, which has no short decimal, is marked within floating point reach', () => {
+  const [minimum] = kindOf(findSpecialPoints([sampler('1+abs(x-pi)^(1/5)')], WIDE), 'minimum')
+  near(minimum.x, Math.PI, 1e-9)
+  assert.ok(minimum.y - 1 < 2e-3, `y ${minimum.y} is more than 2e-3 above 1`)
+})
+
+test('a pole, a jump or a log singularity is marked nowhere, even beside a cusp-like turn', () => {
+  assert.deepEqual(findSpecialPoints([sampler('1/x^2')], WIDE), [])
+  assert.deepEqual(findSpecialPoints([sampler('5-log(abs(x))')], WIDE), [])
+  assert.deepEqual(findSpecialPoints([sampler('floor(x)')], WIDE), [])
+})

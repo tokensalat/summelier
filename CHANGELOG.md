@@ -1,6 +1,6 @@
 ## Exact y at sharp minima and maxima (#TBD)
 
-- A sharp minimum or maximum, such as the foot of `1+abs(x)^(1/5)`, is marked at its exact position and value: `1` at `x = 0`, where it was marked at `1.0085` beside it.
+- Sharp minima and maxima at short decimals, such as the foot of `1+abs(x-2.5)^(1/5)` at `x = 2.5`, are marked at their exact position and value; other sharp turns are marked as close as floating point allows, where `1+abs(x)^(1/5)` was marked at `1.0085` instead of `1`.
 
 ## Comments in recalled inputs and quoted text (#70)
 

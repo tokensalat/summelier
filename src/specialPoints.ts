@@ -36,13 +36,13 @@ const CONTINUOUS = 0.2
  */
 const MAX_CANDIDATES = 200
 /** The tiny step, as a fraction of the sample step, at which continuity is measured. */
-const TINY = 1e-4
+const TINY = 1e-5
 const BISECTIONS = 200
 // each step shrinks the interval by INVERSE_PHI: 100 steps reach a turn to float precision, and the loop stops
 // earlier once the interval can no longer shrink
 const GOLDEN_STEPS = 100
-/** Short decimals tried in place of a found turn, so a cusp at 2.5 is marked at 2.5 and not 2.4999999999. */
-const SNAP_DIGITS = 6
+/** Decimals of up to this many digits tried in place of a found turn: a cusp at 2.5 or 1.2345678 is marked there, not beside it. */
+const SNAP_DIGITS = 15
 const INVERSE_PHI = (Math.sqrt(5) - 1) / 2
 
 type Fn = (x: number) => number

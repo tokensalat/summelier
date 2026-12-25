@@ -137,7 +137,7 @@ test('a dense curve shows no more than the cap, and every point is in view', () 
 
 test('a cusp at a short decimal position, with any offset and exponent, is marked exactly at its minimum and maximum', () => {
   const positions = fc.integer({ min: -40, max: 40 }).map((n) => n / 10)
-  const exponents = fc.constantFrom(1 / 5, 1 / 3, 1 / 2, 1)
+  const exponents = fc.constantFrom(1 / 6, 1 / 5, 1 / 3, 1 / 2, 1)
   fc.assert(
     fc.property(positions, fc.integer({ min: -5, max: 5 }), exponents, (p, q, e) => {
       const cusp: Sampler = (x) => q + Math.abs(x - p) ** e
