@@ -1,8 +1,9 @@
+import { maskComments } from './cas.ts'
 import {
-  EQ,
   calculate,
   commandIn,
   isEquationOrSet,
+  splitAtEquals,
   splitStatements,
   typesetInput,
   type Entry,
@@ -26,8 +27,6 @@ const RANDOM_CALL = /\b(random|randomInt|pickRandom)\s*\(/
 const BARE_NUMBER = /^\s*\d[\d.]*(?:e[+-]?\d+)?\s*$/i
 // a bracket, operator or comma alone is not yet anything to typeset
 const HAS_LETTER_OR_DIGIT = /[\p{L}\d]/u
-// a comment has no value, and math.js reads it as an undefined one
-const COMMENT = /^\s*#/
 
 // the start of the name of a box: math.js typesets it as a symbol, which is then replaced by an empty box
 const BOX = 'placeholderbox'
@@ -56,15 +55,16 @@ interface Completion {
 // ponytail: runs on the main thread, so a huge matrix or a long sum can stall typing; move it to a web worker if that shows up
 /** What `input` shows while typed, or null when it has no typeset form, is a half-typed exponent, or has several statements. */
 export function preview(input: string, vars: Vars, angle: Angle = 'rad'): Preview | null {
-  if (input.length > MAX_CHARS || !HAS_LETTER_OR_DIGIT.test(input) || COMMENT.test(input))
-    return null
-  if (HALF_EXPONENT.test(input)) return null
+  // a comment is neither typeset nor read, so what is shown is worked out from the code alone
+  const code = maskComments(input)
+  if (input.length > MAX_CHARS || !HAS_LETTER_OR_DIGIT.test(code)) return null
+  if (HALF_EXPONENT.test(code.trimEnd())) return null
   if (splitStatements(input).length !== 1) return null
-  const completion = typesetCompleted(input, vars, angle)
+  const completion = typesetCompleted(code, vars, angle)
   // KaTeX draws what it cannot parse in red, so only tex it parses is shown
   if (completion === null || !parsesTex(completion.tex)) return null
   const { tex: inputTex, completed } = completion
-  if (completed || isEquationOrSet(input) || RANDOM_CALL.test(input) || commandIn(input, vars))
+  if (completed || isEquationOrSet(input) || RANDOM_CALL.test(code) || commandIn(input, vars))
     return { inputTex, ...NO_RESULT }
   return { inputTex, ...valueOf(input, vars, angle) }
 }
@@ -107,9 +107,9 @@ function typesetCompleted(input: string, vars: Vars, angle: Angle): Completion |
 
 // `a=` and `= 4` typeset with the empty side as a box, so the input reads as it will be finished
 function fillEmptySides(input: string, box: string): string {
-  const sides = input.split(EQ)
+  const sides = splitAtEquals(input)
   if (sides.length !== 2) return input
-  return sides.map((side) => (side.trim() ? side : ` ${box} `)).join('=')
+  return sides.map((side) => (maskComments(side).trim() ? side : ` ${box} `)).join('=')
 }
 
 /** The closers the brackets of `input` still owe, innermost first; a bracket inside a string does not count. */
@@ -172,7 +172,8 @@ function valueOf(input: string, vars: Vars, angle: Angle): Omit<Preview, 'inputT
     return NO_RESULT // an incomplete or invalid input is not an error to show while typing
   }
   if (isFunction(result.numeric) || isString(result.symbolic) || hasError(result)) return NO_RESULT
-  if (BARE_NUMBER.test(input) || repeatsInput(input, result)) return NO_RESULT
+  const code = maskComments(input)
+  if (BARE_NUMBER.test(code) || repeatsInput(code, result)) return NO_RESULT
   if (!parsesTex(result.symbolicTex)) return NO_RESULT
   const { numeric, symbolic, symbolicTex } = result
   return { numeric, symbolic, symbolicTex }

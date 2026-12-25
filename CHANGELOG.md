@@ -1,3 +1,14 @@
+## Comments never change a calculation (#69)
+
+- A comment after `#` no longer changes a result: `2+3 # x = 4` gives 5, where before it gave false.
+- An `=` in a comment no longer makes a definition or an equation: `a = 2 # b = 3` defines a as 2, where before it was refused with "Only one "=" allowed". The same goes for `x+1 = 3 # y = 2`, `f(x) = x # y = 2` and `a = 2; a*3 # c = 1`.
+- A comment with a `;`, a bracket or `solve(` in it no longer splits statements, closes brackets or runs a command in the preview.
+- A line with only a comment, such as `# a = 2`, says "Nothing to calculate", as an empty line does.
+- Plotting `x^2 # a = 1` plots the curve, where before it was refused as an equation.
+- A comment on a line inside brackets is read as the line break it is, so `(20% # c` then ` of 50)` gives 10, where before it gave `mod(20, 50*of)`. The same goes for `diff(x^2, # c` then `x)`, `solve(x^2=4, # v` then `x)` and `f(x # c` then `) = 2x`.
+- A line with only a comment, such as `# note` above `2+3`, or `2; # c`, adds no error entry to the history, and a plot of a comment-only line is refused.
+- A double quote with no closing quote no longer hides the statements after it: `"abc` with `2+3` on the next line gives its error and then 5.
+
 ## Degree-mode results and names (#68)
 
 - In degree mode, a variable or parameter named like a trigonometric function, such as `sin = 2`, no longer changes a call to it: `sin(30)` is 1/2, where before it was computed in radians. A user function of that name still keeps its call, such as `arcsin(x) = 7*x`.

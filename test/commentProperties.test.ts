@@ -1,0 +1,348 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import fc from 'fast-check'
+import {
+  calculate,
+  commandIn,
+  hasEquation,
+  isEquationOrSet,
+  ownedNames,
+  splitStatements,
+  type Result,
+  type Vars,
+} from '../src/engine.ts'
+import type { Angle } from '../src/degrees.ts'
+import { plan } from '../src/graph.ts'
+import { preview } from '../src/preview.ts'
+
+// one fixed seed, so every run generates the same inputs
+const SEED = 20261225
+const NO_VARS: Vars = {}
+const RUNS = 300
+
+const atom = fc.constantFrom(
+  'x',
+  'a',
+  'b',
+  'y',
+  '2',
+  '2.5',
+  '30',
+  '1e2',
+  'pi',
+  'sin(30)',
+  'tan(x)',
+  'sqrt(4)',
+  'abs(-2)',
+  '(x+1)',
+  'x^2',
+  '[1, 2]',
+  'map([30], tan)',
+  '3 cm',
+  '20%',
+)
+const operator = fc.constantFrom('+', '-', '*', '/', '^', ' ', ' of ', ' % ', '%')
+const expression = fc
+  .tuple(atom, fc.array(fc.tuple(operator, atom), { maxLength: 2 }))
+  .map(([first, rest]) => [first, ...rest.flat()].join(''))
+const variable = fc.constantFrom('x', 'a', 'b', 'y')
+const setValue = fc.constantFrom('2', '-2', '0', '4')
+
+// one statement: an expression, an equation, a definition, a command or a solution set
+const statement = fc.oneof(
+  expression,
+  fc.tuple(expression, expression).map(([left, right]) => `${left} = ${right}`),
+  fc.tuple(variable, expression).map(([name, body]) => `${name} = ${body}`),
+  fc.tuple(variable, expression).map(([name, body]) => `f(${name}) = ${body}`),
+  fc.tuple(expression, expression).map(([left, right]) => `solve(${left} = ${right}, x)`),
+  expression.map((body) => `solve(${body}, x)`),
+  expression.map((body) => `diff(${body}, x)`),
+  expression.map((body) => `integrate(${body}, x, 0, 1)`),
+  expression.map((body) => `limit(${body}, x, 0)`),
+  expression.map((body) => `factor(${body})`),
+  fc
+    .tuple(variable, fc.array(setValue, { minLength: 1, maxLength: 3 }))
+    .map(([name, values]) => `${name} in {${values.join(', ')}}`),
+)
+
+// several statements separated by ';', as a line of statements is typed
+const program = fc
+  .array(statement, { minLength: 1, maxLength: 3 })
+  .map((statements) => statements.join('; '))
+
+// a comment runs to the end of its line, and holds the marks that must not be read as code
+const commentText = fc
+  .array(
+    fc.constantFrom(
+      'a',
+      ' ',
+      '=',
+      '==',
+      ';',
+      '"',
+      "'",
+      '(',
+      ')',
+      '[',
+      ']',
+      '{',
+      '}',
+      '%',
+      ' of ',
+      'in {',
+      'solve(',
+      '2',
+      ',',
+      '#',
+      'x = 2',
+      '+',
+    ),
+    { maxLength: 8 },
+  )
+  .map((pieces) => pieces.join(''))
+
+const angle = fc.constantFrom<Angle>('rad', 'deg')
+
+type Failure = { readonly error: string; readonly hint?: string }
+
+/** calculate's whole result, or the error message and hint it throws. */
+function outcomeOf(input: string, mode: Angle = 'rad'): Result | Failure {
+  try {
+    return calculate(input, NO_VARS, false, mode)
+  } catch (error) {
+    const { message, hint } = error as Error & { hint?: string }
+    return { error: message, hint }
+  }
+}
+
+/** The places inside a bracket of `input`, as the index of the character a line break would go before. */
+function insideBrackets(input: string): number[] {
+  const places: number[] = []
+  let depth = 0
+  for (let index = 0; index < input.length; index++) {
+    if (depth > 0) places.push(index)
+    if ('([{'.includes(input[index])) depth++
+    else if (')]}'.includes(input[index])) depth--
+  }
+  return places
+}
+
+// the minimum share of generated inputs that must calculate, so a generator that fails every time cannot pass
+const MIN_SUCCESSES = RUNS / 2
+
+test('a comment after a statement never changes what calculate returns', () => {
+  let calculated = 0
+  fc.assert(
+    fc.property(statement, commentText, angle, (input, comment, mode) => {
+      const expected = outcomeOf(input, mode)
+      if (!('error' in expected)) calculated++
+      assert.deepEqual(outcomeOf(`${input} #${comment}`, mode), expected, input)
+    }),
+    { seed: SEED, numRuns: RUNS },
+  )
+  assert.ok(calculated >= MIN_SUCCESSES, `only ${calculated} of ${RUNS} statements calculated`)
+})
+
+test('a comment on a line inside brackets reads as the line break it replaces', () => {
+  let applied = 0
+  fc.assert(
+    fc.property(statement, commentText, fc.nat(), angle, (input, comment, pick, mode) => {
+      const places = insideBrackets(input)
+      if (places.length === 0) return
+      applied++
+      const at = places[pick % places.length]
+      const plain = `${input.slice(0, at)}\n${input.slice(at)}`
+      const commented = `${input.slice(0, at)} #${comment}\n${input.slice(at)}`
+      assert.deepEqual(outcomeOf(commented, mode), outcomeOf(plain, mode), commented)
+      assert.deepEqual(preview(commented, NO_VARS, mode), preview(plain, NO_VARS, mode), commented)
+    }),
+    { seed: SEED, numRuns: RUNS },
+  )
+  assert.ok(applied >= MIN_SUCCESSES, `only ${applied} of ${RUNS} statements had brackets`)
+})
+
+test('a comment on a line of its own is not a statement, and a comment before a line break keeps its statement', () => {
+  fc.assert(
+    fc.property(statement, statement, commentText, (first, second, comment) => {
+      assert.deepEqual(splitStatements(`#${comment}\n${first}`), [first])
+      const [before, after] = splitStatements(`${first} #${comment}\n${second}`)
+      assert.equal(before, `${first} #${comment}`.trim())
+      assert.deepEqual(outcomeOf(before), outcomeOf(first), before)
+      assert.deepEqual(outcomeOf(after), outcomeOf(second), after)
+    }),
+    { seed: SEED, numRuns: RUNS },
+  )
+})
+
+test('a comment-only statement after ; or a line break is dropped', () => {
+  fc.assert(
+    fc.property(statement, commentText, (text, comment) => {
+      assert.deepEqual(splitStatements(`${text}; #${comment}`), [text])
+      assert.deepEqual(splitStatements(`#${comment}\n${text}`), [text])
+    }),
+    { seed: SEED, numRuns: RUNS },
+  )
+})
+
+test('a comment never makes a statement an equation or a solution set', () => {
+  fc.assert(
+    fc.property(statement, commentText, (text, comment) => {
+      const commented = `${text} #${comment}`
+      assert.equal(hasEquation(commented), hasEquation(text), commented)
+      assert.equal(isEquationOrSet(commented), isEquationOrSet(text), commented)
+    }),
+    { seed: SEED, numRuns: 500 },
+  )
+})
+
+test('an equals sign only inside a comment never makes an equation', () => {
+  fc.assert(
+    fc.property(expression, commentText, (body, comment) => {
+      assert.equal(hasEquation(`${body} #${comment}=${comment}`), hasEquation(body))
+    }),
+    { seed: SEED, numRuns: RUNS },
+  )
+})
+
+test('an equals sign inside a double-quoted string never makes an equation', () => {
+  fc.assert(
+    fc.property(expression, fc.constantFrom('a=b', '==', 'x = 2', '=', 'in {2}'), (body, text) => {
+      const quoted = `${body} + "${text}"`
+      assert.equal(hasEquation(quoted), hasEquation(body), quoted)
+      assert.equal(isEquationOrSet(quoted), isEquationOrSet(body), quoted)
+    }),
+    { seed: SEED, numRuns: RUNS },
+  )
+})
+
+test('a double quote with no closing quote is code, so it does not hide the statements after it', () => {
+  fc.assert(
+    fc.property(
+      expression,
+      expression,
+      fc.constantFrom('abc', 'x = 2', '5'),
+      (left, right, text) => {
+        assert.deepEqual(splitStatements(`${left}" ; ${right}`).at(-1), right)
+        assert.deepEqual(splitStatements(`"${text}\n${right}`).at(-1), right)
+      },
+    ),
+    { seed: SEED, numRuns: RUNS },
+  )
+})
+
+test('a comment never changes the names the input owns', () => {
+  fc.assert(
+    fc.property(program, commentText, (input, comment) => {
+      const owned = (text: string) => {
+        const { functions, names } = ownedNames(text, NO_VARS)
+        return { functions: [...functions].sort(), names: [...names].sort() }
+      }
+      assert.deepEqual(owned(`${input} #${comment}`), owned(input), input)
+    }),
+    { seed: SEED, numRuns: RUNS },
+  )
+})
+
+test('a comment never splits statements or moves a statement boundary', () => {
+  fc.assert(
+    fc.property(
+      fc.array(statement, { minLength: 1, maxLength: 3 }),
+      commentText,
+      (statements, comment) => {
+        const base = splitStatements(statements.join('; '))
+        const commented = splitStatements(`${statements.join('; ')} #${comment}`)
+        assert.equal(commented.length, base.length, JSON.stringify(commented))
+        assert.deepEqual(commented.slice(0, -1), base.slice(0, -1))
+        // splitStatements trims each statement, so the last one ends where its trimmed text does
+        assert.equal(commented.at(-1), `${base.at(-1)} #${comment}`.trim())
+      },
+    ),
+    { seed: SEED, numRuns: RUNS },
+  )
+})
+
+test('a comment never makes a command out of the input', () => {
+  fc.assert(
+    fc.property(statement, commentText, (text, comment) => {
+      const commented = `${text} #${comment}`
+      assert.equal(commandIn(commented, NO_VARS), commandIn(text, NO_VARS), commented)
+    }),
+    { seed: SEED, numRuns: RUNS },
+  )
+})
+
+test('a comment never changes what the preview shows, and expressions show a value', () => {
+  let shown = 0
+  fc.assert(
+    fc.property(expression, commentText, angle, (text, comment, mode) => {
+      const commented = `${text} #${comment}`
+      const expected = preview(text, NO_VARS, mode)
+      if (expected?.numeric || expected?.symbolic) shown++
+      assert.deepEqual(preview(commented, NO_VARS, mode), expected, commented)
+    }),
+    { seed: SEED, numRuns: RUNS },
+  )
+  assert.ok(shown >= MIN_SUCCESSES, `only ${shown} of ${RUNS} expressions showed a value`)
+})
+
+/** The curve a plotted expression draws: its variable, sliders and a value, or the error it throws. */
+function plotOf(src: string): object {
+  try {
+    const curve = plan(src, NO_VARS)
+    const sliders = Object.fromEntries(curve.free.map((name) => [name, 1]))
+    return { x: curve.x, free: curve.free, value: curve.at(1.5, sliders) }
+  } catch (error) {
+    return { error: (error as Error).message }
+  }
+}
+
+test('a comment never changes the curve an expression plots', () => {
+  fc.assert(
+    fc.property(expression, commentText, (src, comment) => {
+      assert.deepEqual(plotOf(`${src} #${comment}`), plotOf(src), src)
+    }),
+    { seed: SEED, numRuns: RUNS },
+  )
+})
+
+test('a comment-only line is refused as a curve, as it is as a calculation', () => {
+  fc.assert(
+    fc.property(commentText, (comment) => {
+      assert.ok('error' in plotOf(`#${comment}`), comment)
+    }),
+    { seed: SEED, numRuns: RUNS },
+  )
+})
+
+test('the reported comment cases calculate as they do without the comment', () => {
+  const cases: readonly [string, string][] = [
+    ['2+3 # x = 4', '2+3'],
+    ['map([30], tan) # a = 2', 'map([30], tan)'],
+    ['a = 2 # b = 3', 'a = 2'],
+    ['x+1 = 3 # y = 2', 'x+1 = 3'],
+    ['f(x) = x # y = 2', 'f(x) = x'],
+    ['a = 2; a*3 # c = 1', 'a = 2; a*3'],
+    ['# a = 2', ''],
+    ['2 == 2 # =', '2 == 2'],
+    ['a = # c', 'a = '],
+    ['(20% # c\n of 50)', '(20%\n of 50)'],
+    ['diff(x^2, # c\nx)', 'diff(x^2, \nx)'],
+    ['solve(x^2=4, # v\nx)', 'solve(x^2=4, \nx)'],
+    ['f(x # c\n) = 2x', 'f(x \n) = 2x'],
+  ]
+  for (const [commented, plain] of cases) {
+    assert.deepEqual(outcomeOf(commented), outcomeOf(plain), commented)
+  }
+})
+
+test('a comment inside a solve shows the same preview as the line break it replaces', () => {
+  assert.deepEqual(
+    preview('solve(# hi\n x^2 = 4, x)', NO_VARS),
+    preview('solve(\n x^2 = 4, x)', NO_VARS),
+  )
+})
+
+test('a plotted expression with a comment with an equals sign plots as the expression does', () => {
+  assert.deepEqual(plotOf('x^2 # a = 1'), plotOf('x^2'))
+  assert.throws(() => plan('# a = 2', NO_VARS), { message: 'Nothing to calculate' })
+})

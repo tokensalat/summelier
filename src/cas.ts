@@ -63,6 +63,14 @@ export function maskCode(input: string): string {
   return mask(input, ' ', ' ')
 }
 
+/**
+ * The input with its comments and its closed strings blanked, the same length. An unclosed double quote is code here,
+ * so it hides nothing that follows it: this is what statements and arguments are split on.
+ */
+export function maskForSplitting(input: string): string {
+  return mask(input, ' ', ' ', (open) => hasClosingQuote(input, open))
+}
+
 /** The input with only its comments blanked: a string is text around a call, so it is kept. */
 export function maskComments(input: string): string {
   return mask(input, undefined, ' ')
@@ -76,7 +84,12 @@ export function maskOperands(input: string): string {
   return mask(input, 'q', '#')
 }
 
-function mask(input: string, stringMark: string | undefined, commentMark: string): string {
+function mask(
+  input: string,
+  stringMark: string | undefined,
+  commentMark: string,
+  opensString: (open: number) => boolean = () => true,
+): string {
   const chars = input.split('')
   let state: 'code' | 'string' | 'comment' = 'code'
   for (let i = 0; i < chars.length; i++) {
@@ -93,12 +106,21 @@ function mask(input: string, stringMark: string | undefined, commentMark: string
     } else if (c === '#') {
       state = 'comment'
       chars[i] = commentMark
-    } else if (c === '"') {
+    } else if (c === '"' && opensString(i)) {
       state = 'string'
       if (stringMark !== undefined) chars[i] = stringMark
     }
   }
   return chars.join('')
+}
+
+/** True when the double quote at `open` is closed later, so it starts a string; an unclosed one is code. */
+function hasClosingQuote(input: string, open: number): boolean {
+  for (let i = open + 1; i < input.length; i++) {
+    if (input[i] === '\\') i++
+    else if (input[i] === '"') return true
+  }
+  return false
 }
 
 const OPENERS = '([{'
