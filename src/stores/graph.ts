@@ -3,6 +3,7 @@ import { ref, watch } from 'vue'
 import {
   commandIn,
   funcOf,
+  isEquationOrSet,
   isInterval,
   splitStatements,
   type Entry,
@@ -141,7 +142,7 @@ export const useGraphStore = defineStore('graph', () => {
     error.value = ''
     history.value.push(input)
     for (const s of splitStatements(input)) {
-      if (!/(?<![=<>!])=(?!=)/.test(s) || commandIn(s, calc.vars)) {
+      if (!isEquationOrSet(s) || commandIn(s, calc.vars)) {
         add(s)
         continue
       }

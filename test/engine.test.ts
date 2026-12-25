@@ -550,6 +550,28 @@ test('a solution set typesets with its values', () => {
   assert.equal(typesetInput('x in {2, -2}', {}), 'x \\in \\{ 2,\\ -2 \\}')
 })
 
+test('a solution set in degree mode reads back the same, with its radian calls written _rad', () => {
+  for (const input of ['cos(x)=1/3', 'x^2=sin(20)', 'x in {sin(31), 2}']) {
+    const { symbolic } = calculate(input, {}, false, 'deg')
+    assert.match(symbolic, /_rad\(/, input)
+    assert.equal(calculate(symbolic, {}, false, 'deg').symbolic, symbolic, input)
+  }
+})
+
+test('a solution set whose values have braces is refused with a hint', () => {
+  for (const input of ['x in {arcsin(a) {|a| <= 1}, 2}', 'x in {{1},2}']) {
+    assert.throws(
+      () => calculate(input, {}),
+      (e: Error & { hint?: string }) => /braces/.test(e.message) && !!e.hint,
+      input,
+    )
+  }
+})
+
+test('a solution set typed with a comment reads as the set', () => {
+  assert.equal(calculate('x in {2, -2} # both', {}).symbolic, 'x in {2, -2}')
+})
+
 test('approximate roots of a polynomial that equals zero are still solutions', () => {
   assert.match(calculate('x^5 - x - 1 = 0', {}).symbolic, /^x in \{/)
 })

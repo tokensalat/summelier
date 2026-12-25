@@ -30,6 +30,13 @@ test('expressions are plotted and kept out of the calculator history', () => {
   assert.deepEqual(g.history, ['a*x^2; sin(x)'])
 })
 
+test('a solution set is sent to the calculator, not plotted', () => {
+  const g = useGraphStore()
+  g.submit('x in {2, -2}')
+  assert.deepEqual(g.curves, [])
+  assert.equal(g.error, '')
+})
+
 test('defining a function plots it; other definitions only define', () => {
   const g = useGraphStore()
   g.submit('f(x) = x^2; k = 3')

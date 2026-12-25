@@ -1,7 +1,7 @@
 ## Solution sets read back (#60)
 
-- A solution shown as `x in {2, -2}` can be typed back in, and gives the same set. Its values are evaluated like any input, and nothing is stored.
-- Roots such as `sqrt(2)`, `2i` and decimals read back as shown, and so do roots in degree mode. An empty set, or a value that is missing or has an `=`, says what to write instead.
+- A solution shown as `x in {2, -2}` can be typed back in, with or without a comment after it, and gives the same set. Its values are evaluated like any input, and nothing is stored.
+- Roots such as `sqrt(2)`, `2i` and decimals read back as shown, and so do degree solutions such as `cos(x) = 1/3`. An empty set, a missing value, or a value with an `=` or braces says what to write instead.
 
 ## Degrees or radians (#59)
 

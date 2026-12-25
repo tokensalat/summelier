@@ -26,7 +26,7 @@ import {
   unitNameOf,
 } from './math.ts'
 import { typedText, type TypedText } from './percent.ts'
-import { radianText, translate, type Angle } from './degrees.ts'
+import { radianCallsText, radianText, translate, type Angle } from './degrees.ts'
 import type {
   FunctionAssignmentNode,
   MathNode,
@@ -129,9 +129,10 @@ const fail = (message: string, hint: string) => Object.assign(new Error(message)
 export const EQ = /(?<![=<>!])=(?!=)/
 /** True when the text has a definition or an equation at its top level, not `==`. */
 export const hasEquation = (text: string): boolean => EQ.test(text)
-// the solution set solve shows, typed back in the same form; its values hold no braces of their own
-const SOLUTION_SET = /^\s*([A-Za-z_]\w*)\s+in\s*\{([^{}]*)\}\s*$/
-export const isSolutionSet = (text: string): boolean => SOLUTION_SET.test(text)
+// `name in {values}`, the solution set solve shows. Its values may hold braces too, so a set with them is
+// matched and refused by valuesOf with a hint, rather than read as an object. Matched on the code, not a comment.
+const SOLUTION_SET = /^\s*([A-Za-z_]\w*)\s+in\s*\{([\s\S]*)\}\s*$/
+export const isSolutionSet = (text: string): boolean => SOLUTION_SET.test(maskComments(text))
 /** An equation, a definition or a solution set: a statement that is read as typed, not as an expression. */
 export const isEquationOrSet = (text: string): boolean => hasEquation(text) || isSolutionSet(text)
 
@@ -938,6 +939,12 @@ function solutionFor(
 /** What a value of a solution set shows: its text, and its tex as it is typeset. */
 type ValueText = Pick<Result, 'symbolic' | 'symbolicTex'>
 
+/** In degree mode a set's radian calls are written _rad, so typed back they are read as radian, not converted again. */
+function radianSet(result: Result, vars: Vars): Result {
+  if (!isSolutionSet(result.symbolic)) return result
+  return { ...result, symbolic: radianCallsText(result.symbolic, new Set(Object.keys(vars))) }
+}
+
 /** The solution set `name in {…}` of `values`, which reads back as the same text. */
 function setResult(name: string, inputTex: string, values: readonly ValueText[]): Result {
   return {
@@ -957,8 +964,9 @@ interface SetParts {
 }
 
 const setPartsOf = (input: string): SetParts | null => {
-  const match = SOLUTION_SET.exec(input)
-  return match && { name: match[1], body: match[2], offset: input.indexOf('{') + 1 }
+  const code = maskComments(input)
+  const match = SOLUTION_SET.exec(code)
+  return match && { name: match[1], body: match[2], offset: code.indexOf('{') + 1 }
 }
 
 // a comma with no value on one side of it, as in {2,} or {,2}
@@ -966,6 +974,11 @@ const MISSING_VALUE = /^\s*,|,\s*(,|$)/
 
 /** The values between the braces, each with the position it starts at in the input. */
 function valuesOf({ name, body, offset }: SetParts): { text: string; offset: number }[] {
+  if (/[{}]/.test(body))
+    throw fail(
+      "A value can't have braces",
+      `Write each value without braces, e.g. ${name} in {2, -2}.`,
+    )
   if (!body.trim()) throw fail('Empty solution set', `List its values, e.g. ${name} in {2, -2}.`)
   if (MISSING_VALUE.test(body))
     throw fail(
@@ -1839,7 +1852,8 @@ export function calculate(
   const typed = readAs(input, vars, angle)
   ce.pushScope()
   try {
-    return dispatch(typed.text, vars, storeSolutions)
+    const result = dispatch(typed.text, vars, storeSolutions)
+    return angle === 'deg' ? radianSet(result, vars) : result
   } catch (e) {
     if (e instanceof ReservedNameError)
       throw fail(e.message, 'Pick another name for it, e.g. pi_1.')
