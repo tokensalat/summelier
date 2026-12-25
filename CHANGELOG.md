@@ -1,4 +1,4 @@
-## A name before a bracket is a product (#TBD)
+## A name before a bracket is a product (#76)
 
 - A name before a bracket is a product when the name is a value, so `x(x+1)` reads as `x*(x+1)` where it showed an internal error text, and `a(a-1)` with `a = 3` gives `6` where it showed `a(2)`.
 - A unit or a constant before a bracket is a product too: `cm(2)`, `pi(2)` and `e(2)`.
