@@ -603,6 +603,61 @@ test('a radian result in radian mode, and a result with no radian call, keep the
   )
 })
 
+// the rad marks in a tex, and the _rad calls in its text
+const radMarksIn = (tex: string) => (tex.match(/_\{\\mathrm\{rad\}\}/g) ?? []).length
+const radCallsIn = (text: string) => (text.match(/_rad\s*\(/g) ?? []).length
+
+test('every radian call in a degree result has one rad mark in its tex', () => {
+  const inputs = [
+    '2x = acos(1/3)',
+    'x = acot(y) + acos(1/3)',
+    'x = f(acos(1/3))',
+    'x = acot(2) + acos(y)',
+    'x^2 = sin(20)',
+    'cos(x)=1/3',
+    'solve(cos(x)=1/3, x)',
+    'g(km)=sin(km)',
+    'x = 3^50*sin(20)',
+    'x = abs(sin(y),2)',
+    'x = atan2(y, 2) + sin(4)',
+    'x = csc(3) cot(4)',
+    'x = sqrt(tan(2))',
+    'x = sin(20)^2 + cos(y)',
+    'x = asin(y)+sec(3)*y',
+  ]
+  for (const input of inputs) {
+    const { symbolic, symbolicTex } = calculate(input, {}, false, 'deg')
+    assert.equal(radMarksIn(symbolicTex), radCallsIn(symbolic), input)
+    assert.ok(parsesTex(symbolicTex), input)
+  }
+})
+
+test('a rad mark in a degree solution set goes after the head and its power', () => {
+  assert.equal(
+    calculate('cos(x)=1/3', {}, false, 'deg').symbolicTex,
+    'x \\in \\{ \\frac{180\\cos^{-1}_{\\mathrm{rad}}\\left(\\frac{1}{3}\\right)}{\\pi},\\ \\frac{1}{\\pi}(-180\\arccos_{\\mathrm{rad}}(\\frac{1}{3})) \\}',
+  )
+})
+
+test('a large value in a degree result keeps every digit in its tex', () => {
+  const { symbolicTex } = calculate('x = 3^50*sin(20)', {}, false, 'deg')
+  assert.match(symbolicTex.replace(/\\,/g, ''), /717897987691852588770249/)
+})
+
+test('a degree function keeps its parameter in italics, with the rad mark on its sine', () => {
+  assert.match(
+    calculate('g(km)=sin(km)', {}, false, 'deg').symbolicTex,
+    /\\sin_\{\\mathrm\{rad\}\}\\left\(.*\\mathit\{km\}/,
+  )
+})
+
+test('a name the user owns is not marked, but the other radian call still is', () => {
+  const { symbolic, symbolicTex } = calculate('x = acos(1/3) + sin(2)', { sin: '1' }, false, 'deg')
+  assert.match(symbolic, /cos_rad\(1\/3\)/)
+  assert.equal(radMarksIn(symbolicTex), 1)
+  assert.match(symbolicTex, /\\sin\\left\(2\\right\)/)
+})
+
 test('a root stored in degree mode keeps degree math, so using it gives the same value', () => {
   const { define } = calculate('x = acos(1/3)', {}, true, 'deg')
   assert.ok(define)

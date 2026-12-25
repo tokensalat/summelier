@@ -26,7 +26,7 @@ import {
   unitNameOf,
 } from './math.ts'
 import { typedText, type TypedText } from './percent.ts'
-import { hasRadianCall, radianCallsText, radianText, translate, type Angle } from './degrees.ts'
+import { radianCallMarks, radianCallsText, radianText, translate, type Angle } from './degrees.ts'
 import type {
   FunctionAssignmentNode,
   MathNode,
@@ -72,7 +72,7 @@ import {
   toMathJson,
   type Bound,
 } from './mathjson.ts'
-import { typeset, type Names } from './typeset.ts'
+import { markRadianHeads, typeset, type Names } from './typeset.ts'
 import { markSavedUnits } from './savedUnits.ts'
 
 /** Defined names → expression string (already fully expanded); functions are stored as `f(x) = body`. */
@@ -941,14 +941,14 @@ type ValueText = Pick<Result, 'symbolic' | 'symbolicTex'>
 
 /**
  * In degree mode an equation's or definition's radian calls are written _rad, so typed back they are read as radian,
- * not converted again; its tex is typeset from that text, so each one shows the rad subscript.
+ * not converted again; each one's head in the tex gets the rad subscript, as its text's call does.
  */
 function radianEquation(result: Result, vars: Vars): Result {
   if (result.kind === 'expr') return result
   const owned = new Set(Object.keys(vars))
   const symbolic = radianCallsText(result.symbolic, owned)
-  if (!hasRadianCall(symbolic, owned)) return result
-  return { ...result, symbolic, symbolicTex: typesetParts(symbolic, vars) }
+  const marks = radianCallMarks(symbolic, owned)
+  return { ...result, symbolic, symbolicTex: markRadianHeads(result.symbolicTex, marks) }
 }
 
 /** The solution set `name in {…}` of `values`, which reads back as the same text. */

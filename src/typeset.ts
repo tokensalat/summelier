@@ -137,6 +137,31 @@ const DEGREE_TEX: ReadonlyMap<string, string> = new Map(
   ]),
 )
 
+const RAD_SUBSCRIPT = '_{\\mathrm{rad}}'
+
+// a trigonometric head as Compute Engine writes it, bare, inverse or named, with the power it takes and any rad
+// subscript already there; the call's brackets follow it
+const TRIG_HEAD =
+  /\\(?:(?:mathrm|operatorname)\{)?(?:(?:arc)?(?:sin|cos|tan|sec|csc|cot)|atan2)(?![A-Za-z])\}?(?:\^(?:\{[^{}]*\}|\d))?(_\{\\mathrm\{rad\}\})?(?=\s*(?:\\left\(|\())/g
+
+/**
+ * `tex` with the rad subscript on each radian call's head. `marks` holds one flag per trigonometric head, in order;
+ * when the heads and flags do not line up the tex is returned as it is, rather than marked at the wrong place.
+ */
+export function markRadianHeads(tex: string, marks: readonly boolean[]): string {
+  const heads = [...tex.matchAll(TRIG_HEAD)]
+  if (heads.length !== marks.length) return tex
+  let last = 0
+  const pieces = heads.map((head, index) => {
+    const end = head.index + head[0].length
+    const subscript = marks[index] && head[1] === undefined ? RAD_SUBSCRIPT : ''
+    const piece = tex.slice(last, end) + subscript
+    last = end
+    return piece
+  })
+  return pieces.join('') + tex.slice(last)
+}
+
 function degreeCallTex(node: FunctionNode, options: TexOptions): string | undefined {
   const head = DEGREE_TEX.get(node.fn.name)
   if (head === undefined) return undefined

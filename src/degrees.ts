@@ -97,12 +97,25 @@ export function translate(text: string, angle: Angle, owned: ReadonlySet<string>
   return applyEdits(text, edits)
 }
 
-/** Whether `text` calls a radian name written with _rad, the user's own names excepted. */
-export function hasRadianCall(text: string, owned: ReadonlySet<string>): boolean {
+// the trigonometric calls a result can write, in the names the text uses; arccot, arcsec and arccsc have no degree name
+const TRIG_CALL_NAMES: ReadonlySet<string> = new Set([
+  ...DEGREE_NAMES.keys(),
+  'arccot',
+  'arcsec',
+  'arccsc',
+])
+
+/**
+ * Each trigonometric call in `text`, in order: true where it is a radian call written with _rad, false for a
+ * degree name or a name the user owns. Its tex has one head per call, so the two line up by position.
+ */
+export function radianCallMarks(text: string, owned: ReadonlySet<string>): boolean[] {
   const code = maskCode(text)
-  return [...code.matchAll(TOKEN)].some((match) => {
-    const end = match.index + match[0].length
-    return RADIAN_ALIASES.has(match[0]) && !owned.has(match[0]) && isCalled(code, end)
+  return [...code.matchAll(TOKEN)].flatMap((match): boolean[] => {
+    const name = match[0]
+    const end = match.index + name.length
+    if (!TRIG_CALL_NAMES.has(name.replace(/_rad$/, '')) || !isCalled(code, end)) return []
+    return [name.endsWith('_rad') && !owned.has(name)]
   })
 }
 
