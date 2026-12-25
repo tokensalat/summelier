@@ -558,6 +558,30 @@ test('a solution set in degree mode reads back the same, with its radian calls w
   }
 })
 
+test('a definition in degree mode typed back keeps its value, with its radian calls written _rad', () => {
+  for (const input of ['x = acos(1/3)', 'x = sin(20)']) {
+    const { symbolic, numeric } = calculate(input, {}, false, 'deg')
+    assert.match(symbolic, /_rad\(/, input)
+    assert.equal(calculate(symbolic, {}, false, 'deg').numeric, numeric, input)
+  }
+})
+
+test('a solved single root in degree mode is written _rad and typed back as its value', () => {
+  const { kind, symbolic } = calculate('2x = acos(1/3)', {}, false, 'deg')
+  assert.equal(kind, 'eq')
+  assert.match(symbolic, /_rad\(/)
+  const value = symbolic.replace(/^x = /, '')
+  assert.equal(calculate(symbolic, {}, false, 'deg').symbolic, value)
+})
+
+test('a root stored in degree mode keeps degree math, so using it gives the same value', () => {
+  const { define } = calculate('x = acos(1/3)', {}, true, 'deg')
+  assert.ok(define)
+  assert.doesNotMatch(define.expr, /_rad/)
+  const direct = calculate('acos(1/3)', {}, false, 'deg').numeric
+  assert.equal(calculate('x', { x: define.expr }, false, 'deg').numeric, direct)
+})
+
 test('a solution set whose values have braces is refused with a hint', () => {
   for (const input of ['x in {arcsin(a) {|a| <= 1}, 2}', 'x in {{1},2}']) {
     assert.throws(

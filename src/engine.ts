@@ -939,9 +939,9 @@ function solutionFor(
 /** What a value of a solution set shows: its text, and its tex as it is typeset. */
 type ValueText = Pick<Result, 'symbolic' | 'symbolicTex'>
 
-/** In degree mode a set's radian calls are written _rad, so typed back they are read as radian, not converted again. */
-function radianSet(result: Result, vars: Vars): Result {
-  if (!isSolutionSet(result.symbolic)) return result
+/** In degree mode an equation's or definition's radian calls are written _rad, so typed back they are read as radian, not converted again. */
+function radianEquation(result: Result, vars: Vars): Result {
+  if (result.kind === 'expr') return result
   return { ...result, symbolic: radianCallsText(result.symbolic, new Set(Object.keys(vars))) }
 }
 
@@ -1853,7 +1853,7 @@ export function calculate(
   ce.pushScope()
   try {
     const result = dispatch(typed.text, vars, storeSolutions)
-    return angle === 'deg' ? radianSet(result, vars) : result
+    return angle === 'deg' ? radianEquation(result, vars) : result
   } catch (e) {
     if (e instanceof ReservedNameError)
       throw fail(e.message, 'Pick another name for it, e.g. pi_1.')
