@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import type { Unit } from 'mathjs'
+import type { Matrix, Unit } from 'mathjs'
 import { evaluate, parse } from '../src/math.ts'
 import { formatUnit, formatValue, isSingleLetterUnit, numberText, unitNameOf } from '../src/math.ts'
 
@@ -206,4 +206,71 @@ test('a degree function refuses the wrong number of arguments, as math.js does',
 test('an inverse degree function at its limits gives its angle in degrees', () => {
   assert.equal(formatValue(evaluate('acot_deg(0)')), '90')
   assert.equal(formatValue(evaluate('asec_deg(1)')), '0')
+})
+
+test('a fraction is written as n/d, and a whole fraction as its integer', () => {
+  assert.equal(formatValue(evaluate('fraction(1,3)')), '1/3')
+  assert.equal(formatValue(evaluate('fraction(-7,3)')), '-7/3')
+  assert.equal(formatValue(evaluate('fraction(6,3)')), '2')
+})
+
+test('fractions inside a matrix, a list and a record are written as n/d', () => {
+  assert.equal(formatValue(evaluate('[fraction(1,3), 2]')), '[1/3, 2]')
+  assert.equal(formatValue([evaluate('fraction(1,3)'), evaluate('fraction(2)')]), '1/3,2')
+  assert.equal(formatValue(evaluate('{a: fraction(1,3)}')), '{a: 1/3}')
+})
+
+test('a BigNumber that is not whole is rounded to RESULT_DIGITS digits, with no trailing zeros', () => {
+  assert.equal(formatValue(evaluate('bignumber(2)/bignumber(3)')), '0.66666666666667')
+  assert.equal(formatValue(evaluate('bignumber(1)/bignumber(3)*bignumber(3)')), '1')
+  assert.equal(formatValue(evaluate("bignumber('1.5000000000000001')")), '1.5')
+})
+
+test('a BigNumber that is whole is kept exactly, as String writes it', () => {
+  assert.equal(formatValue(evaluate("bignumber('12345678901234567890')")), '12345678901234567890')
+})
+
+test('a BigNumber rounded to a whole number of RESULT_DIGITS integer digits is written in exponent form', () => {
+  assert.equal(formatValue(evaluate("bignumber('100000000000000.3')")), '1e+14')
+})
+
+test('a BigNumber below the point keeps its exponent, as in 1.2e-7', () => {
+  assert.equal(formatValue(evaluate("bignumber('0.00000012')")), '1.2e-7')
+})
+
+test('a whole fraction with a unit prints as a whole number with its unit', () => {
+  assert.equal(formatUnit(evaluate('fraction(2) cm') as Unit), '2 cm')
+  assert.equal(formatValue(evaluate('[fraction(4) cm]')), '[4 cm]')
+  assert.equal(formatUnit(evaluate('fraction(0) cm') as Unit), '0 @m')
+})
+
+test('a fraction with a unit keeps its fraction, as 1/3 cm and 1/3 cm / @s', () => {
+  assert.equal(formatUnit(evaluate('fraction(1,3) cm') as Unit), '1/3 cm')
+  assert.equal(formatUnit(evaluate('fraction(1,3) cm / (1 @s)') as Unit), '1/3 cm / @s')
+})
+
+test('a fraction printed by formatValue evaluates back to the same value', () => {
+  for (const input of ['fraction(1,3)', 'fraction(-7,3)']) {
+    const back = evaluate(formatValue(evaluate(input)))
+    assert.equal(Number(back), Number(evaluate(input)), input)
+  }
+})
+
+test('a list of fractions printed by formatValue evaluates back to the same values', () => {
+  const back = evaluate(formatValue(evaluate('[fraction(1,3), 2]'))) as Matrix
+  assert.deepEqual(back.toArray(), [1 / 3, 2])
+})
+
+test('a rounded big number and a whole fraction with a unit evaluate back to the same text', () => {
+  for (const input of ['bignumber(2)/bignumber(3)', 'fraction(2) cm']) {
+    const text = formatValue(evaluate(input))
+    assert.equal(formatValue(evaluate(text)), text, input)
+  }
+})
+
+test('eigs of a big number matrix gives its values to 14 significant digits', () => {
+  assert.equal(
+    formatValue(evaluate('eigs(bignumber([[2,1],[1,3]])).values')),
+    '[1.3819660112501, 3.6180339887499]',
+  )
 })

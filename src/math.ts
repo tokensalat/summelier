@@ -1,4 +1,4 @@
-import { all, create, type MathType, type Unit as MathUnit } from 'mathjs'
+import { all, create, type BigNumber, type MathType, type Unit as MathUnit } from 'mathjs'
 
 /** Written before a single-letter unit name: `3 @m` is three metres, and a bare `m` is a variable. */
 export const UNIT_MARK = '@'
@@ -24,9 +24,11 @@ export const {
   evaluate,
   FunctionNode,
   isArrayNode,
+  isBigNumber,
   isComplex,
   isConstantNode,
   isFunctionAssignmentNode,
+  isFraction,
   isFunctionNode,
   isMatrix,
   isOperatorNode,
@@ -111,6 +113,9 @@ export function unitNameOf(name: string): string | undefined {
 
 const BARE_LETTER = /(?<![\w@.])[A-Za-z](?!\w)/g
 
+/** The ratio of a whole fraction at the start of a unit's text, as in `2/1` of `2/1 cm`. */
+const WHOLE_RATIO = /^(-?\d+)\/1(?!\d)/
+
 /** Significant digits a math.js result is written with, so float noise past them is not shown. */
 export const RESULT_DIGITS = 14
 
@@ -118,6 +123,7 @@ export const RESULT_DIGITS = 14
 export function formatUnit(value: MathUnit): string {
   return value
     .format({ precision: RESULT_DIGITS })
+    .replace(WHOLE_RATIO, '$1')
     .replace(BARE_LETTER, (letter) => (isSingleLetterUnit(letter) ? UNIT_MARK + letter : letter))
 }
 
@@ -149,10 +155,21 @@ export function numberText(value: number, digits: number): string {
 const complexText = (value: { readonly re: number; readonly im: number }): string =>
   complex(roundNumber(value.re, RESULT_DIGITS), roundNumber(value.im, RESULT_DIGITS)).toString()
 
+/** A BigNumber kept exact when whole, else rounded as a number is, so its cut digits are not hidden. */
+const bigNumberText = (value: BigNumber): string => {
+  if (value.isInteger()) return String(value)
+  const rounded = value.toSignificantDigits(RESULT_DIGITS)
+  return rounded.isInteger() && rounded.e >= RESULT_DIGITS - 1
+    ? rounded.toExponential()
+    : rounded.toString()
+}
+
 const scalarText = (value: unknown): string => {
   if (isUnit(value)) return formatUnit(value)
   if (isComplex(value)) return complexText(value)
   if (typeof value === 'number') return numberText(value, RESULT_DIGITS)
+  if (isFraction(value)) return value.toFraction()
+  if (isBigNumber(value)) return bigNumberText(value)
   return String(value)
 }
 

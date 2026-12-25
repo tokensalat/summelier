@@ -2223,3 +2223,7 @@ test('a factor or expand result in degree mode pastes back to the same value', (
     )
   }
 })
+
+test('a fraction taken from a list of fractions shows as that fraction', () => {
+  assert.equal(calculate('fraction([1/2,1/3])[2]', {}).numeric, '1/3')
+})

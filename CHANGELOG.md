@@ -3,6 +3,18 @@
 - In degree mode, a radian function passed as a callback, such as `map([y, 60], sin_rad)`, now shows with `_rad` in its result and a rad subscript in its display, so typing it back gives the same radian values. Before, `map([y, 60], sin)` came back read in degrees.
 - Pasting a radian result or definition in degree mode keeps its callbacks in radians too.
 
+## Curves with fractions and big numbers draw (#67)
+
+- Curves such as `fraction(1,3) x`, `bignumber(2) x` and `bignumber(2) sin(x)` now draw, where before they were left out of the graph.
+- A fraction or big number inside a curve, or a stored one used in it, now gives a value at every x on the graph, instead of failing at x values such as 0.1+0.2 or pi.
+- A fraction of x, such as `fraction(x, 2)`, now plots as `x/2`.
+
+## Fractions and big numbers read back (#64)
+
+- A fraction shows as `1/3` or `-7/3`, and a whole one as `2`, so tapping a result such as `1/3` gives the fraction back instead of `0.(3)`, which read back as 0.
+- Fractions in matrices, lists and records show the same way.
+- A big number that is not whole shows 14 significant digits with no trailing zeros, so `2/3` shows `0.66666666666667` instead of 64 digits. A whole big number on its own shows every digit.
+
 ## Expression results read back in degrees (#65)
 
 - In degree mode, results such as `acos(1/3)`, `sin(y)` or `integrate(cos(x), x)` now show their radian functions with a small rad subscript, so these examples typed back give the same value. Before, `acos(1/3)` came back as 4041 instead of 70.5.
