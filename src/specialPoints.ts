@@ -112,7 +112,7 @@ function leastAt(value: Fn, lo: number, hi: number): number {
 function snapped(value: Fn, lo: number, hi: number, x: number): number {
   const candidates = [...(lo < 0 && hi > 0 ? [0] : []), ...roundings(x)]
   const inside = candidates.filter((c) => c >= lo && c <= hi)
-  return inside.reduce((best, c) => (least(value(c)) < least(value(best)) ? c : best))
+  return inside.reduce((best, c) => (least(value(c)) < least(value(best)) ? c : best), inside[0])
 }
 
 /** The x between lo and hi, where the sign of g changes, by bisection. */
