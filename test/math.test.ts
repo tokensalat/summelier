@@ -207,3 +207,33 @@ test('an inverse degree function at its limits gives its angle in degrees', () =
   assert.equal(formatValue(evaluate('acot_deg(0)')), '90')
   assert.equal(formatValue(evaluate('asec_deg(1)')), '0')
 })
+
+test('a fraction is written as n/d, and a whole fraction as its integer', () => {
+  assert.equal(formatValue(evaluate('fraction(1,3)')), '1/3')
+  assert.equal(formatValue(evaluate('fraction(-7,3)')), '-7/3')
+  assert.equal(formatValue(evaluate('fraction(6,3)')), '2')
+})
+
+test('fractions inside a matrix, a list and a record are written as n/d', () => {
+  assert.equal(formatValue(evaluate('[fraction(1,3), 2]')), '[1/3, 2]')
+  assert.equal(formatValue([evaluate('fraction(1,3)'), evaluate('fraction(2)')]), '1/3,2')
+  assert.equal(formatValue(evaluate('{a: fraction(1,3)}')), '{a: 1/3}')
+})
+
+test('a BigNumber that is not whole is rounded to RESULT_DIGITS digits, with no trailing zeros', () => {
+  assert.equal(formatValue(evaluate('bignumber(2)/bignumber(3)')), '0.66666666666667')
+  assert.equal(formatValue(evaluate('bignumber(1)/bignumber(3)*bignumber(3)')), '1')
+  assert.equal(formatValue(evaluate("bignumber('1.5000000000000001')")), '1.5')
+})
+
+test('a BigNumber that is whole is kept exactly, as String writes it', () => {
+  assert.equal(formatValue(evaluate("bignumber('12345678901234567890')")), '12345678901234567890')
+})
+
+test('a BigNumber rounded to a whole number of RESULT_DIGITS integer digits is written in exponent form', () => {
+  assert.equal(formatValue(evaluate("bignumber('100000000000000.3')")), '1e+14')
+})
+
+test('a BigNumber below the point keeps its exponent, as in 1.2e-7', () => {
+  assert.equal(formatValue(evaluate("bignumber('0.00000012')")), '1.2e-7')
+})

@@ -1,3 +1,9 @@
+## Fractions and big numbers read back (#64)
+
+- A fraction shows as `1/3` or `-7/3`, and a whole one as `2`, so tapping a result such as `1/3` gives the fraction back instead of `0.(3)`, which read back as 0.
+- Fractions in matrices, lists and records show the same way.
+- A big number that is not whole shows 14 significant digits with no trailing zeros, so `2/3` shows `0.66666666666667` instead of 64 digits. A whole big number shows every digit.
+
 ## Radian calls keep their subscript in degree results (#63)
 
 - In degree mode a result that uses a radian function, such as `2x = acos(1/3)` or `cos(x) = 1/3`, now shows it with a small rad subscript, as in `90 cos^-1_rad(1/3)/pi`, so typing it back with `_rad` does not convert it twice.

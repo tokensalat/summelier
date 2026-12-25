@@ -1,4 +1,4 @@
-import { all, create, type MathType, type Unit as MathUnit } from 'mathjs'
+import { all, create, type BigNumber, type MathType, type Unit as MathUnit } from 'mathjs'
 
 /** Written before a single-letter unit name: `3 @m` is three metres, and a bare `m` is a variable. */
 export const UNIT_MARK = '@'
@@ -24,9 +24,11 @@ export const {
   evaluate,
   FunctionNode,
   isArrayNode,
+  isBigNumber,
   isComplex,
   isConstantNode,
   isFunctionAssignmentNode,
+  isFraction,
   isFunctionNode,
   isMatrix,
   isOperatorNode,
@@ -149,10 +151,21 @@ export function numberText(value: number, digits: number): string {
 const complexText = (value: { readonly re: number; readonly im: number }): string =>
   complex(roundNumber(value.re, RESULT_DIGITS), roundNumber(value.im, RESULT_DIGITS)).toString()
 
+/** A BigNumber kept exact when whole, else rounded as a number is, so its cut digits are not hidden. */
+const bigNumberText = (value: BigNumber): string => {
+  if (value.isInteger()) return String(value)
+  const rounded = value.toSignificantDigits(RESULT_DIGITS)
+  return rounded.isInteger() && rounded.e >= RESULT_DIGITS - 1
+    ? rounded.toExponential()
+    : rounded.toString()
+}
+
 const scalarText = (value: unknown): string => {
   if (isUnit(value)) return formatUnit(value)
   if (isComplex(value)) return complexText(value)
   if (typeof value === 'number') return numberText(value, RESULT_DIGITS)
+  if (isFraction(value)) return value.toFraction()
+  if (isBigNumber(value)) return bigNumberText(value)
   return String(value)
 }
 
