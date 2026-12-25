@@ -29,7 +29,12 @@ const NOISE = 1e-12
 /** Relative to the view's height: a value this close to 0 is 0, far below what one pixel shows. */
 const FLAT = 1e-6
 /** A continuous zero or extremum flattens to a fraction this small of its sample step, a pole or jump does not. */
-const CONTINUOUS = 0.1
+const CONTINUOUS = 0.2
+/**
+ * Sign changes and turns, poles included, before any is refined: a curve with more is too dense to search
+ * within the time it takes. Far above MAX_POINTS_PER_CURVE, since most of these are poles and are dropped.
+ */
+const MAX_CANDIDATES = 200
 /** The tiny step, as a fraction of the sample step, at which continuity is measured. */
 const TINY = 1e-4
 const BISECTIONS = 200
@@ -229,7 +234,7 @@ function withinCap(points: readonly SpecialPoint[]): SpecialPoint[] {
 
 function pointsOf(curve: Curve, tol: Tolerance): SpecialPoint[] {
   const { at, xs, ys, curve: index } = curve
-  if (turnCount(ys) > MAX_POINTS_PER_CURVE) return []
+  if (turnCount(ys) > MAX_CANDIDATES) return []
   const zeros = zerosOf(at, xs, ys, tol).map((x) => ({
     kind: 'zero' as const,
     x,
@@ -254,7 +259,7 @@ function pointsOf(curve: Curve, tol: Tolerance): SpecialPoint[] {
 function crossingsOf(first: Curve, second: Curve, tol: Tolerance): SpecialPoint[] {
   const g: Fn = (x) => first.at(x) - second.at(x)
   const ys = first.ys.map((y, i) => y - second.ys[i])
-  if (turnCount(ys) > MAX_POINTS_PER_CURVE) return []
+  if (turnCount(ys) > MAX_CANDIDATES) return []
   return zerosOf(g, first.xs, ys, tol).map((x) => ({
     kind: 'intersection' as const,
     x,

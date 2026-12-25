@@ -424,7 +424,7 @@ function placeProbe(p: { x: number; y: number }) {
   const mark = nearestSpecial([world.x, world.y], marks.value, {
     reach: MARK_REACH / view.s,
     tie: TIE_PIXELS / view.s,
-    after: probe.value?.special,
+    after: selectedIn(marks.value),
   })
   if (
     mark &&
@@ -531,12 +531,31 @@ function keepInView(x: number, y: number | undefined) {
 }
 
 /**
+ * The mark in the list that is the selected one. A pan or zoom finds the marks again as new objects, so the
+ * selected one is matched by its kind, its curves and its place, to within a pixel.
+ */
+function selectedIn(list: readonly Mark[]): Mark | undefined {
+  const selected = probe.value?.special
+  if (!selected) return undefined
+  const pixel = 1 / view.s
+  return list.find(
+    (mark) =>
+      mark.kind === selected.kind &&
+      mark.owner === selected.owner &&
+      mark.partner === selected.partner &&
+      Math.abs(mark.x - selected.x) <= pixel &&
+      Math.abs(mark.y - selected.y) <= pixel,
+  )
+}
+
+/**
  * Shift+Left and Shift+Right select the mark before or after the selected one, in order along x, so marks in
  * one place are each reached. With no mark selected, the nearest one beyond the marker, or the view centre.
  */
 function selectNeighbour(direction: 1 | -1) {
   const list = marks.value
-  const at = probe.value?.special ? list.indexOf(probe.value.special) : -1
+  const selected = selectedIn(list)
+  const at = selected ? list.indexOf(selected) : -1
   const mark =
     at >= 0 ? list[at + direction] : neighbourSpecial(marker.value?.x ?? view.cx, list, direction)
   if (mark) selectMark(mark)

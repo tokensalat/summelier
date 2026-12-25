@@ -316,3 +316,24 @@ test('a curve with a corner maximum, as -abs(x)+1 has, is found once at 0', () =
   assert.equal(maxima.length, 1)
   near(maxima[0].x, 0)
 })
+
+test('a tangent across many poles keeps its zeros: the poles do not count toward the cap', () => {
+  const zeros = kindOf(findSpecialPoints([sampler('tan(x)')], view(-20, 20, -2, 2)), 'zero')
+  assert.equal(zeros.length, 13)
+  zeros.forEach((zero, i) => near(zero.x, (i - 6) * Math.PI))
+})
+
+test('a curve crossing a tangent at its 13 zeros keeps all 13 intersections', () => {
+  const crossings = findSpecialPoints(
+    [sampler('tan(x)'), sampler('0')],
+    view(-20, 20, -2, 2),
+  ).filter((p) => p.kind === 'intersection')
+  assert.equal(crossings.length, 13)
+})
+
+test('a minimum with a vertical slope at its foot, as 1+abs(x)^(1/5) has, is found at 0', () => {
+  const [minimum] = kindOf(findSpecialPoints([sampler('1+abs(x)^(1/5)')], WIDE), 'minimum')
+  near(minimum.x, 0)
+  // the value there is 1 + |x|^(1/5), which the search's last step leaves a little above 1
+  near(minimum.y, 1, 0.01)
+})

@@ -1427,5 +1427,36 @@ describe('Graph tab', () => {
 
       expect(readoutText()).toMatch(/^Zero of f: x = 30, y = 0/)
     })
+
+    it('after a zoom, Shift+Right still steps to the next mark in the same place', async () => {
+      await enterOnGraph('f(x) = x^3 - 4*x')
+      await enterOnGraph('g(x) = x/2')
+      await settle()
+      await drawnBy(async () => tap([200, 150]))
+      const first = readoutText()
+      await drawnBy(() => zoomButton('Zoom in').trigger('click'))
+      await settle()
+
+      pressShift('ArrowRight')
+      await flushPromises()
+
+      expect(readoutText()).not.toBe(first)
+      expect(readoutText()).toMatch(/: x = 0, y = 0/)
+    })
+
+    it('after a zoom, a repeated tap still cycles the marks in the same place', async () => {
+      await enterOnGraph('f(x) = x^3 - 4*x')
+      await enterOnGraph('g(x) = x/2')
+      await settle()
+      await drawnBy(async () => tap([200, 150]))
+      const first = readoutText()
+      await drawnBy(() => zoomButton('Zoom in').trigger('click'))
+      await settle()
+
+      await drawnBy(async () => tap([200, 150]))
+
+      expect(readoutText()).not.toBe(first)
+      expect(readoutText()).toMatch(/: x = 0, y = 0/)
+    })
   })
 })
