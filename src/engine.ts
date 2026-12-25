@@ -26,7 +26,7 @@ import {
   unitNameOf,
 } from './math.ts'
 import { typedText, type TypedText } from './percent.ts'
-import { radianText, translate, type Angle } from './degrees.ts'
+import { radianCallsText, radianText, translate, type Angle } from './degrees.ts'
 import type {
   FunctionAssignmentNode,
   MathNode,
@@ -129,6 +129,12 @@ const fail = (message: string, hint: string) => Object.assign(new Error(message)
 export const EQ = /(?<![=<>!])=(?!=)/
 /** True when the text has a definition or an equation at its top level, not `==`. */
 export const hasEquation = (text: string): boolean => EQ.test(text)
+// `name in {values}`, the solution set solve shows. Its values may hold braces too, so a set with them is
+// matched and refused by valuesOf with a hint, rather than read as an object. Matched on the code, not a comment.
+const SOLUTION_SET = /^\s*([A-Za-z_]\w*)\s+in\s*\{([\s\S]*)\}\s*$/
+export const isSolutionSet = (text: string): boolean => SOLUTION_SET.test(maskComments(text))
+/** An equation, a definition or a solution set: a statement that is read as typed, not as an expression. */
+export const isEquationOrSet = (text: string): boolean => hasEquation(text) || isSolutionSet(text)
 
 // math.js is the only parser and owns variables; Compute Engine only simplifies and solves.
 const ce = new ComputeEngine()
@@ -926,16 +932,90 @@ function solutionFor(
         symbolicTex: `${v} = ${tex[0]}`,
       },
     }
+  const values = texts.map((symbolic, i) => ({ symbolic, symbolicTex: tex[i] }))
+  return { roots, result: setResult(v, inputTex, values) }
+}
+
+/** What a value of a solution set shows: its text, and its tex as it is typeset. */
+type ValueText = Pick<Result, 'symbolic' | 'symbolicTex'>
+
+/** In degree mode a set's radian calls are written _rad, so typed back they are read as radian, not converted again. */
+function radianSet(result: Result, vars: Vars): Result {
+  if (!isSolutionSet(result.symbolic)) return result
+  return { ...result, symbolic: radianCallsText(result.symbolic, new Set(Object.keys(vars))) }
+}
+
+/** The solution set `name in {…}` of `values`, which reads back as the same text. */
+function setResult(name: string, inputTex: string, values: readonly ValueText[]): Result {
   return {
-    roots,
-    result: {
-      inputTex,
-      kind: 'eq',
-      numeric: '',
-      symbolic: `${v} in {${texts.join(', ')}}`,
-      symbolicTex: `${v} \\in \\{ ${tex.join(',\\ ')} \\}`,
-    },
+    inputTex,
+    kind: 'eq',
+    numeric: '',
+    symbolic: `${name} in {${values.map((value) => value.symbolic).join(', ')}}`,
+    symbolicTex: `${name} \\in \\{ ${values.map((value) => value.symbolicTex).join(',\\ ')} \\}`,
   }
+}
+
+interface SetParts {
+  name: string
+  body: string
+  /** where the body starts within the input, so error positions stay absolute */
+  offset: number
+}
+
+const setPartsOf = (input: string): SetParts | null => {
+  const code = maskComments(input)
+  const match = SOLUTION_SET.exec(code)
+  return match && { name: match[1], body: match[2], offset: code.indexOf('{') + 1 }
+}
+
+// a comma with no value on one side of it, as in {2,} or {,2}
+const MISSING_VALUE = /(?:^\s*,)|(?:,\s*(?:,|$))/
+
+/** The values between the braces, each with the position it starts at in the input. */
+function valuesOf({ name, body, offset }: SetParts): { text: string; offset: number }[] {
+  if (/[{}]/.test(body))
+    throw fail(
+      "A value can't have braces",
+      `Write each value without braces, e.g. ${name} in {2, -2}.`,
+    )
+  if (!body.trim()) throw fail('Empty solution set', `List its values, e.g. ${name} in {2, -2}.`)
+  if (MISSING_VALUE.test(body))
+    throw fail(
+      'A value is missing between commas',
+      `Write a value between each pair of commas, e.g. ${name} in {2, -2}.`,
+    )
+  let from = 0
+  return splitTopLevel(body, ',').map((text) => {
+    const start = body.indexOf(text, from)
+    from = start + text.length
+    if (EQ.test(text))
+      throw fail('A value can\'t contain "="', `List values only, e.g. ${name} in {2, -2}.`)
+    return { text, offset: offset + start }
+  })
+}
+
+/** A solution set's values typeset as typed, e.g. `x \in \{ 2,\ -2 \}`. */
+function setTex(parts: SetParts, vars: Vars): string {
+  const values = valuesOf(parts).map(({ text, offset }) => {
+    const parsed = parseAt(text, offset)
+    return typeset(parsed, namesOf(vars, [parsed]))
+  })
+  return `${parts.name} \\in \\{ ${values.join(',\\ ')} \\}`
+}
+
+/** One value of a solution set, evaluated like a plain expression with its variables expanded. */
+function shownValue({ text, offset }: { text: string; offset: number }, vars: Vars): Result {
+  const parsed = parseAt(text, offset)
+  const node = expand(parsed, vars)
+  checkValues([parsed, node], vars)
+  return describe(node, typeset(parsed, namesOf(vars, [parsed])))
+}
+
+/** `name in {a, b}` read as typed: its values are evaluated, and nothing is stored. */
+function solutionSetOf(parts: SetParts, vars: Vars): Result {
+  const values = valuesOf(parts).map((piece) => shownValue(piece, vars))
+  return setResult(parts.name, setTex(parts, vars), values)
 }
 
 const DRAWS = new Set(['random', 'randomInt', 'pickRandom'])
@@ -1694,6 +1774,8 @@ function runCommand(call: Call, vars: Vars, storeSolutions: boolean): Result {
 function dispatch(input: string, vars: Vars, storeSolutions: boolean): Result {
   const command = commandOf(input, vars)
   if (command) return runCommand(command, vars, storeSolutions)
+  const set = setPartsOf(input)
+  if (set) return solutionSetOf(set, vars)
   const sides = sidesOf(input)
   if (sides.length === 1) {
     const parsed = parseAt(input)
@@ -1736,6 +1818,8 @@ export function typesetInput(input: string, vars: Vars = {}, angle: Angle = 'rad
 function typesetParts(input: string, vars: Vars): string {
   const command = commandOf(input, vars)
   if (command) return planOf(command, vars).inputTex
+  const set = setPartsOf(input)
+  if (set) return setTex(set, vars)
   const sides = sidesOf(input)
   if (sides.length === 1) {
     const parsed = parseAt(input)
@@ -1768,7 +1852,8 @@ export function calculate(
   const typed = readAs(input, vars, angle)
   ce.pushScope()
   try {
-    return dispatch(typed.text, vars, storeSolutions)
+    const result = dispatch(typed.text, vars, storeSolutions)
+    return angle === 'deg' ? radianSet(result, vars) : result
   } catch (e) {
     if (e instanceof ReservedNameError)
       throw fail(e.message, 'Pick another name for it, e.g. pi_1.')

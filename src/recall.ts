@@ -2,7 +2,7 @@ import { computed, ref, type Ref } from 'vue'
 import {
   endsStatement,
   funcOf,
-  hasEquation,
+  isEquationOrSet,
   splitStatements,
   type Entry,
   type Vars,
@@ -188,7 +188,7 @@ export function ansLead(before: string, after: string, context: LeadContext): Te
 
 /** A past input with a definition, an equation or several statements joins as a statement, not a body. */
 export const recallForm = (input: string): PasteForm =>
-  splitStatements(input).length > 1 || hasEquation(input) ? 'def' : 'body'
+  splitStatements(input).length > 1 || isEquationOrSet(input) ? 'def' : 'body'
 
 /** Inserts a tapped text at the caret (or over a selection) and says where the caret lands. */
 export type Insert = (text: string, start: number, end: number) => TextEdit

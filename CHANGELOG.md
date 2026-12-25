@@ -1,3 +1,8 @@
+## Solution sets read back (#60)
+
+- A solution shown as `x in {2, -2}` can be typed back in, with or without a comment after it, and gives the same set. Its values are evaluated like any input, and nothing is stored.
+- Roots such as `sqrt(2)`, `2i` and decimals read back as shown, and so do degree solutions such as `cos(x) = 1/3`. An empty set, a missing value, or a value with an `=` or braces says what to write instead.
+
 ## Degrees or radians (#59)
 
 - `sin(30)` is the sine of 30 radians, as before. A switch on the Calc and Graph tabs, and a row in Settings, reads sin, cos, tan, sec, csc, cot and their inverses in degrees instead: `sin(30)` is 0.5, and `asin(0.5)` is 30.

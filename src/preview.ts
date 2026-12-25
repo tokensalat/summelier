@@ -2,7 +2,7 @@ import {
   EQ,
   calculate,
   commandIn,
-  hasEquation,
+  isEquationOrSet,
   splitStatements,
   typesetInput,
   type Entry,
@@ -64,7 +64,7 @@ export function preview(input: string, vars: Vars, angle: Angle = 'rad'): Previe
   // KaTeX draws what it cannot parse in red, so only tex it parses is shown
   if (completion === null || !parsesTex(completion.tex)) return null
   const { tex: inputTex, completed } = completion
-  if (completed || hasEquation(input) || RANDOM_CALL.test(input) || commandIn(input, vars))
+  if (completed || isEquationOrSet(input) || RANDOM_CALL.test(input) || commandIn(input, vars))
     return { inputTex, ...NO_RESULT }
   return { inputTex, ...valueOf(input, vars, angle) }
 }

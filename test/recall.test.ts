@@ -274,6 +274,7 @@ test('an input with a definition, an equation or several statements joins as a s
   assert.equal(recallForm('2+3\n4'), 'def')
   assert.equal(recallForm('x==2'), 'body')
   assert.equal(recallForm('[1,2;3,4]'), 'body')
+  assert.equal(recallForm('x in {2, -2}'), 'def')
 })
 
 test('a tapped definition joins at the end of the input, never inside it', () => {
