@@ -124,6 +124,7 @@ const pastedPiece = (form: PasteForm, text: string) =>
  * After a line with a comment the piece starts a new line, since the comment would take it otherwise.
  */
 export function joinPaste(typed: string, form: PasteForm, text: string): string {
+  if (!withoutComments(text).trim()) return typed
   const piece = pastedPiece(form, text)
   if (endsInComment(typed)) return `${typed}\n${piece}`
   if (form === 'def')
@@ -162,6 +163,7 @@ export function pasteAt(
   form: PasteForm,
   piece: string,
 ): TextEdit {
+  if (!withoutComments(piece).trim()) return { text, caret: start }
   const before = text.slice(0, start)
   const after = text.slice(end)
   const inserted = insertedText(before, after, form, piece)

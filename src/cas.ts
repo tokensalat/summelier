@@ -59,7 +59,7 @@ export interface Roles {
  * A quote after one of these is math.js's transpose, as in `A'`, not the start of a string. Shared by the
  * masks here and the bracket count in preview, so both read a quote the same way.
  */
-export const VALUE_END = /[\w)\]}']/
+export const VALUE_END = /[\p{L}\p{N}_)\]}'!%.]/u
 
 /**
  * The input with its comments and strings blanked to spaces, the same length: a command written inside one

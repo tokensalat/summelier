@@ -394,3 +394,10 @@ test('a comment typed with the caret inside it keeps the paste inside the commen
 test('a body pasted at the end of a line with a comment keeps the rest of the text as code', () => {
   assert.equal(pasteAt('2 # c\n5', 5, 5, 'body', '3').text, '2 # c\n3\n5')
 })
+
+test('recalling a comment-only input inserts nothing', () => {
+  assert.equal(inputInsert('# note')('2', 1, 1).text, '2')
+  assert.equal(joinPaste('2', 'body', '# note'), '2')
+  assert.equal(joinPaste('a = 1', 'def', '# note'), 'a = 1')
+  assert.equal(pasteAt('2 + 5', 1, 1, 'body', '# note').text, '2 + 5')
+})

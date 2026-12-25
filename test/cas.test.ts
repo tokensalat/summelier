@@ -662,3 +662,10 @@ test('a quote after a value is transpose and opens no string', () => {
 test('an unclosed single quote is code, so it hides nothing that follows it', () => {
   assert.equal(maskForSplitting("2 + 'a; 3"), "2 + 'a; 3")
 })
+
+test('a transpose after factorial, percent, a decimal point or a letter beyond ASCII is not a string', () => {
+  for (const value of ["A!'", "20%'", "2.'", "α'", "Ä'"]) {
+    assert.equal(maskCode(`${value};2`), `${value};2`, value)
+    assert.equal(maskCode(`${value} # c`), `${value} ` + ' '.repeat(3), value)
+  }
+})

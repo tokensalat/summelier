@@ -359,7 +359,20 @@ test('a plotted expression with a comment with an equals sign plots as the expre
   assert.throws(() => plan('# a = 2', NO_VARS), { message: 'Nothing to calculate' })
 })
 
-const transpose = fc.constantFrom("A'", "(A)'", "A''", "(A+B)'", "x'", "[1, 2]'", "2'")
+const transpose = fc.constantFrom(
+  "A'",
+  "(A)'",
+  "A''",
+  "(A+B)'",
+  "x'",
+  "[1, 2]'",
+  "2'",
+  "A!'",
+  "20%'",
+  "2.'",
+  "α'",
+  "Ä'",
+)
 // what a quoted string may hold: its marks, a line break and a comment mark must all stay inside it
 const quotedText = fc.constantFrom('a;b', 'a=b', 'x = 2', '#c', 'in {2}', 'a\nb', '==')
 const typedText = fc.oneof(
@@ -377,26 +390,36 @@ const calculated = (results: readonly (Result | Failure)[]) =>
   results.length > 0 && results.every((result) => !('error' in result))
 
 test('a single-quoted string never splits a statement or makes an equation', () => {
-  let split = 0
   fc.assert(
     fc.property(expression, quotedText, (body, text) => {
       const quoted = `${body} + '${text}'`
       assert.equal(hasEquation(quoted), hasEquation(body), quoted)
       assert.equal(isEquationOrSet(quoted), isEquationOrSet(body), quoted)
-      if (splitStatements(quoted).length === 1) split++
+      assert.equal(splitStatements(quoted).length, 1, quoted)
     }),
     { seed: SEED, numRuns: RUNS },
   )
-  assert.ok(split >= MIN_SUCCESSES, `only ${split} of ${RUNS} quoted statements stayed whole`)
 })
 
 test('a transpose quote never opens a string, so the text after it is code', () => {
+  const right = fc.oneof(
+    expression,
+    fc.tuple(expression, transpose).map(([e, t]) => `${e} + ${t}`),
+  )
   fc.assert(
-    fc.property(transpose, expression, (value, right) => {
-      assert.equal(splitStatements(`${value}; ${right}`).length, 2, `${value}; ${right}`)
-      assert.equal(hasEquation(`${value} = ${right}`), true, value)
+    fc.property(transpose, right, (value, rest) => {
+      assert.equal(splitStatements(`${value}; ${rest}`).length, 2, `${value}; ${rest}`)
+      assert.equal(hasEquation(`${value} = ${rest}`), true, value)
     }),
     { seed: SEED, numRuns: RUNS },
+  )
+})
+
+test('a transpose after factorial is read the same in degree mode as its bracketed form', () => {
+  const vars = { A: '[1, 2; 3, 4]' }
+  assert.deepEqual(
+    calculate("A!'*sin(30)", vars, false, 'deg'),
+    calculate("(A!)'*sin(30)", vars, false, 'deg'),
   )
 })
 
@@ -433,6 +456,50 @@ test('a recalled input with a comment pastes as the input without it does', () =
     { seed: SEED, numRuns: RUNS },
   )
   assert.ok(pasted >= MIN_SUCCESSES, `only ${pasted} of ${RUNS} pastes calculated`)
+})
+
+test('a recalled input pasted after typed text with a comment starts on the next line', () => {
+  fc.assert(
+    fc.property(expression, pastInput, commentText, (typed, past, comment) => {
+      const commentedTyped = `${typed} #${comment}`
+      const pasted = inputInsert(past)(commentedTyped, commentedTyped.length, commentedTyped.length)
+      assert.deepEqual(resultsOf(pasted.text), resultsOf(`${typed}\n${past}`), pasted.text)
+    }),
+    { seed: SEED, numRuns: RUNS },
+  )
+})
+
+test('a recalled input pasted with the caret inside a comment stays inside that comment', () => {
+  fc.assert(
+    fc.property(expression, expression, commentText, commentText, (typed, past, comment, tail) => {
+      // a tail that is not blank keeps the caret inside the comment, not at its end
+      const text = `${typed} #${comment}z${tail}`
+      const caret = typed.length + 2 + comment.length
+      const pasted = inputInsert(past)(text, caret, caret).text
+      assert.deepEqual(resultsOf(pasted), resultsOf(typed), pasted)
+    }),
+    { seed: SEED, numRuns: RUNS },
+  )
+})
+
+test('a recalled input replacing a selection reads as the input without its comment', () => {
+  fc.assert(
+    fc.property(
+      expression,
+      expression,
+      commentText,
+      fc.constantFrom('', ' + 1'),
+      (before, past, comment, after) => {
+        const text = `${before}${past}${after}`
+        const start = before.length
+        const end = start + past.length
+        const plain = inputInsert(past)(text, start, end).text
+        const commented = inputInsert(`${past} #${comment}`)(text, start, end).text
+        assert.deepEqual(resultsOf(commented), resultsOf(plain), commented)
+      },
+    ),
+    { seed: SEED, numRuns: RUNS },
+  )
 })
 
 test('a recalled body pasted before code keeps that code outside any comment', () => {
