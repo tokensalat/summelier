@@ -99,6 +99,33 @@ const degreeFunctions = {
 }
 math.import(degreeFunctions, { override: false })
 
+/** A generator of numbers in [0, 1) from a seed (mulberry32): the same seed always gives the same sequence. */
+const seededRandom = (seed: number): (() => number) => {
+  let state = seed
+  return () => {
+    state = (state + 0x6d2b79f5) | 0
+    let mixed = Math.imul(state ^ (state >>> 15), 1 | state)
+    mixed = (mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed)) ^ mixed
+    return ((mixed ^ (mixed >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+const EIGS_SEED = 0x5eed
+
+// math.js starts eigs' inverse iteration from Math.random vectors, so a non-symmetric matrix's eigenvector
+// changed sign or basis between reads. Each call draws from the same seed, and Math.random is put back after it.
+const eigsOriginal = math.eigs as unknown as (...args: unknown[]) => unknown
+const eigsWithFixedSeed = (...args: unknown[]): unknown => {
+  const originalRandom = Math.random
+  Math.random = seededRandom(EIGS_SEED)
+  try {
+    return eigsOriginal(...args)
+  } finally {
+    Math.random = originalRandom
+  }
+}
+math.import({ eigs: eigsWithFixedSeed }, { override: true })
+
 /** A single letter math.js knows as a unit: m, s, h, g and the like. */
 export const isSingleLetterUnit = (name: string): boolean => name.length === 1 && isMathJsUnit(name)
 
