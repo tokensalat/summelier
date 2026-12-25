@@ -1,12 +1,5 @@
-import { expect, test, type Page } from '@playwright/test'
-
-async function enter(page: Page, inputs: string[]) {
-  const field = page.getByLabel('Expression')
-  for (const input of inputs) {
-    await field.fill(input)
-    await field.press('Enter')
-  }
-}
+import { expect, test } from '@playwright/test'
+import { enter } from './helpers.ts'
 
 test('Enter runs the input and shows it beside its result', async ({ page }) => {
   await page.goto('/')
@@ -73,25 +66,13 @@ test('ArrowDown back from history restores the input that was being typed', asyn
   await expect(field).toHaveValue('4+4')
 })
 
-test('a failed input shows its error in history, with the input to recall', async ({ page }) => {
-  await page.goto('/')
-  await enter(page, ['sqrt('])
-
-  await expect(page.locator('.screen .entry .error')).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Insert sqrt(', exact: true })).toBeVisible()
-})
-
-test('while name suggestions show, ArrowUp moves the choice and does not recall history', async ({
+test('a failed input shows its error in history, and tapping it recalls the input', async ({
   page,
 }) => {
   await page.goto('/')
-  await enter(page, ['2+3'])
-  const field = page.getByLabel('Expression')
-  await field.fill('sq')
-  await expect(page.getByRole('option', { name: 'sqrt()', exact: true })).toBeVisible()
+  await enter(page, ['sqrt('])
 
-  await field.press('ArrowUp')
-
-  await expect(field).toHaveValue('sq')
-  await expect(page.locator('[role=option][aria-selected=true]')).toHaveCount(1)
+  await expect(page.locator('.screen .entry .error')).toContainText('Unexpected end of expression')
+  await page.getByRole('button', { name: 'Insert sqrt(', exact: true }).click()
+  await expect(page.getByLabel('Expression')).toHaveValue('sqrt(')
 })

@@ -1,41 +1,42 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
+import { chooseTab, enter } from './helpers.ts'
 
-// a phone reaches a tab by tap, a desktop by click
-async function chooseTab(page: Page, name: string) {
-  const tab = page.getByRole('tab', { name, exact: true })
-  const coarse = await page.evaluate(() => matchMedia('(pointer: coarse)').matches)
-  if (coarse) await tab.tap()
-  else await tab.click()
-  await expect(tab).toHaveAttribute('aria-selected', 'true')
-}
-
-// what each tab's panel shows once it is the selected one
-const PANELS: Record<string, (page: Page) => ReturnType<Page['getByLabel']>> = {
-  Calc: (page) => page.getByLabel('Expression'),
+// what shows only while each tab is selected; the Vars rows are the panel's own direct children
+const varRows = (page: Page) => page.locator('.screen > div:not(.entry):not(.preview):not(.graph)')
+const MARKERS: Record<string, (page: Page) => Locator> = {
+  Calc: (page) => page.locator('.screen .entry').first(),
   Graph: (page) => page.locator('.graph canvas'),
   Matrix: (page) => page.getByText('Matrix is coming soon.'),
-  Vars: (page) => page.getByText('No variables yet. Try x = 2+4'),
+  Vars: varRows,
   Docs: (page) => page.getByRole('heading', { name: 'Changelog', exact: true }),
   Settings: (page) => page.getByRole('checkbox', { name: /^Show hints/ }),
 }
 
-test('every tab is selected alone and shows its own panel', async ({ page }) => {
+test('every tab shows its own panel and hides the others', async ({ page }) => {
   await page.goto('/')
+  await enter(page, ['2+3', 'x = 2+4'])
 
-  for (const [name, panel] of Object.entries(PANELS)) {
+  for (const name of ['Calc', 'Graph', 'Matrix', 'Vars', 'Docs', 'Settings', 'Calc']) {
     await chooseTab(page, name)
-    await expect(page.getByRole('tab', { selected: true })).toHaveCount(1)
-    await expect(panel(page), `${name} panel`).toBeVisible()
+    for (const [panel, marker] of Object.entries(MARKERS)) {
+      if (panel === name) await expect(marker(page), `${panel} shows`).toBeVisible()
+      else await expect(marker(page), `${panel} hidden`).toBeHidden()
+    }
   }
 })
 
-test('the Vars tab shows a defined variable', async ({ page }) => {
+test('the Vars tab shows the defined variable, and it survives a reload with its history', async ({
+  page,
+}) => {
   await page.goto('/')
-  const field = page.getByLabel('Expression')
-  await field.fill('x = 2+4')
-  await field.press('Enter')
+  await enter(page, ['x = 2+4'])
 
   await chooseTab(page, 'Vars')
+  await expect(varRows(page).locator('annotation')).toHaveText('x = 2+4')
 
-  await expect(page.getByRole('tabpanel').locator('.katex')).toHaveCount(1)
+  await page.reload()
+  await expect(page.locator('.screen .entry')).toHaveCount(1)
+  await expect(page.locator('.screen .entry .in')).toHaveAttribute('aria-label', 'Insert x = 2+4')
+  await chooseTab(page, 'Vars')
+  await expect(varRows(page).locator('annotation')).toHaveText('x = 2+4')
 })

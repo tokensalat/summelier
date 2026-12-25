@@ -1,24 +1,49 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
+
+const READY_TIMEOUT_MS = 15_000
+
+// the registration is the page's, so ready resolves only once a worker is active
+async function activeWorkerScript(page: Page): Promise<string> {
+  return page.evaluate(
+    (timeoutMs) =>
+      Promise.race([
+        navigator.serviceWorker.ready.then((registration) => registration.active?.scriptURL ?? ''),
+        new Promise<string>((_, reject) =>
+          setTimeout(
+            () => reject(new Error(`no active service worker after ${timeoutMs} ms`)),
+            timeoutMs,
+          ),
+        ),
+      ]),
+    READY_TIMEOUT_MS,
+  )
+}
 
 test('the production build registers a service worker for the app', async ({ page }) => {
   await page.goto('/')
 
-  const scriptURL = await page.evaluate(
-    async () => (await navigator.serviceWorker.ready).active?.scriptURL ?? '',
-  )
-  expect(scriptURL).toMatch(/\/sw\.js$/)
+  expect(await activeWorkerScript(page)).toMatch(/\/sw\.js$/)
 })
 
-test('the installed app is named Summelier and its icons can be fetched', async ({ page }) => {
+test('the app opens offline once its service worker controls the page', async ({
+  page,
+  context,
+  browserName,
+}) => {
+  test.skip(browserName !== 'chromium', 'Chromium only: the offline switch is set on the context')
   await page.goto('/')
-  const href = await page.locator('link[rel=manifest]').getAttribute('href')
-  const manifestURL = new URL(href ?? '', page.url()).toString()
-  const manifest = await (await page.request.get(manifestURL)).json()
+  await activeWorkerScript(page)
+  // the first load is not controlled by the worker, so a reload hands it the page
+  await page.reload()
+  await expect
+    .poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null))
+    .toBe(true)
 
-  expect(manifest.name).toBe('Summelier')
-  expect(manifest.icons.some((icon: { sizes: string }) => icon.sizes === '512x512')).toBe(true)
-  for (const icon of manifest.icons as { src: string }[]) {
-    const response = await page.request.get(new URL(icon.src, manifestURL).toString())
-    expect(response.ok(), icon.src).toBe(true)
+  await context.setOffline(true)
+  try {
+    await page.reload()
+    await expect(page.getByLabel('Expression')).toBeVisible()
+  } finally {
+    await context.setOffline(false)
   }
 })

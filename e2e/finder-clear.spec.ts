@@ -1,12 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-
-async function enter(page: Page, inputs: string[]) {
-  const field = page.getByLabel('Expression')
-  for (const input of inputs) {
-    await field.fill(input)
-    await field.press('Enter')
-  }
-}
+import { enter } from './helpers.ts'
 
 // the leader is typed with real key events, so the finder opens the way a keyboard user opens it
 async function openFinderByLeader(page: Page) {
@@ -74,9 +67,21 @@ test.describe('finder opened by the leader', () => {
     await expect(page.getByLabel('Expression')).toHaveValue('keep me')
   })
 
-  test('Ctrl+R in the expression does not open the finder', async ({ page }) => {
-    await page.getByLabel('Expression').press('Control+r')
+  test('Ctrl+R in the expression does not open the finder and is not consumed', async ({
+    page,
+  }) => {
+    const field = page.getByLabel('Expression')
+    await field.focus()
+    // a bubble-phase window listener sees whether the field's handlers claimed the key
+    await page.evaluate(() => {
+      window.addEventListener('keydown', (event) => {
+        document.body.dataset.ctrlRPrevented = String(event.defaultPrevented)
+      })
+    })
 
+    await field.press('Control+r')
+
+    await expect(page.locator('body')).toHaveAttribute('data-ctrl-r-prevented', 'false')
     await expect(page.getByRole('textbox', { name: 'Search history' })).toBeHidden()
   })
 })
@@ -95,7 +100,7 @@ test('dismissing the clear-history prompt keeps the history', async ({ page }) =
 
   await page.getByRole('button', { name: 'Clear history' }).click()
 
-  expect(asked).toEqual([CLEAR_PROMPT])
+  await expect.poll(() => [...asked]).toEqual([CLEAR_PROMPT])
   await expect(page.locator('.screen .entry')).toHaveCount(4)
 })
 
@@ -112,7 +117,7 @@ test('accepting the clear-history prompt empties the history and keeps the varia
 
   await page.getByRole('button', { name: 'Clear history' }).click()
 
-  expect(asked).toEqual([CLEAR_PROMPT])
+  await expect.poll(() => [...asked]).toEqual([CLEAR_PROMPT])
   await expect(page.locator('.screen .entry')).toHaveCount(0)
   await expect(page.getByRole('button', { name: /^Insert v,/ })).toBeVisible()
 })
