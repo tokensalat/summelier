@@ -1,3 +1,11 @@
+## Zeros, extrema and intersections on the graph (#50)
+
+- The Graph tab marks the zeros, minima and maxima of each plotted curve, and the points where two curves meet, within the visible range.
+- Tap a mark to place the point on it, with its label naming the kind and the curves, such as `Zero of x^2`, and its x and y. Shift+Left and Shift+Right step to the previous and next mark from the keyboard.
+- Poles and jumps, such as `1/x`, `tan(x)`, `floor(x)` and `sign(x)`, are not marked, and a flat stretch gives no marks. Identical curves do not meet.
+- A curve too dense to read in view, such as `sin(50x)` zoomed out, shows no marks rather than clutter.
+- The marks follow zoom, pan and sliders once the view has settled.
+
 ## Smaller formulas in the history (#49)
 
 - Formulas in the history, typed input and results alike, are smaller, so they sit with the rest of the panel instead of dominating it.

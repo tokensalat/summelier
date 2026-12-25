@@ -1,5 +1,15 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, useTemplateRef, watch, watchEffect } from 'vue'
+import {
+  computed,
+  onMounted,
+  onUnmounted,
+  reactive,
+  ref,
+  shallowRef,
+  useTemplateRef,
+  watch,
+  watchEffect,
+} from 'vue'
 import {
   gridLines,
   gridPointOn,
@@ -25,6 +35,15 @@ import {
   type Rect,
   type Sampler,
 } from './graph'
+import {
+  findSpecialPoints,
+  nearestSpecial,
+  neighbourSpecial,
+  specialName,
+  type SpecialKind,
+  type SpecialPoint,
+  type SpecialView,
+} from './specialPoints'
 import { useCalcStore } from './stores/calc'
 import { useGraphStore, type Plotted } from './stores/graph'
 
@@ -73,8 +92,13 @@ function zoom(factor: number, px = size.w / 2, py = size.h / 2) {
   view.cy = wy + (py - size.h / 2) / view.s
 }
 
-/** The marker: a curve (by its entry, so removing another curve cannot move it) and an x. */
-const probe = ref<{ entry: Plotted; x: number }>()
+/** The marker: a curve (by its entry, so removing another curve cannot move it), an x, and for a special point the mark it was selected as. */
+interface Probe {
+  entry: Plotted
+  x: number
+  special?: Mark
+}
+const probe = shallowRef<Probe>()
 const samplerOf = (f: Curve | undefined): Sampler | undefined => f && ((x) => f.at(x, params))
 const probeSampler = (): Sampler | undefined => {
   if (!probe.value) return undefined
@@ -94,6 +118,21 @@ const toWorld = (p: { x: number; y: number }) => ({
 /** The x spacing for a snap or a key press, at the current zoom. */
 const stepAt = (pixels: number) => gridStep(graph.step, pixels, 1 / view.s)
 
+/** The marker's name: its curve, or for a special point what it is and the curves it is on (a removed partner is not named). */
+function nameOf({ entry, special }: Probe): string {
+  const partnerGone = special?.partner !== undefined && !graph.curves.includes(special.partner)
+  if (!special || partnerGone) return curveLabel(entry.src)
+  const partners = special.partner ? [curveLabel(special.partner.src)] : []
+  return specialName(special.kind, [curveLabel(entry.src), ...partners])
+}
+
+/** A smooth turn is level, though its x is only as exact as the search; a corner has no slope to show. */
+function slopeOf(sample: Sampler, x: number, kind: SpecialKind | undefined): number | undefined {
+  const slope = slopeAt(sample, x)
+  if (kind !== 'minimum' && kind !== 'maximum') return slope
+  return slope === undefined ? undefined : 0
+}
+
 const marker = computed(() => {
   if (!probe.value) return undefined
   const index = graph.curves.indexOf(probe.value.entry)
@@ -104,8 +143,8 @@ const marker = computed(() => {
   const sample: Sampler = (v) => f.at(v, params)
   const height = sample(x)
   const y = Number.isFinite(height) ? height : undefined
-  const name = curveLabel(plotted.src)
-  const reading = { name, x, y, slope: slopeAt(sample, x) }
+  const name = nameOf(probe.value)
+  const reading = { name, x, y, slope: slopeOf(sample, x, probe.value.special?.kind) }
   return {
     x,
     y,
@@ -116,6 +155,72 @@ const marker = computed(() => {
     announcement: traceReadout(reading, 1 / view.s),
   }
 })
+
+/** A special point, with the curves it is on as they were when it was found. */
+type Mark = SpecialPoint & { owner: Plotted; partner?: Plotted }
+
+// the view is searched once it settles: a drag or a wheel turn moves it many times a second
+const SETTLE_MS = 120
+// how big a mark is, in CSS pixels from its centre to its tip
+const MARK_RADIUS = 5
+// how close, in CSS pixels, a tap must be to a mark, which also has to be about as near as the curve
+const MARK_REACH = 12
+// how far apart, in CSS pixels, two marks or a mark and a curve may be and still count as equally near a tap
+const TIE_PIXELS = 2
+const marks = shallowRef<Mark[]>([])
+let settleTimer: ReturnType<typeof setTimeout> | undefined
+// what the marks were found for: the view, the sliders and the curves; the same again is not searched
+let markedFor: { key: string; curves: unknown } | undefined
+
+const viewWindow = (): SpecialView => ({
+  x0: view.cx - size.w / 2 / view.s,
+  x1: view.cx + size.w / 2 / view.s,
+  y0: view.cy - size.h / 2 / view.s,
+  y1: view.cy + size.h / 2 / view.s,
+  columns: Math.round(size.w),
+})
+
+/** Finds the marks for the view on screen, unless the same are found already or a pointer is still down. */
+function findMarks() {
+  settleTimer = undefined
+  if (pointers.size || !size.w || !size.h) return
+  const key = JSON.stringify([view.cx, view.cy, view.s, size.w, size.h, params])
+  if (markedFor?.key === key && markedFor.curves === curves.value) return
+  markedFor = { key, curves: curves.value }
+  const points = findSpecialPoints(
+    curves.value.map((c) => samplerOf(c.curve)),
+    viewWindow(),
+  )
+  marks.value = points.map((point) => ({
+    ...point,
+    owner: graph.curves[point.curve],
+    partner: point.other === undefined ? undefined : graph.curves[point.other],
+  }))
+}
+
+function scheduleMarks() {
+  clearTimeout(settleTimer)
+  settleTimer = setTimeout(findMarks, SETTLE_MS)
+}
+
+/** Forgets the marks, and the selection of one: they were found for curves that have since changed. */
+function clearMarks() {
+  marks.value = []
+  markedFor = undefined
+  if (probe.value?.special) probe.value = { entry: probe.value.entry, x: probe.value.x }
+}
+
+// a pan or zoom keeps the marks, which stay right in world units, until the view settles
+watch(() => [view.cx, view.cy, view.s, size.w, size.h], scheduleMarks)
+// a changed curve or variable moves its marks, so they go at once and are found again once it settles
+watch(
+  () => [curves.value, JSON.stringify(params)],
+  () => {
+    clearMarks()
+    scheduleMarks()
+  },
+)
+onUnmounted(() => clearTimeout(settleTimer))
 
 // the controls over the plot, measured where they change, so the label can keep clear of them
 const plotEl = useTemplateRef('plot')
@@ -286,6 +391,7 @@ function move(e: PointerEvent) {
 
 function release(e: PointerEvent) {
   pointers.delete(e.pointerId)
+  if (!pointers.size) scheduleMarks()
   if (!press) return
   const [remaining] = pointers.values()
   if (remaining) press.anchor = remaining
@@ -301,7 +407,10 @@ function up(e: PointerEvent) {
 
 const isTap = (p: Press) => !p.pinched && p.travel <= TAP_SLOP
 
-/** Marks the curve nearest the tap, at the x of its nearest point; a tap with no curve near clears it. */
+/**
+ * Marks the curve nearest the tap, at the x of its nearest point; a tap with no curve near clears it. A mark
+ * the tap is on is selected at its own x, whatever the step, and a repeated tap cycles the marks in one place.
+ */
 function placeProbe(p: { x: number; y: number }) {
   const world = toWorld(p)
   const hit = nearestCurve(
@@ -312,6 +421,18 @@ function placeProbe(p: { x: number; y: number }) {
       span: size.h / view.s,
     },
   )
+  const mark = nearestSpecial([world.x, world.y], marks.value, {
+    reach: MARK_REACH / view.s,
+    tie: TIE_PIXELS / view.s,
+    after: selectedIn(marks.value),
+  })
+  if (
+    mark &&
+    (!hit || Math.hypot(mark.x - world.x, mark.y - world.y) <= hit.distance + TIE_PIXELS / view.s)
+  ) {
+    selectMark(mark)
+    return
+  }
   if (!hit) {
     probe.value = undefined
     return
@@ -320,6 +441,12 @@ function placeProbe(p: { x: number; y: number }) {
   // no point on the grid near the tap: the point stays as it was
   if (x === undefined) return
   probe.value = { entry: graph.curves[hit.index], x }
+  revealMarker()
+}
+
+/** A special point becomes the marker, labelled with its kind and the curves it is on. */
+function selectMark(mark: Mark) {
+  probe.value = { entry: mark.owner, x: mark.x, special: mark }
   revealMarker()
 }
 
@@ -367,8 +494,9 @@ function snappedX(index: number, x: number, tap: { x: number; y: number }): numb
   return Math.hypot(screen.x - tap.x, screen.y - tap.y) <= TAP_REACH ? snapped : x
 }
 
+/** A point that moves is no longer the special point it was selected as, so it loses its kind. */
 function moveProbeTo(x: number) {
-  if (probe.value) probe.value = { ...probe.value, x }
+  if (probe.value) probe.value = { entry: probe.value.entry, x }
 }
 
 /** Moves the marker to x (a key or a typed value), panning the view so the point stays on screen. */
@@ -402,10 +530,47 @@ function keepInView(x: number, y: number | undefined) {
   if (y !== undefined && Math.abs(y - view.cy) > size.h / 2 / view.s && y + pixel !== y) view.cy = y
 }
 
+/**
+ * The mark in the list that is the selected one. A pan or zoom finds the marks again as new objects, so the
+ * selected one is matched by its kind, its curves and its place, to within a pixel.
+ */
+function selectedIn(list: readonly Mark[]): Mark | undefined {
+  const selected = probe.value?.special
+  if (!selected) return undefined
+  const pixel = 1 / view.s
+  return list.find(
+    (mark) =>
+      mark.kind === selected.kind &&
+      mark.owner === selected.owner &&
+      mark.partner === selected.partner &&
+      Math.abs(mark.x - selected.x) <= pixel &&
+      Math.abs(mark.y - selected.y) <= pixel,
+  )
+}
+
+/**
+ * Shift+Left and Shift+Right select the mark before or after the selected one, in order along x, so marks in
+ * one place are each reached. With no mark selected, the nearest one beyond the marker, or the view centre.
+ */
+function selectNeighbour(direction: 1 | -1) {
+  const list = marks.value
+  const selected = selectedIn(list)
+  const at = selected ? list.indexOf(selected) : -1
+  const mark =
+    at >= 0 ? list[at + direction] : neighbourSpecial(marker.value?.x ?? view.cx, list, direction)
+  if (mark) selectMark(mark)
+}
+
 /** Left and Right move the marker one step and Escape removes it; Enter places or moves a marker. */
 function key(e: KeyboardEvent) {
   if (e.key === 'Enter') {
     cycleProbe()
+    return
+  }
+  const direction = KEY_DIRECTION[e.key]
+  if (direction && e.shiftKey) {
+    e.preventDefault()
+    selectNeighbour(direction)
     return
   }
   const current = marker.value
@@ -414,7 +579,6 @@ function key(e: KeyboardEvent) {
     probe.value = undefined
     return
   }
-  const direction = KEY_DIRECTION[e.key]
   if (!direction) return
   e.preventDefault()
   moveMarkerTo(stepBeyond(current.x, stepAt(KEY_STEP), direction))
@@ -476,6 +640,67 @@ function drawTangent(g: CanvasRenderingContext2D, dot: Marker) {
   g.lineTo(...ends[1])
   g.stroke()
   g.restore()
+}
+
+/**
+ * The outline of a special point's mark: a diamond for a zero, a triangle pointing up for a maximum and down
+ * for a minimum, and a cross where two curves meet. Each line is a list of its points.
+ */
+function markLines(kind: SpecialKind, [x, y]: Point, r: number): Point[][] {
+  if (kind === 'zero')
+    return [
+      [
+        [x, y - r],
+        [x + r, y],
+        [x, y + r],
+        [x - r, y],
+        [x, y - r],
+      ],
+    ]
+  if (kind === 'maximum')
+    return [
+      [
+        [x, y - r],
+        [x + r, y + r],
+        [x - r, y + r],
+        [x, y - r],
+      ],
+    ]
+  if (kind === 'minimum')
+    return [
+      [
+        [x, y + r],
+        [x + r, y - r],
+        [x - r, y - r],
+        [x, y + r],
+      ],
+    ]
+  return [
+    [
+      [x - r, y - r],
+      [x + r, y + r],
+    ],
+    [
+      [x + r, y - r],
+      [x - r, y + r],
+    ],
+  ]
+}
+
+function strokeMark(
+  g: CanvasRenderingContext2D,
+  mark: Mark,
+  px: (x: number) => number,
+  py: (y: number) => number,
+) {
+  g.strokeStyle = css('--text')
+  g.lineWidth = 1.5
+  g.beginPath()
+  for (const [start, ...rest] of markLines(mark.kind, [px(mark.x), py(mark.y)], MARK_RADIUS)) {
+    g.moveTo(...start)
+    for (const point of rest) g.lineTo(...point)
+  }
+  g.stroke()
 }
 
 function draw() {
@@ -540,6 +765,9 @@ function draw() {
     }
   }
 
+  // the special points, in the ink colour so they read on every curve
+  for (const mark of marks.value) strokeMark(g, mark, px, py)
+
   // the marker's tangent and dot; nothing is drawn where the curve has no y
   const dot = marker.value
   if (dot) drawTangent(g, dot)
@@ -552,6 +780,7 @@ function draw() {
 }
 
 onMounted(() => {
+  scheduleMarks()
   const el = canvas.value!
   // the tab stays mounted but hidden; this also fires when it is shown again
   new ResizeObserver(() => {
