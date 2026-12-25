@@ -45,6 +45,7 @@ import {
   maskCode,
   maskComments,
   naturalLogAsLog,
+  numericBound,
   rolesOf,
   PARAMETER_VALUES,
   unknownHead,
@@ -91,6 +92,16 @@ export interface Entry {
   ans?: string
   /** The curves a command result plots, each in x as math.js text; absent when none can be drawn. */
   plot?: string[]
+  /** The interval a definite integral covers, shaded under the first curve of `plot`. */
+  area?: Interval
+  /** The real roots of a solve, as numbers, that the graph brings into view with its plot. */
+  roots?: number[]
+}
+
+/** Both ends as the text of their numbers, so an infinite end survives JSON; reversed ends are kept as given. */
+export interface Interval {
+  from: string
+  to: string
 }
 
 /** `input` cut around an error position: `at` is the failing character (a space past the end of a line). */
@@ -838,7 +849,7 @@ function solve(lhs: string, rhs: string, offset: number, vars: Vars, store: bool
     )
   if (!free.length) return checkedEquation(l, r, inputTex)
   refuseUnits('an equation', 'x = 3', [l, r])
-  return solutionFor(l, r, free[0], inputTex, canStore(free[0], vars, store))
+  return solutionFor(l, r, free[0], inputTex, canStore(free[0], vars, store)).result
 }
 
 /** An equation with no unknown is true or false, as it stands. */
@@ -861,14 +872,14 @@ function equalSides(l: MathNode, r: MathNode) {
   }
 }
 
-/** The roots of `l = r` for `v`, as one value or a set; a single root can be stored as v's value. */
+/** The roots of `l = r` for `v`, as one value or a set, with the roots themselves; a single root can be stored as v's value. */
 function solutionFor(
   l: MathNode,
   r: MathNode,
   v: string,
   inputTex: string,
   store: boolean,
-): Result {
+): { result: Result; roots: Expression[] } {
   const roots = rootsOf(l, r, v)
   if (!roots)
     throw fail(
@@ -881,21 +892,29 @@ function solutionFor(
   )
   if (texts.length === 1)
     return {
+      roots,
+      result: {
+        inputTex,
+        kind: 'eq',
+        numeric: '',
+        // a single root can also be stored as the unknown's value
+        define:
+          store && storable(l, r, v, roots[0])
+            ? { name: v, expr: str(parse(texts[0])) }
+            : undefined,
+        symbolic: `${v} = ${texts[0]}`,
+        symbolicTex: `${v} = ${tex[0]}`,
+      },
+    }
+  return {
+    roots,
+    result: {
       inputTex,
       kind: 'eq',
       numeric: '',
-      // a single root can also be stored as the unknown's value
-      define:
-        store && storable(l, r, v, roots[0]) ? { name: v, expr: str(parse(texts[0])) } : undefined,
-      symbolic: `${v} = ${texts[0]}`,
-      symbolicTex: `${v} = ${tex[0]}`,
-    }
-  return {
-    inputTex,
-    kind: 'eq',
-    numeric: '',
-    symbolic: `${v} in {${texts.join(', ')}}`,
-    symbolicTex: `${v} \\in \\{ ${tex.join(',\\ ')} \\}`,
+      symbolic: `${v} in {${texts.join(', ')}}`,
+      symbolicTex: `${v} \\in \\{ ${tex.join(',\\ ')} \\}`,
+    },
   }
 }
 
@@ -1567,17 +1586,40 @@ function equationCurves(plan: Equation): string[] {
   return curves.every((curve): curve is string => curve !== undefined) ? curves : []
 }
 
-/** A result with the curves it plots, when it plots any. */
-const withPlot = (result: Result, plot: string[]): Result =>
-  plot.length ? { ...result, plot } : result
+/** What the graph shows of a plot: the shade of an integral, or the roots of a solve. */
+type Shown = Pick<Entry, 'area' | 'roots'>
+
+/** A result with the curves it plots and what the graph shows of them, when it plots any. */
+const withPlot = (result: Result, plot: string[], shown: Shown): Result =>
+  plot.length ? { ...result, plot, ...shown } : result
+
+/** The interval a definite integral covers, when both its bounds are numbers; an indefinite one covers none. */
+function shadeOf(plan: Calculus): Shown {
+  const [lower, upper] = plan.problem.bounds ?? []
+  if (!lower || !upper) return {}
+  const [from, to] = [numericBound(lower), numericBound(upper)]
+  return from === undefined || to === undefined
+    ? {}
+    : { area: { from: String(from), to: String(to) } }
+}
+
+/** The roots that are real numbers, as numbers; a root with a name in it, or a complex one, has none to show. */
+function rootsShown(roots: readonly Expression[]): Shown {
+  const real = roots.flatMap((root) => {
+    if (root.unknowns.length) return []
+    const value = numericValueOf(root)
+    return typeof value === 'number' && Number.isFinite(value) ? [value] : []
+  })
+  return real.length ? { roots: real } : {}
+}
 
 function runCommand(call: Call, vars: Vars, storeSolutions: boolean): Result {
   const plan = planOf(call, vars)
   if (plan.name === 'solve') {
     if (plan.variable === undefined) return checkedEquation(plan.lhs, plan.rhs, plan.inputTex)
     const store = canStore(plan.variable, vars, storeSolutions)
-    const result = solutionFor(plan.lhs, plan.rhs, plan.variable, plan.inputTex, store)
-    return withPlot(result, equationCurves(plan))
+    const { result, roots } = solutionFor(plan.lhs, plan.rhs, plan.variable, plan.inputTex, store)
+    return withPlot(result, equationCurves(plan), rootsShown(roots))
   }
   const exact = evaluateCalculus(plan)
   if (!exact) throw fail(UNSOLVED[plan.name].message, UNSOLVED[plan.name].hint)
@@ -1589,7 +1631,7 @@ function runCommand(call: Call, vars: Vars, storeSolutions: boolean): Result {
     symbolicTex: symbolicTexOf(exact, namesOf(vars, [], plan.variable)),
     ans: commandAns(exact.symbolic),
   }
-  return withPlot(result, calculusCurves(plan, exact))
+  return withPlot(result, calculusCurves(plan, exact), shadeOf(plan))
 }
 
 function dispatch(input: string, vars: Vars, storeSolutions: boolean): Result {
@@ -1801,6 +1843,18 @@ const isCurveText = (text: unknown): boolean => {
 const isPlot = (plot: unknown): plot is string[] =>
   Array.isArray(plot) && plot.length > 0 && plot.every(isCurveText)
 
+/** A number as String writes it, including Infinity, which JSON would otherwise have stored as null. */
+const NUMBER_TEXT = /^-?(Infinity|\d+(\.\d+)?(e[+-]?\d+)?)$/
+
+export const isInterval = (area: unknown): area is Interval =>
+  isObj(area) &&
+  isStr(area.from) &&
+  isStr(area.to) &&
+  [area.from, area.to].every((t) => NUMBER_TEXT.test(t))
+
+const isRoots = (roots: unknown): roots is number[] =>
+  Array.isArray(roots) && roots.length > 0 && roots.every((r) => Number.isFinite(r))
+
 const isEntry = (e: unknown): e is Entry =>
   isObj(e) &&
   [e.input, e.inputTex, e.numeric, e.symbolic, e.symbolicTex].every(isStr) &&
@@ -1819,11 +1873,20 @@ const parses = (src: string) => {
   }
 }
 
-/** An entry keeps its result when its saved plot is malformed; only the plot is dropped. */
+/**
+ * An entry keeps its result when its saved plot is malformed; only the plot and what it shows are dropped.
+ * The shade and the roots are kept only with a plot, and each only when it is well formed.
+ */
 function withSavedPlot(entry: Entry): Entry {
-  if (entry.plot === undefined || isPlot(entry.plot)) return entry
-  const kept = { ...entry }
-  delete kept.plot
+  const kept: Entry = { ...entry }
+  if (entry.plot !== undefined && !isPlot(entry.plot)) delete kept.plot
+  if (kept.plot === undefined) {
+    delete kept.area
+    delete kept.roots
+    return kept
+  }
+  if (kept.area !== undefined && !isInterval(kept.area)) delete kept.area
+  if (kept.roots !== undefined && !isRoots(kept.roots)) delete kept.roots
   return kept
 }
 

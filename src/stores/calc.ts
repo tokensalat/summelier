@@ -50,6 +50,11 @@ export const useCalcStore = defineStore('calc', () => {
       Object.assign(entry, result)
       const curves = distinctCurves(plot?.filter(drawable) ?? [])
       if (curves.length) entry.plot = curves
+      // the shade and the roots belong to the first curve, so they go with it when it is not drawn
+      if (curves[0] !== plot?.[0]) {
+        delete entry.area
+        delete entry.roots
+      }
       if (define) vars.value[define.name] = define.expr
     } catch (e) {
       entry.error = (e as Error).message

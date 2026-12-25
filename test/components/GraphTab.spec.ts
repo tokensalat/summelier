@@ -24,6 +24,12 @@ interface Dot {
   style: string
   centre: Point
 }
+/** A filled path: its colour, its opacity and its points. */
+interface Fill {
+  style: string
+  alpha: number
+  points: Point[]
+}
 
 /**
  * A 2D context that records what is drawn, since happy-dom has no canvas to draw on.
@@ -33,15 +39,17 @@ function recordingContext() {
   const labels: string[] = []
   const strokes: Stroke[] = []
   const dots: Dot[] = []
+  const fills: Fill[] = []
   let path: Point[] = []
   let dash: number[] = []
-  const savedDashes: number[][] = []
+  const savedStates: { dash: number[]; alpha: number }[] = []
   const context = {
     font: '',
     lineWidth: 1,
     lineJoin: '',
     strokeStyle: '',
     fillStyle: '',
+    globalAlpha: 1,
     textAlign: '',
     setTransform: () => {},
     beginPath: () => {
@@ -51,9 +59,12 @@ function recordingContext() {
     lineTo: (x: number, y: number) => path.push([x, y]),
     rect: () => {},
     clip: () => {},
-    save: () => savedDashes.push(dash),
+    closePath: () => {},
+    save: () => savedStates.push({ dash, alpha: context.globalAlpha }),
     restore: () => {
-      dash = savedDashes.pop() ?? []
+      const state = savedStates.pop()
+      dash = state?.dash ?? []
+      context.globalAlpha = state?.alpha ?? 1
     },
     lineDashOffset: 0,
     setLineDash: (segments: number[]) => {
@@ -67,10 +78,11 @@ function recordingContext() {
         dashOffset: context.lineDashOffset,
       }),
     arc: (x: number, y: number) => dots.push({ style: context.fillStyle, centre: [x, y] }),
-    fill: () => {},
+    fill: () =>
+      fills.push({ style: context.fillStyle, alpha: context.globalAlpha, points: [...path] }),
     fillText: (text: string) => labels.push(text),
   }
-  return { context, labels, strokes, dots }
+  return { context, labels, strokes, dots, fills }
 }
 
 /** Reports the element's size once as soon as it is observed, as a browser does on first layout. */
@@ -153,6 +165,7 @@ describe('Graph tab', () => {
     drawing.labels.length = 0
     drawing.strokes.length = 0
     drawing.dots.length = 0
+    drawing.fills.length = 0
     await action()
     await flushPromises()
     const solid = drawing.strokes.filter((stroke) => !stroke.dashed)
@@ -271,6 +284,86 @@ describe('Graph tab', () => {
     await flushPromises()
 
     expect(plotted()).toEqual([])
+  })
+
+  describe('integral shading and solve roots', () => {
+    // the shades drawn: filled paths at less than full opacity, so the marker's dot is not one of them
+    const shades = () => drawing.fills.filter((fill) => fill.alpha < 1)
+    const plotIntegral = async (text: string, label: string) => {
+      await app.wrapper.get('[role=tab][aria-label=Calc]').trigger('click')
+      await typeText(app.wrapper, text)
+      pressKey(textarea(app.wrapper), { key: 'Enter' })
+      await flushPromises()
+      await app.wrapper.get(`button[aria-label="${label}"]`).trigger('click')
+      await flushPromises()
+    }
+
+    it('an integral shades the area from its lower to its upper bound under the curve', async () => {
+      await plotIntegral('integrate(x^2, x, 0, 1)', 'Plot x ^ 2')
+
+      expect(shades()).toHaveLength(1)
+      const [shade] = shades()
+      const xs = shade.points.map(([x]) => x)
+      const ys = shade.points.map(([, y]) => y)
+      // x 0 to 1 is pixels 200 to 240 on the first view, the axis at 150, the curve at 1 unit high
+      expect(Math.min(...xs)).toBeCloseTo(200)
+      expect(Math.max(...xs)).toBeCloseTo(240)
+      expect(Math.max(...ys)).toBeCloseTo(150)
+      expect(Math.min(...ys)).toBeCloseTo(110, 0)
+    })
+
+    it('a shade is drawn translucent, in the colour of its curve', async () => {
+      await plotIntegral('integrate(x^2, x, 0, 1)', 'Plot x ^ 2')
+
+      expect(shades()[0].style).toBe(CURVE_COLOUR)
+      expect(shades()[0].alpha).toBeGreaterThan(0)
+      expect(shades()[0].alpha).toBeLessThan(1)
+    })
+
+    it('a shade follows the zoom', async () => {
+      await plotIntegral('integrate(x^2, x, 0, 1)', 'Plot x ^ 2')
+
+      await drawnBy(() => zoomButton('Zoom in').trigger('click'))
+
+      // zooming in by 1.5 about the centre moves x = 1 from pixel 240 to 260
+      expect(Math.max(...shades()[0].points.map(([x]) => x))).toBeCloseTo(260)
+    })
+
+    it('a shade is removed with its curve', async () => {
+      await plotIntegral('integrate(x^2, x, 0, 1)', 'Plot x ^ 2')
+
+      drawing.fills.length = 0
+      await app.wrapper.get('button[aria-label="Remove x ^ 2"]').trigger('click')
+      await flushPromises()
+
+      expect(shades()).toHaveLength(0)
+    })
+
+    it('a solve brings a root that is out of view into view', async () => {
+      const before = await drawnBy(async () => {
+        useGraphStore(app.pinia).plotResult(['x'])
+      })
+      expect(before.labels).not.toContain('30')
+
+      const drawn = await drawnBy(async () => {
+        useGraphStore(app.pinia).plotResult(['x'], { roots: [30] })
+      })
+
+      expect(drawn.labels).toContain('30')
+    })
+
+    it('a solve whose roots are in view leaves the view alone', async () => {
+      await drawnBy(async () => {
+        useGraphStore(app.pinia).plotResult(['x ^ 2', '1'])
+      })
+
+      // a view that moves is drawn again; one that stays is not, so nothing is labelled
+      const drawn = await drawnBy(async () => {
+        useGraphStore(app.pinia).plotResult(['x ^ 2', '1'], { roots: [-1, 1] })
+      })
+
+      expect(drawn.labels).toEqual([])
+    })
   })
 
   describe('view', () => {

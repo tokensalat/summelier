@@ -15,12 +15,15 @@ import {
   gridPointOn,
   gridStep,
   curveLabel,
+  MAX_SCALE,
+  MIN_SCALE,
   nearestCurve,
   niceStep,
   parseCoordinate,
   placeLabel,
   plan,
   revealedCentre,
+  shadedPolygons,
   slopeAt,
   snapToStep,
   STEP_CHOICES,
@@ -30,10 +33,12 @@ import {
   trace,
   traceFields,
   traceReadout,
+  viewIncluding,
   type Curve,
   type Point,
   type Rect,
   type Sampler,
+  type ShadeView,
 } from './graph'
 import {
   findSpecialPoints,
@@ -81,13 +86,15 @@ const SNAP_PIXELS = 8
 const KEY_STEP = 4
 // the space kept between a point that a step or a tap moves and the edge of the view, in CSS pixels
 const REVEAL_PIXELS = 16
+// how much of the grid shows through the shade of an integral; the curve itself is drawn in full
+const SHADE_OPACITY = 0.25
 const KEY_DIRECTION: Readonly<Record<string, 1 | -1>> = { ArrowLeft: -1, ArrowRight: 1 }
 
 function zoom(factor: number, px = size.w / 2, py = size.h / 2) {
   // keep the world point under (px, py) fixed
   const wx = view.cx + (px - size.w / 2) / view.s
   const wy = view.cy - (py - size.h / 2) / view.s
-  view.s = Math.min(1e6, Math.max(1e-6, view.s * factor))
+  view.s = Math.min(MAX_SCALE, Math.max(MIN_SCALE, view.s * factor))
   view.cx = wx - (px - size.w / 2) / view.s
   view.cy = wy + (py - size.h / 2) / view.s
 }
@@ -293,6 +300,20 @@ const labelStyle = computed(() => {
 watch(marker, (now) => {
   if (!now) probe.value = undefined
 })
+
+// a solve's roots are brought into view with its plot, once the plot has a size to fit them in
+watch(
+  [() => graph.reveal, () => size.w, () => size.h],
+  ([points]) => {
+    if (!points || !size.w || !size.h) return
+    Object.assign(
+      view,
+      viewIncluding(view, points, { width: size.w, height: size.h, margin: REVEAL_PIXELS }),
+    )
+    graph.clearReveal()
+  },
+  { flush: 'post' },
+)
 
 // the x field's text: the marker's x, or what is being typed into it; only typed text is committed
 const xDraft = ref('')
@@ -642,6 +663,30 @@ function drawTangent(g: CanvasRenderingContext2D, dot: Marker) {
   g.restore()
 }
 
+/** The area each integral covers, between its curve and the x axis, in the curve's colour and translucent. */
+function drawShades(
+  g: CanvasRenderingContext2D,
+  px: (x: number) => number,
+  py: (y: number) => number,
+  shadeView: ShadeView,
+) {
+  g.save()
+  g.globalAlpha = SHADE_OPACITY
+  for (const c of curves.value) {
+    if (!c.curve || !c.area) continue
+    const f = c.curve
+    const at: Sampler = (x) => f.at(x, params)
+    g.fillStyle = c.color
+    for (const polygon of shadedPolygons(at, [Number(c.area.from), Number(c.area.to)], shadeView)) {
+      g.beginPath()
+      polygon.forEach(([x, y], i) => (i ? g.lineTo(px(x), py(y)) : g.moveTo(px(x), py(y))))
+      g.closePath()
+      g.fill()
+    }
+  }
+  g.restore()
+}
+
 /**
  * The outline of a special point's mark: a diamond for a zero, a triangle pointing up for a maximum and down
  * for a minimum, and a cross where two curves meet. Each line is a list of its points.
@@ -750,6 +795,8 @@ function draw() {
   g.moveTo(Math.round(px(0)) + 0.5, 0)
   g.lineTo(Math.round(px(0)) + 0.5, h)
   g.stroke()
+
+  drawShades(g, px, py, { x0, x1, span: y1 - y0, samples: Math.ceil(w / 1.5) })
 
   // curves; one sample per 1.5 px keeps it smooth and fast
   g.lineWidth = 2

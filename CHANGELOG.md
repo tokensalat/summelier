@@ -1,3 +1,9 @@
+## Integral areas and solve roots on the graph (#51)
+
+- Plotting a definite integral from the Calc tab shades the area between its curve and the x axis, from the lower to the upper bound, in the curve's colour and translucent so the grid shows through. Reversed bounds shade the same region, and infinite bounds shade to the edge of the view.
+- The shade follows zoom, pan and sliders, and has gaps where the curve is undefined, such as at a pole. It is saved with its curve and removed with it; plotting the same curve from another integral moves the shade. An indefinite integral has none.
+- Plotting a solve brings its real roots into view, zooming out or panning only as far as they need. Its zeros and intersections are marked as before. A root with no number, or one that is not real, is not brought into view.
+
 ## Zeros, extrema and intersections on the graph (#50)
 
 - The Graph tab marks the zeros, minima and maxima of each plotted curve, and the points where two curves meet, within the visible range.
