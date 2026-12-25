@@ -1,3 +1,9 @@
+## Fractions and big numbers read back (#64)
+
+- A fraction shows as `1/3` or `-7/3`, and a whole one as `2`, so tapping a result such as `1/3` gives the fraction back instead of `0.(3)`, which read back as 0.
+- Fractions in matrices, lists and records show the same way.
+- A big number that is not whole shows 14 significant digits with no trailing zeros, so `2/3` shows `0.66666666666667` instead of 64 digits. A whole big number on its own shows every digit.
+
 ## Expression results read back in degrees (#65)
 
 - In degree mode, results such as `acos(1/3)`, `sin(y)` or `integrate(cos(x), x)` now show their radian functions with a small rad subscript, so these examples typed back give the same value. Before, `acos(1/3)` came back as 4041 instead of 70.5.
