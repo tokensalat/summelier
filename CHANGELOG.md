@@ -1,4 +1,4 @@
-## Factor and expand (#TBD)
+## Factor and expand (#58)
 
 - `factor(x^2-1)` gives `(x - 1) * (x + 1)`, and `factor(x^2-0.25)` gives `(x - 0.5) * (x + 0.5)`.
 - `expand((x+1)^3)` multiplies out to `x^3 + 3x^2 + 3x + 1`, and `expand((x+1)^2)` gives `x^2 + 2x + 1`.
