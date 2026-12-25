@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import type { Unit } from 'mathjs'
+import type { Matrix, Unit } from 'mathjs'
 import { evaluate, parse } from '../src/math.ts'
 import { formatUnit, formatValue, isSingleLetterUnit, numberText, unitNameOf } from '../src/math.ts'
 
@@ -236,4 +236,41 @@ test('a BigNumber rounded to a whole number of RESULT_DIGITS integer digits is w
 
 test('a BigNumber below the point keeps its exponent, as in 1.2e-7', () => {
   assert.equal(formatValue(evaluate("bignumber('0.00000012')")), '1.2e-7')
+})
+
+test('a whole fraction with a unit prints as a whole number with its unit', () => {
+  assert.equal(formatUnit(evaluate('fraction(2) cm') as Unit), '2 cm')
+  assert.equal(formatValue(evaluate('[fraction(4) cm]')), '[4 cm]')
+  assert.equal(formatUnit(evaluate('fraction(0) cm') as Unit), '0 @m')
+})
+
+test('a fraction with a unit keeps its fraction, as 1/3 cm and 1/3 cm / @s', () => {
+  assert.equal(formatUnit(evaluate('fraction(1,3) cm') as Unit), '1/3 cm')
+  assert.equal(formatUnit(evaluate('fraction(1,3) cm / (1 @s)') as Unit), '1/3 cm / @s')
+})
+
+test('a fraction printed by formatValue evaluates back to the same value', () => {
+  for (const input of ['fraction(1,3)', 'fraction(-7,3)']) {
+    const back = evaluate(formatValue(evaluate(input)))
+    assert.equal(Number(back), Number(evaluate(input)), input)
+  }
+})
+
+test('a list of fractions printed by formatValue evaluates back to the same values', () => {
+  const back = evaluate(formatValue(evaluate('[fraction(1,3), 2]'))) as Matrix
+  assert.deepEqual(back.toArray(), [1 / 3, 2])
+})
+
+test('a rounded big number and a whole fraction with a unit evaluate back to the same text', () => {
+  for (const input of ['bignumber(2)/bignumber(3)', 'fraction(2) cm']) {
+    const text = formatValue(evaluate(input))
+    assert.equal(formatValue(evaluate(text)), text, input)
+  }
+})
+
+test('eigs of a big number matrix gives its values to 14 significant digits', () => {
+  assert.equal(
+    formatValue(evaluate('eigs(bignumber([[2,1],[1,3]])).values')),
+    '[1.3819660112501, 3.6180339887499]',
+  )
 })

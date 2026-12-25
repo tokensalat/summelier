@@ -113,6 +113,9 @@ export function unitNameOf(name: string): string | undefined {
 
 const BARE_LETTER = /(?<![\w@.])[A-Za-z](?!\w)/g
 
+/** The ratio of a whole fraction at the start of a unit's text, as in `2/1` of `2/1 cm`. */
+const WHOLE_RATIO = /^(-?\d+)\/1(?!\d)/
+
 /** Significant digits a math.js result is written with, so float noise past them is not shown. */
 export const RESULT_DIGITS = 14
 
@@ -120,6 +123,7 @@ export const RESULT_DIGITS = 14
 export function formatUnit(value: MathUnit): string {
   return value
     .format({ precision: RESULT_DIGITS })
+    .replace(WHOLE_RATIO, '$1')
     .replace(BARE_LETTER, (letter) => (isSingleLetterUnit(letter) ? UNIT_MARK + letter : letter))
 }
 
