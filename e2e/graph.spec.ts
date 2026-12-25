@@ -367,13 +367,14 @@ async function touchSession(page: Page) {
 }
 
 // moves one pointer in a straight line from `from` to `to`, in small steps
-async function dragAlong(page: Page, from: Point, to: Point) {
+async function dragAlong(page: Page, browserName: string, from: Point, to: Point) {
   const steps = 10
   const at = (i: number) => ({
     x: from.x + ((to.x - from.x) * i) / steps,
     y: from.y + ((to.y - from.y) * i) / steps,
   })
-  if (await isTouch(page)) {
+  // the finger drag needs CDP, which only Chromium supports; other engines drag with the mouse
+  if (browserName === 'chromium' && (await isTouch(page))) {
     const touch = await touchSession(page)
     await touch('touchStart', [from])
     for (let i = 1; i <= steps; i++) await touch('touchMove', [at(i)])
@@ -471,13 +472,13 @@ test('the remove button works after an x was typed but not entered', async ({ pa
   await expect(page.locator('.plot > .point-label')).toHaveCount(0)
 })
 
-test('dragging the dot slides the point along its curve', async ({ page }) => {
+test('dragging the dot slides the point along its curve', async ({ page, browserName }) => {
   await openGraphWith(page, ['f(x) = x^2'])
   await tapAt(page, await toPage(page, ON_CURVE))
   expectReadsCurve(await readingOf(page), 0.4)
 
   const dot = await toPage(page, ON_CURVE)
-  await dragAlong(page, dot, { x: dot.x + PX_PER_UNIT, y: dot.y })
+  await dragAlong(page, browserName, dot, { x: dot.x + PX_PER_UNIT, y: dot.y })
 
   expectReadsCurve(await readingOf(page), 1.4)
 })
@@ -492,8 +493,11 @@ test('a tap on empty space dismisses the readout', async ({ page }) => {
   await expect(page.locator('.plot > .point-label')).toHaveCount(0)
 })
 
-test('a pinch on the curve places no marker', async ({ page }) => {
-  test.skip(!(await isTouch(page)), 'two fingers are touch only')
+test('a pinch on the curve places no marker', async ({ page, browserName }) => {
+  test.skip(
+    browserName !== 'chromium' || !(await isTouch(page)),
+    'two fingers are touch only, sent over CDP, Chromium only',
+  )
   await openGraphWith(page, ['f(x) = x^2'])
 
   const touch = await touchSession(page)
