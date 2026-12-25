@@ -939,12 +939,17 @@ function solutionFor(
 /** What a value of a solution set shows: its text, and its tex as it is typeset. */
 type ValueText = Pick<Result, 'symbolic' | 'symbolicTex'>
 
+// an atan2 whose argument has no brackets, so the one-argument call Compute Engine leaves unflagged; one with
+// brackets inside, as in atan2(sin(y)), is not matched
+const ONE_ARGUMENT_ATAN2 = /\batan2\([^,()]*\)/
+
 /**
- * In degree mode an equation's or definition's radian calls are written _rad, so typed back they are read as radian,
- * not converted again; each one's head in the tex gets the rad subscript, as its text's call does.
+ * In degree mode a result's radian calls are written _rad, so typed back they are read as radian, not converted
+ * again; each one's head in the tex gets the rad subscript, as its text's call does. A result with an Error call (a
+ * wrong number of arguments) or a one-argument atan2 keeps its text, since the rewrite would change the calls in it.
  */
-function radianEquation(result: Result, vars: Vars): Result {
-  if (result.kind === 'expr') return result
+function radianResult(result: Result, vars: Vars): Result {
+  if (/\bError\(/.test(result.symbolic) || ONE_ARGUMENT_ATAN2.test(result.symbolic)) return result
   const owned = new Set(Object.keys(vars))
   const marks = radianCallMarks(result.symbolic, owned)
   const symbolic = radianCallsText(result.symbolic, owned)
@@ -1859,7 +1864,7 @@ export function calculate(
   ce.pushScope()
   try {
     const result = dispatch(typed.text, vars, storeSolutions)
-    return angle === 'deg' ? radianEquation(result, vars) : result
+    return angle === 'deg' ? radianResult(result, vars) : result
   } catch (e) {
     if (e instanceof ReservedNameError)
       throw fail(e.message, 'Pick another name for it, e.g. pi_1.')
