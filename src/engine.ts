@@ -970,7 +970,7 @@ const setPartsOf = (input: string): SetParts | null => {
 }
 
 // a comma with no value on one side of it, as in {2,} or {,2}
-const MISSING_VALUE = /^\s*,|,\s*(,|$)/
+const MISSING_VALUE = /(?:^\s*,)|(?:,\s*(?:,|$))/
 
 /** The values between the braces, each with the position it starts at in the input. */
 function valuesOf({ name, body, offset }: SetParts): { text: string; offset: number }[] {
