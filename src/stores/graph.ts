@@ -103,8 +103,8 @@ export const useGraphStore = defineStore('graph', () => {
 
   /** Shades the area under a plotted curve, found by its own text so that its spacing does not matter. */
   function shadeCurve(src: string, area: Interval) {
-    const key = canonicalCurve(src)
-    const curve = curves.value.find((c) => canonicalCurve(c.src) === key)
+    const key = canonicalCurve(src, calc.vars)
+    const curve = curves.value.find((c) => canonicalCurve(c.src, calc.vars) === key)
     if (curve) curve.area = area
   }
 
@@ -131,8 +131,8 @@ export const useGraphStore = defineStore('graph', () => {
   function plotResult(srcs: readonly string[], shown: Pick<Entry, 'area' | 'roots'> = {}) {
     error.value = ''
     for (const src of srcs) {
-      const key = canonicalCurve(src)
-      if (!curves.value.some((c) => canonicalCurve(c.src) === key)) add(src)
+      const key = canonicalCurve(src, calc.vars)
+      if (!curves.value.some((c) => canonicalCurve(c.src, calc.vars) === key)) add(src)
     }
     const [first] = srcs
     if (first === undefined) return

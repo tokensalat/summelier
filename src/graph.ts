@@ -90,15 +90,17 @@ export function distinctCurves(srcs: readonly string[]): string[] {
   return srcs.filter((src, i) => !srcs.slice(0, i).some((earlier) => sameCurve(earlier, src)))
 }
 
-/** The node inside any brackets around it: `(x)` is `x`. */
-function unbracketed(node: MathNode): MathNode {
-  return isParenthesisNode(node) ? unbracketed(node.content) : node
+/** The node inside any brackets around it: `(x)` is `x`, but `(f)` stays bracketed when f is a stored function. */
+function unbracketed(node: MathNode, vars: Vars): MathNode {
+  if (!isParenthesisNode(node)) return node
+  const inner = unbracketed(node.content, vars)
+  return isSymbolNode(inner) && funcOf(vars, inner.name) ? node : inner
 }
 
 /** A curve as math.js writes it, so `x^2`, `x ^ 2` and `(x^2)` are the same curve; the text itself when it does not parse. */
-export function canonicalCurve(src: string): string {
+export function canonicalCurve(src: string, vars: Vars): string {
   try {
-    return unbracketed(parseAt(src)).toString()
+    return unbracketed(parseAt(src), vars).toString()
   } catch {
     return src
   }
@@ -364,10 +366,10 @@ export function viewIncluding(
 ): View {
   if (!points.length) return view
   const needed = viewShowing(view, points, frame)
-  if (!needed) return view
+  if (!needed || (needed.cx === view.cx && needed.cy === view.cy && needed.s === view.s))
+    return view
   const withAxis = viewShowing(view, [...points, ...points.map(([x]): Point => [x, 0])], frame)
-  const shown = withAxis && withAxis.s >= needed.s / AXIS_ZOOM_OUT_LIMIT ? withAxis : needed
-  return shown.cx === view.cx && shown.cy === view.cy && shown.s === view.s ? view : shown
+  return withAxis && withAxis.s >= needed.s / AXIS_ZOOM_OUT_LIMIT ? withAxis : needed
 }
 
 /** Samples across `reach` either side of a tap; the drawn polyline is split where `trace` splits it. */

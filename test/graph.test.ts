@@ -836,6 +836,17 @@ test('a shade of a steep curve that keeps its sign reaches its start', () => {
 })
 
 test('a curve in brackets is the same curve as the one without them', () => {
-  assert.equal(canonicalCurve('(x)'), canonicalCurve('x'))
-  assert.equal(canonicalCurve('((x ^ 2))'), canonicalCurve('x^2'))
+  assert.equal(canonicalCurve('(x)', {}), canonicalCurve('x', {}))
+  assert.equal(canonicalCurve('((x ^ 2))', {}), canonicalCurve('x^2', {}))
+})
+
+test('brackets around a stored function name are kept, since (f) is not the function f', () => {
+  const vars = { f: 'f(x) = x^2' }
+  assert.notEqual(canonicalCurve('(f)', vars), canonicalCurve('f', vars))
+  assert.equal(canonicalCurve('((f))', vars), canonicalCurve('(f)', vars))
+})
+
+test('a view that already shows the points is left as it is, even when the axis is off screen', () => {
+  const view = { cx: 0, cy: 5, s: 40 }
+  assert.equal(viewIncluding(view, [[0, 4]], FRAME), view)
 })
