@@ -9,6 +9,7 @@ import {
   unitNameOf,
 } from './math.ts'
 import { radianNameOf } from './degrees.ts'
+import { lowerExactCalls } from './exactCalls.ts'
 import type { FunctionNode, OperatorNode, OperatorNodeFn, OperatorNodeOp, MathNode } from 'mathjs'
 
 type AnyOperatorNode = OperatorNode<OperatorNodeOp, OperatorNodeFn>
@@ -164,7 +165,7 @@ const OPERATOR_NAMES: ReadonlyMap<string, string> = new Map([
 
 /** Converts a math.js AST into MathJSON for Compute Engine, without evaluating it. */
 export function toMathJson(node: MathNode, bound: Bound = NO_BOUND): MathJsonExpression {
-  return convert(node, bound)
+  return convert(lowerExactCalls(node), bound)
 }
 
 function convert(node: MathNode, bound: Bound): MathJsonExpression {

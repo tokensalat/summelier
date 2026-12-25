@@ -2348,3 +2348,69 @@ test('a factor or expand result in degree mode pastes back to the same value', (
 test('a fraction taken from a list of fractions shows as that fraction', () => {
   assert.equal(calculate('fraction([1/2,1/3])[2]', {}).numeric, '1/3')
 })
+
+/** What a calculation shows, or the message it fails with, so two inputs compare as one value. */
+function resultOf(input: string, store = false) {
+  try {
+    const result = calculate(input, {}, store)
+    return { symbolic: result.symbolic, numeric: result.numeric, define: result.define ?? null }
+  } catch (e) {
+    return { error: (e as Error).message }
+  }
+}
+
+const FRACTION_PAIRS: readonly (readonly [string, string, boolean])[] = [
+  ['integrate(fraction(1,3)*x,x,0,1)', 'integrate((1/3)*x,x,0,1)', false],
+  ['integrate(fraction(x,3),x)', 'integrate(x/3,x)', false],
+  ['integrate(bignumber(2)*x,x,0,1)', 'integrate(2*x,x,0,1)', false],
+  ['x+fraction(1,3)=1', 'x+1/3=1', true],
+  ['x+fraction(2)=5', 'x+2=5', true],
+  ['x+bignumber(1)=3', 'x+1=3', true],
+  ['x^fraction(1,3)=-2', 'x^(1/3)=-2', true],
+  ['(x+fraction(1,3))^(2/3)=4', '(x+1/3)^(2/3)=4', false],
+  ['(-8)^fraction(1,3)', '(-8)^(1/3)', false],
+  ['(-8)^fraction(2,3)', '(-8)^(2/3)', false],
+  ['bignumber(-8)^(1/3)', '(-8)^(1/3)', false],
+]
+
+for (const [fractionForm, slashForm, store] of FRACTION_PAIRS)
+  test(`${fractionForm} gives the same outcome as ${slashForm}`, () => {
+    assert.deepEqual(resultOf(fractionForm, store), resultOf(slashForm, store))
+  })
+
+test('a solved equation with fraction(1,3) stores x as 2/3 in its define', () => {
+  assert.deepEqual(calculate('x+fraction(1,3)=1', {}, true).define, { name: 'x', expr: '2 / 3' })
+})
+
+test('a fraction power keeps its one real root, as the slash form does', () => {
+  assert.equal(calculate('(x+fraction(1,3))^(2/3)=4', {}).symbolic, 'x = 23/3')
+})
+
+test('a user function named fraction keeps its own meaning in an equation', () => {
+  assert.equal(calculate('x+fraction(1)=3', { fraction: 'fraction(t) = 2t' }).symbolic, 'x = 1')
+})
+
+test('a fraction power with no real root is refused and stores nothing, as the slash form is', () => {
+  assert.match(resultOf('x^fraction(1,3)=-2', true).error ?? '', /Can't solve for x/)
+  assert.equal(resultOf('x^fraction(1,3)=-2', true).define, undefined)
+})
+
+test('a fraction power of a negative base gives the same value as the slash form', () => {
+  const [fractionForm, slashForm] = ['f(x) = x^fraction(1,3)', 'f(x) = x^(1/3)'].map((definition) =>
+    calculate('f(-8)', { f: definition }),
+  )
+  assert.deepEqual(
+    { symbolic: fractionForm.symbolic, numeric: fractionForm.numeric },
+    { symbolic: slashForm.symbolic, numeric: slashForm.numeric },
+  )
+})
+
+test('an equation with no unknown compares fractions exactly', () => {
+  const sides = 'fraction(1,3)=fraction(3333333333333,10000000000000)'
+  assert.equal(calculate(sides, {}).symbolic, 'false')
+  assert.equal(calculate(`solve(${sides})`, {}).symbolic, 'false')
+})
+
+test('a text argument to fraction is refused and stores nothing', () => {
+  assert.ok(resultOf('x+fraction("1/3")=1', true).error)
+})

@@ -71,6 +71,7 @@ import {
   type Problem,
   type Roles,
 } from './cas.ts'
+import { lowerExactCalls } from './exactCalls.ts'
 import { isEvaluable } from './mathtext.ts'
 import { parsesTex } from './tex.ts'
 import {
@@ -222,6 +223,7 @@ function substitution(text: string): MathNode {
   return node
 }
 
+/** `expand`, then fraction and bignumber calls written as the plain arithmetic a symbolic step reads exactly. */
 export function expand(node: MathNode, vars: Vars): MathNode {
   return node.transform((n, path) => {
     if (isFunctionNode(n)) {
@@ -414,11 +416,20 @@ function echo(node: MathNode, inputTex: string, bound: Bound): Result {
   }
 }
 
+/**
+ * A complex power is evaluated as the division its fraction reads as, so math.js picks the root the slash form
+ * gets; every other fraction stays exact.
+ */
+const forMathJs = (node: MathNode): MathNode => {
+  const lowered = lowerExactCalls(node)
+  return someNode(lowered, (n) => isComplexPower(n)) ? lowered : node
+}
+
 /** Evaluated by math.js alone, so units, list shapes and complex values survive. */
 function describeWithMathJs(node: MathNode, inputTex: string, bound: Bound): Result {
   let value: unknown
   try {
-    value = unitNamesAsCalls(node).evaluate()
+    value = unitNamesAsCalls(forMathJs(node)).evaluate()
   } catch (e) {
     // a free variable or unknown function has no value yet; the input stands in for it
     if (!/^Undefined (symbol|function)/.test((e as Error).message)) throw e
@@ -634,8 +645,10 @@ function describe(node: MathNode, inputTex: string, bound: Bound = NO_BOUND): Re
     node,
     (n, path) => isSymbolNode(n) && parameters(n, path) && hasEngineValue(n.name),
   )
-  if (parametric && (shadowed || needsMathJs(node, bound))) return echo(node, inputTex, bound)
-  if (needsMathJs(node, bound)) return describeWithMathJs(node, inputTex, bound)
+  // a fraction is judged as the division it reads as, so its power is the one the slash form gets
+  const mathJsNeeded = needsMathJs(lowerExactCalls(node), bound)
+  if (parametric && (shadowed || mathJsNeeded)) return echo(node, inputTex, bound)
+  if (mathJsNeeded) return describeWithMathJs(node, inputTex, bound)
   if (parametric) return { inputTex, numeric: '', ...symbolicOf(node, bound) }
   let numeric = ''
   try {
@@ -907,7 +920,8 @@ const canStore = (name: string, vars: Vars, store: boolean) =>
 
 function solve(lhs: string, rhs: string, offset: number, vars: Vars, store: boolean): Result {
   const [pl, pr] = [parseAt(lhs), parseAt(rhs, offset)]
-  const [l, r] = [expand(pl, vars), expand(pr, vars)]
+  const [exactL, exactR] = [expand(pl, vars), expand(pr, vars)]
+  const [l, r] = [exactL, exactR].map(lowerExactCalls)
   checkValues([pl, pr, l, r], vars)
   const names = namesOf(vars, [pl, pr])
   const inputTex = `${typeset(pl, names)} = ${typeset(pr, names)}`
@@ -917,7 +931,7 @@ function solve(lhs: string, rhs: string, offset: number, vars: Vars, store: bool
       `Can't solve for several unknowns (${free.join(', ')})`,
       'Define all but one first, e.g. y = 2, then solve again.',
     )
-  if (!free.length) return checkedEquation(l, r, inputTex)
+  if (!free.length) return checkedEquation(exactL, exactR, inputTex)
   refuseUnits('an equation', 'x = 3', [l, r])
   return solutionFor(l, r, free[0], inputTex, canStore(free[0], vars, store)).result
 }
@@ -1214,6 +1228,8 @@ interface Equation {
   readonly variable: string | undefined
   readonly lhs: MathNode
   readonly rhs: MathNode
+  /** The sides as math.js reads them, so fraction() stays exact when no unknown is left to solve. */
+  readonly exactSides: readonly [MathNode, MathNode]
   readonly inputTex: string
 }
 
@@ -1482,8 +1498,8 @@ function calculusPlan(
 ): Calculus {
   reserveAns(variable)
   const scope = withoutName(vars, variable)
-  const expr = expand(written.expr, scope)
-  const [first, second] = written.after.map((node) => expand(node, scope))
+  const expr = lowerExactCalls(expand(written.expr, scope))
+  const [first, second] = written.after.map((node) => lowerExactCalls(expand(node, scope)))
   const after = [first, second].filter((node) => node !== undefined)
   checkNotFunctions([expr, ...after], scope, commandHint(name))
   checkUnits(name, [expr, ...after])
@@ -1509,8 +1525,9 @@ function equationPlan(written: Written, variable: string | undefined, vars: Vars
   if (variable !== undefined) reserveAns(variable)
   const scope = withoutName(vars, variable)
   const [rhs] = written.after
-  const lhs = expand(written.expr, scope)
-  const rightSide = expand(rhs, scope)
+  const exactLhs = expand(written.expr, scope)
+  const exactRhs = expand(rhs, scope)
+  const [lhs, rightSide] = [exactLhs, exactRhs].map(lowerExactCalls)
   checkNotFunctions([lhs, rightSide], scope, commandHint('solve'))
   checkUnits('solve', [lhs, rightSide])
   checkSolvable([lhs, rightSide])
@@ -1520,6 +1537,7 @@ function equationPlan(written: Written, variable: string | undefined, vars: Vars
     variable,
     lhs,
     rhs: rightSide,
+    exactSides: [exactLhs, exactRhs],
     inputTex: `${typeset(written.expr, names)} = ${typeset(rhs, names)}`,
   }
 }
@@ -1813,7 +1831,8 @@ function rootsShown(roots: readonly Expression[]): Shown {
 function runCommand(call: Call, vars: Vars, storeSolutions: boolean): Result {
   const plan = planOf(call, vars)
   if (plan.name === 'solve') {
-    if (plan.variable === undefined) return checkedEquation(plan.lhs, plan.rhs, plan.inputTex)
+    if (plan.variable === undefined)
+      return checkedEquation(plan.exactSides[0], plan.exactSides[1], plan.inputTex)
     const store = canStore(plan.variable, vars, storeSolutions)
     const { result, roots } = solutionFor(plan.lhs, plan.rhs, plan.variable, plan.inputTex, store)
     return withPlot(result, equationCurves(plan), rootsShown(roots))
