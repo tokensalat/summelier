@@ -77,7 +77,7 @@ test('every key inserts text the engine accepts in a valid expression', () => {
 test('the function keys insert names the engine knows', () => {
   assert.equal(calculate('sqrt(4)', {}).symbolic, '2')
   assert.equal(calculate('abs(-3)', {}).symbolic, '3')
-  assert.equal(calculate(key('π').insert, {}).numeric, String(Math.PI))
+  assert.equal(calculate(key('π').insert, {}).numeric, '3.1415926535898')
 })
 
 test('a letter key after a letter gets a star, so the two do not fuse', () => {

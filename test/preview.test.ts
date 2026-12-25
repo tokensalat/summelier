@@ -220,7 +220,7 @@ test('a bare unknown name shows its typeset input with no result', () => {
 test('a bare name with a value shows the value', () => {
   assert.equal(preview('b', { b: '2' })?.numeric, '2')
   assert.equal(preview('ans', { ans: '5' })?.numeric, '5')
-  assert.equal(preview('pi', {})?.numeric, '3.141592653589793')
+  assert.equal(preview('pi', {})?.numeric, '3.1415926535898')
 })
 
 test('a number then a unit or name not yet known shows its typeset input with no result', () => {

@@ -1,3 +1,10 @@
+## Cleaner decimal results (#53)
+
+- Results show at most 14 significant digits, with no trailing zeros: `0.1+0.2` shows `0.3` and `1.1*3` shows `3.3`, with no float noise. Cubic roots print 14 digits each, so they fit a phone screen.
+- The ≈ approximation beside a Compute Engine result shows 12 significant digits, and is not shown when it prints the same as the exact result.
+- Exact results keep every digit they had, such as `2^100`, `170!` and `10^400`. Complex values round their real and imaginary parts apart, so a small imaginary part is kept.
+- Results in the history from before this change keep the digits they were shown with.
+
 ## Switch graph details on and off (#52)
 
 - A Show control on the Graph tab turns the marked points, the tangent line and the shading of integrals on and off, each on its own. All are on by default, and the choice is remembered.

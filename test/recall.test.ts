@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { ref } from 'vue'
-import type { Entry } from '../src/engine.ts'
+import { calculate, type Entry } from '../src/engine.ts'
 import {
   ansLead,
   inputInsert,
@@ -289,6 +289,31 @@ test('a tapped result is bracketed only where pasteAt would not bracket it', () 
   assert.deepEqual(pasteResultAt('1', 0, 0, '-3'), { text: '(-3)*1', caret: 4 })
   assert.deepEqual(pasteResultAt('', 0, 0, '5'), { text: '5', caret: 1 })
   assert.equal(resultInsert('7 cm')('', 0, 0).text, '(7 cm)')
+})
+
+test('an approximation that repeats the exact result is not shown, and taps the exact text', () => {
+  const hidden = entry(calculate('5 km/(3 hour)', {}))
+  assert.equal(showsNumeric(hidden), false)
+  assert.equal(exactResultPiece(hidden), '1.6666666666667 km / hour')
+})
+
+test('an approximation that differs from the exact text is shown', () => {
+  assert.equal(showsNumeric(entry(calculate('1/7+1', {}))), true)
+})
+
+test('a history entry saved before the change, with the same numeric and symbolic text, shows no approximation', () => {
+  const saved = entry({
+    numeric: '1.6666666666667 km / hour',
+    symbolic: '1.6666666666667 km / hour',
+    symbolicTex: '1.6666666666667\\,\\text{km}/\\text{hour}',
+  })
+  assert.equal(showsNumeric(saved), false)
+})
+
+test('a decimal that prints the same at display precision shows no approximation and taps its exact value', () => {
+  const sum = entry(calculate('0.1+0.2', {}))
+  assert.equal(showsNumeric(sum), false)
+  assert.equal(exactResultPiece(sum), '0.3')
 })
 
 const entry = (fields: Partial<Entry>): Entry => ({

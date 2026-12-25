@@ -32,7 +32,7 @@ test('an indefinite integral has no + C and no numeric value', () => {
 test('a definite integral gives the exact result and its value', () => {
   const shown = calculate('integrate(x^2, 0, 1)', {})
   assert.equal(shown.symbolic, '1/3')
-  assert.equal(shown.numeric, String(1 / 3))
+  assert.equal(shown.numeric, '0.333333333333')
 })
 
 test('a definite integral takes the variable as its fourth argument', () => {

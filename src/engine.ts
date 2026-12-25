@@ -38,6 +38,7 @@ import type {
 import {
   COMMANDS,
   differentiate,
+  roundedRoot,
   symbolicText,
   findCalls,
   integrate,
@@ -886,8 +887,9 @@ function solutionFor(
       `Can't solve for ${v}`,
       `This equation can't be solved for ${v}. Try a simpler form, e.g. x^2 = 4 or 2x+1 = 7.`,
     )
-  const texts = roots.map(symbolicText)
-  const tex = roots.map((root, i) =>
+  const shown = roots.map(roundedRoot)
+  const texts = shown.map(symbolicText)
+  const tex = shown.map((root, i) =>
     symbolicTexOf({ symbolic: texts[i], latex: root.latex, numeric: '' }),
   )
   if (texts.length === 1)
@@ -897,10 +899,10 @@ function solutionFor(
         inputTex,
         kind: 'eq',
         numeric: '',
-        // a single root can also be stored as the unknown's value
+        // a single root can also be stored as the unknown's value, with every digit it has
         define:
           store && storable(l, r, v, roots[0])
-            ? { name: v, expr: str(parse(texts[0])) }
+            ? { name: v, expr: str(parse(symbolicText(roots[0]))) }
             : undefined,
         symbolic: `${v} = ${texts[0]}`,
         symbolicTex: `${v} = ${tex[0]}`,

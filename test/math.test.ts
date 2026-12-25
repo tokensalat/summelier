@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Unit } from 'mathjs'
 import { evaluate, parse } from '../src/math.ts'
-import { formatUnit, formatValue, isSingleLetterUnit, unitNameOf } from '../src/math.ts'
+import { formatUnit, formatValue, isSingleLetterUnit, numberText, unitNameOf } from '../src/math.ts'
 
 test('@ may start a name, so 3 @m parses as a product of 3 and the metre', () => {
   assert.equal(parse('3 @m').toString(), '3 @m')
@@ -67,4 +67,49 @@ test('a plain list joins its items with commas, as String does', () => {
 test('a plain number or text is printed as String prints it', () => {
   assert.equal(formatValue(2.5), '2.5')
   assert.equal(formatValue(evaluate('2 + 3i')), '2 + 3i')
+})
+
+test('a number is rounded to the significant digits asked for, with no trailing zeros', () => {
+  assert.equal(numberText(0.30000000000000004, 14), '0.3')
+  assert.equal(numberText(3.3000000000000003, 12), '3.3')
+  assert.equal(numberText(Math.SQRT2, 14), '1.4142135623731')
+  assert.equal(numberText(1.1428571428571428, 12), '1.14285714286')
+  assert.equal(numberText(-2.5000000000000004, 12), '-2.5')
+})
+
+test('a number too large for its digits keeps its magnitude in exponent form, with no zeros taken off it', () => {
+  assert.equal(numberText(2 ** 100, 14), '1.2676506002282e+30')
+  assert.equal(numberText(Number('7.257415615307998e306'), 12), '7.25741561531e+306')
+  assert.equal(numberText(115985864521422180000, 12), '1.15985864521e+20')
+  assert.equal(numberText(12345678901234.75, 14), '1.2345678901235e+13')
+})
+
+test('a number below the point keeps its exponent, as in 1.2e-7', () => {
+  assert.equal(numberText(4.500000000000001e-12, 12), '4.5e-12')
+  assert.equal(numberText(1.2e-7, 12), '1.2e-7')
+  assert.equal(numberText(-1.2e-7, 12), '-1.2e-7')
+})
+
+test('a number with a point and fewer integer digits than its digits keeps a decimal', () => {
+  assert.equal(numberText(1234567890123.75, 14), '1234567890123.8')
+})
+
+test('an integer is exact and kept whole, and so is a value its digits do not change', () => {
+  assert.equal(numberText(9007199254740991, 12), '9007199254740991')
+  assert.equal(numberText(12345678901230, 14), '12345678901230')
+  assert.equal(numberText(0, 12), '0')
+  assert.equal(numberText(1.5e20, 14), '150000000000000000000')
+  assert.equal(numberText(1e21, 12), '1e+21')
+})
+
+test('a value to be shown rounds its decimals wherever they are: lists, matrices, units and complex numbers', () => {
+  assert.equal(formatValue(evaluate('[0.1+0.2, 1]')), '[0.3, 1]')
+  assert.equal(formatValue(evaluate('(0.1+0.2) @m')), '0.3 @m')
+  assert.equal(formatValue(evaluate('5 km/@h in @m/@s')), '1.3888888888889 @m / @s')
+  assert.equal(formatValue(evaluate('(-8)^(1/3)')), '1 + 1.7320508075689i')
+})
+
+test('a complex value rounds its real and imaginary parts apart, so a small imaginary part stays', () => {
+  assert.equal(formatValue(evaluate('1e14 + 0.3i')), '100000000000000 + 0.3i')
+  assert.equal(formatValue(evaluate('[1e14+0.3i, 2]')), '[100000000000000 + 0.3i, 2]')
 })

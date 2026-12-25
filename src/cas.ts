@@ -5,6 +5,9 @@ import {
   isFunctionNode,
   isOperatorNode,
   isSymbolNode,
+  numberText,
+  RESULT_DIGITS,
+  roundNumber,
 } from './math.ts'
 import type { MathNode } from 'mathjs'
 import { isEvaluable, mathText, unquoteNames } from './mathtext.ts'
@@ -388,10 +391,32 @@ function definiteHolds(
   return quadrature !== undefined && agrees(exact, quadrature, VALUE_TOLERANCE)
 }
 
+// the approximation beside an exact result shows fewer digits, as the exact text is the answer
+const APPROXIMATE_DIGITS = 12
+
 const numericText = (value: Expression): string => {
   if (value.unknowns.length) return ''
   const { re, im } = value.N()
-  return im === 0 ? String(re) : ''
+  return im === 0 ? numberText(re, APPROXIMATE_DIGITS) : ''
+}
+
+/**
+ * A root with each non-integer double in it rounded to RESULT_DIGITS. A whole number is kept, since
+ * Compute Engine writes exact integers as plain numbers too; exact parts such as fractions stay as they are.
+ */
+function roundedJson(json: MathJsonExpression): MathJsonExpression {
+  if (typeof json === 'number')
+    return Number.isInteger(json) ? json : roundNumber(json, RESULT_DIGITS)
+  if (!Array.isArray(json)) return json
+  const [head, ...args] = json
+  const rounded = args.map(roundedJson)
+  return rounded.every((arg, i) => arg === args[i]) ? json : [head, ...rounded]
+}
+
+/** The root as shown: its doubles rounded, so a root of a cubic is short; the root itself is kept. */
+export function roundedRoot(root: Expression): Expression {
+  const json = roundedJson(root.json)
+  return json === root.json ? root : engine.expr(json)
 }
 
 /**
