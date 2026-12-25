@@ -902,7 +902,7 @@ nav button span {
   left: 0.4rem;
   z-index: 2;
   box-sizing: border-box; /* the padding counts inside max-width, so the text cannot run into the zoom group */
-  max-width: calc(100% - 12rem);
+  max-width: calc(100% - 14.5rem);
   margin: 0;
   padding: 0.25rem 0.5rem;
   border-radius: var(--radius);
@@ -1078,7 +1078,7 @@ nav button span {
   gap: 0.4rem;
 }
 
-/* the step sits in the bottom-right column above the zoom group (2.75rem tall on touch), clear of the x-axis labels and the bottom-left message */
+/* the x step sits in the bottom-right column above the zoom group (2.75rem tall on touch), clear of the x-axis labels and the bottom-left message */
 .plot > .x-step {
   position: absolute;
   left: auto; /* the global label rule parks labels off screen with a left offset */
@@ -1094,6 +1094,89 @@ nav button span {
   background: var(--panel);
   color: var(--dim);
   font-size: 0.8rem;
+}
+
+/* the Show disclosure is a square eye icon at the end of the zoom row, styled like its buttons */
+.show {
+  position: relative;
+  color: var(--dim);
+  font-size: 0.8rem;
+}
+
+.show > summary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.9rem;
+  height: 1.9rem;
+  border-radius: var(--radius);
+  background: var(--mint);
+  color: var(--mint-ink);
+  cursor: pointer;
+  list-style: none;
+}
+
+.show > summary::-webkit-details-marker {
+  display: none;
+}
+
+/* the summary and each switch show a keyboard focus ring, in the ink colour the rest of the graph uses */
+.show > summary:focus-visible {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: 2px;
+}
+
+/* open, the switches are one row ending just left of the eye, so the eye stays uncovered and tappable */
+.show-switches {
+  position: absolute;
+  right: calc(100% + 0.3rem);
+  bottom: 0;
+  display: flex;
+  gap: 0.25rem;
+  padding: 0.15rem 0.2rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  white-space: nowrap;
+}
+
+.show:not([open]) > .show-switches {
+  display: none;
+}
+
+/* an open Show panel lifts the zoom row over the point label */
+.zoom:has(> .show[open]) {
+  z-index: 4;
+}
+
+/* the global label rule parks labels off screen, so each switch lays out as a chip again */
+.show label {
+  position: static;
+  left: auto;
+  display: flex;
+  align-items: center;
+  gap: 0.2rem;
+  padding: 0.2rem 0.35rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.show label:has(input:checked) {
+  background: var(--mint);
+  color: var(--mint-ink);
+}
+
+/* the global input rule pads and stretches every field; a checkbox needs none of that */
+.show input[type='checkbox'] {
+  flex: none;
+  margin: 0;
+  padding: 0;
+}
+
+.show label:has(input:focus-visible) {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: 2px;
 }
 
 .step-select {
@@ -1335,6 +1418,23 @@ nav button span {
     min-height: 2.75rem;
   }
 
+  /* the Show icon and the switches keep a 44px tap area */
+  .show > summary {
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+
+  .show label {
+    min-height: 2.75rem;
+  }
+
+  /* the Show icon widens the zoom group on touch, so the message lifts level with the x step, clear of the group */
+  :root:not([data-short]) .plot > .soon,
+  :root:not([data-short]) .plot > .bad {
+    bottom: 4.9rem;
+    max-width: calc(100% - 12rem);
+  }
+
   /* a field under 16px makes iOS zoom in on focus */
   .plot .point-x input,
   .step-select {
@@ -1433,10 +1533,17 @@ nav button span {
 }
 
 /* short viewport: the zoom buttons would cover the curve remove buttons; pinch and wheel still zoom.
-   Reset stays, moved to the top right beside the curve list */
+   Reset stays, moved to the top right beside the curve list. The zoom row spans the plot so the open
+   Show switches can take its bottom edge; only its children take pointer events, so the canvas still gets the rest */
 :root[data-short] .zoom {
   top: 0.4rem;
-  bottom: auto;
+  bottom: 0.4rem;
+  align-items: flex-start;
+  pointer-events: none;
+}
+
+:root[data-short] .zoom > * {
+  pointer-events: auto;
 }
 
 :root[data-short] .zoom [aria-label^='Zoom'] {
@@ -1450,6 +1557,11 @@ nav button span {
 }
 
 :root[data-short] .step-select {
+  min-height: 0;
+}
+
+/* the plot is too short for touch-height switches, so they match the step select */
+:root[data-short] .show label {
   min-height: 0;
 }
 

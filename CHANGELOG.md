@@ -1,3 +1,9 @@
+## Switch graph details on and off (#52)
+
+- A Show control on the Graph tab turns the marked points, the tangent line and the shading of integrals on and off, each on its own. All are on by default, and the choice is remembered.
+- With the points off, nothing is marked, a tap on a zero places an ordinary point, and Shift+Left and Shift+Right do nothing. A selected point becomes an ordinary point, named by its curve, when the points go off.
+- With the tangent off, the line is not drawn, and the slope still shows in the point's label. With the shading off, the areas are not drawn, and they come back as they were when it is turned on again.
+
 ## Integral areas and solve roots on the graph (#51)
 
 - Plotting a definite integral from the Calc tab shades the area between its curve and the x axis, from the lower to the upper bound, in the curve's colour and translucent so the grid shows through. Reversed bounds shade the same region, and infinite bounds shade to the edge of the view.

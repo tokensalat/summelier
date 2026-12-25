@@ -173,13 +173,18 @@ const isInside = (inner: Box, outer: Box) =>
 async function visibleOverlays(page: Page): Promise<Record<string, Box>> {
   const candidates: Record<string, Locator> = {
     curves: page.locator('.curves'),
-    zoom: page.locator('.zoom'),
+    zoom: page.locator('.zoom button'),
+    show: page.locator('.zoom .show > summary'),
     message: page.locator('.plot > .bad, .plot > .soon'),
     label: page.locator('.plot > .point-label'),
   }
   const overlays: Record<string, Box> = {}
   for (const [name, locator] of Object.entries(candidates)) {
-    if (await locator.isVisible()) overlays[name] = await boxOf(locator)
+    const found = await locator.all()
+    for (const [index, element] of found.entries()) {
+      if (await element.isVisible())
+        overlays[found.length > 1 ? `${name} ${index + 1}` : name] = await boxOf(element)
+    }
   }
   return overlays
 }
@@ -247,7 +252,7 @@ for (const [name, size] of Object.entries(TIGHT_SIZES)) {
 
   test(`at ${name} an error sits at the bottom of the plot above the overlays`, async ({
     page,
-  }) => {
+  }, testInfo) => {
     await page.setViewportSize(size)
     await openGraphWith(page, [...THREE_CURVES, 'f(x) = ('])
 
@@ -255,7 +260,17 @@ for (const [name, size] of Object.entries(TIGHT_SIZES)) {
     await expect(message).toBeVisible()
     const plot = await boxOf(page.locator('.plot'))
     const box = await boxOf(message)
-    expect(plot.y + plot.height - (box.y + box.height)).toBeLessThanOrEqual(16)
+    const bottomGap = plot.y + plot.height - (box.y + box.height)
+    // a touch phone's Show icon widens the zoom group over the bottom edge, so the message lifts level with the x step
+    const short = await page.evaluate(() => document.documentElement.hasAttribute('data-short'))
+    if (isTouch(testInfo) && !short) {
+      const step = await boxOf(page.locator('.plot > .x-step'))
+      expect(
+        Math.abs(plot.y + plot.height - (step.y + step.height) - bottomGap),
+      ).toBeLessThanOrEqual(2)
+    } else {
+      expect(bottomGap).toBeLessThanOrEqual(16)
+    }
     await expect(message).toHaveCSS('pointer-events', 'none')
 
     const messageZ = await message.evaluate((el) => Number(getComputedStyle(el).zIndex))
@@ -506,12 +521,12 @@ test('the graph canvas shows a focus ring when focused from the keyboard', async
   await expect(canvas).toHaveCSS('outline-width', '2px')
 })
 
-// the marker sits on f(x) = x^2 - 2 at a given height from the top of the canvas, so the tap can reach high and low;
-// the left branch keeps the tap clear of the zoom group at the bottom right
-const SHIFTED_CURVE = 'f(x) = x^2 - 2'
+// the marker sits on f(x) = (x+1.5)^2 - 2 at a given height from the top of the canvas, so the tap can reach high and low;
+// the left branch, shifted 1.5 units left, keeps the tap clear of the zoom group, now wider with the Show icon
+const SHIFTED_CURVE = 'f(x) = (x+1.5)^2 - 2'
 const curveAtScreenY = (screenY: number, canvasHeight: number): Point => {
   const y = (canvasHeight / 2 - screenY) / PX_PER_UNIT
-  return { x: -Math.sqrt(y + 2), y }
+  return { x: -1.5 - Math.sqrt(y + 2), y }
 }
 
 const covers = (box: Box, point: Point) =>
@@ -557,9 +572,85 @@ for (const [name, size] of [
         await expectInside(label, page.locator('.plot'))
         if (!cramped) await expectLabelClearOfStep(page)
         const reading = await readingOf(page)
-        const marker = await toPage(page, { x: reading.x, y: reading.x ** 2 - 2 })
+        const marker = await toPage(page, { x: reading.x, y: (reading.x + 1.5) ** 2 - 2 })
         expect(covers(await boxOf(label), marker), 'label covers the marker').toBe(false)
       })
     }
   }
 }
+
+// the Show switches are reached with a tap on touch and a click elsewhere, the same way a finger or mouse would
+async function pressControl(locator: Locator, testInfo: TestInfo) {
+  if (isTouch(testInfo)) await locator.tap()
+  else await locator.click()
+}
+
+test('at 360x640 with three curves and sliders each Show switch can be tapped', async ({
+  page,
+}, testInfo) => {
+  await page.setViewportSize({ width: 360, height: 640 })
+  await openGraphWith(page, THREE_CURVES)
+
+  await pressControl(page.locator('.zoom .show > summary'), testInfo)
+  const switches = page.locator('.show-switches')
+  await expect(switches).toBeVisible()
+  await expectInside(switches, page.locator('.plot'))
+
+  for (const name of ['Points', 'Tangent', 'Areas']) {
+    const checkbox = page.getByRole('checkbox', { name })
+    const wasChecked = await checkbox.isChecked()
+    await pressControl(checkbox, testInfo)
+    await expect(checkbox).toBeChecked({ checked: !wasChecked })
+  }
+  await expectOverlaysApart(page)
+})
+
+const SHOW_SIZES = {
+  'phone 360x640': { width: 360, height: 640 },
+  'short phone 390x400': { width: 390, height: 400 },
+  'desktop 1280x800': { width: 1280, height: 800 },
+} as const
+
+for (const [name, size] of Object.entries(SHOW_SIZES)) {
+  test(`at ${name} the open Show panel sits inside the plot and left of the eye`, async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize(size)
+    await openGraphWith(page, THREE_CURVES)
+
+    const eye = page.locator('.zoom .show > summary')
+    await pressControl(eye, testInfo)
+    await expect(page.locator('.show-switches')).toBeVisible()
+
+    const switches = await boxOf(page.locator('.show-switches'))
+    const eyeBox = await boxOf(eye)
+    expect(isInside(switches, await boxOf(page.locator('.plot'))), 'panel leaves the plot').toBe(
+      true,
+    )
+    expect(intersects(switches, eyeBox), 'panel covers the eye').toBe(false)
+    expect(switches.x + switches.width).toBeLessThanOrEqual(eyeBox.x)
+  })
+}
+
+test('at 360x640 tapping the eye again closes the panel without changing a switch', async ({
+  page,
+}, testInfo) => {
+  await page.setViewportSize({ width: 360, height: 640 })
+  await openGraphWith(page, THREE_CURVES)
+
+  // read from the DOM: a closed panel hides its checkboxes from the accessibility tree
+  const switchStates = () =>
+    page
+      .locator('.show input[type="checkbox"]')
+      .evaluateAll((inputs) => inputs.map((input) => (input as HTMLInputElement).checked))
+
+  const eye = page.locator('.zoom .show > summary')
+  await pressControl(eye, testInfo)
+  const before = await switchStates()
+  expect(before).toHaveLength(3)
+
+  await pressControl(eye, testInfo)
+
+  await expect(page.locator('.show-switches')).toBeHidden()
+  expect(await switchStates()).toEqual(before)
+})

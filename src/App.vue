@@ -769,6 +769,8 @@ Graph:
   between them, for its x and y.
   A definite integral's area is
   shaded under its curve.
+  Show, on the plot, hides the
+  points, tangent and shading.
 
 Keys:
   Enter             run (Shift+Enter: new line)

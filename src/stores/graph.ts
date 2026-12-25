@@ -32,6 +32,27 @@ export interface Plotted {
 const isStrings = (v: unknown): v is string[] =>
   Array.isArray(v) && v.every((s) => typeof s === 'string')
 
+/** The details the Show switches can hide; each is shown unless it was saved as off. */
+export interface Details {
+  /** the zeros, extrema and intersections marked on the graph */
+  points: boolean
+  /** the tangent through a selected point */
+  tangent: boolean
+  /** the area shaded under an integral */
+  areas: boolean
+}
+
+/** Only an explicit false hides a detail, so a save from before the switches shows them all. */
+const detailsFrom = (value: unknown): Details => {
+  const saved: Partial<Record<keyof Details, unknown>> =
+    typeof value === 'object' && value !== null ? value : {}
+  return {
+    points: saved.points !== false,
+    tangent: saved.tangent !== false,
+    areas: saved.areas !== false,
+  }
+}
+
 /** A saved curve keeps its shade only when the shade is well formed. */
 const restoredCurve = (c: Plotted): Plotted =>
   isInterval(c.area) ? c : { src: c.src, color: c.color }
@@ -47,9 +68,10 @@ function load() {
       curves: curves as Plotted[],
       history: isStrings(raw?.history) ? raw.history : [],
       step,
+      details: detailsFrom(raw?.details),
     }
   } catch {
-    return { curves: [], history: [], step: 'auto' as const } // unreadable save: start fresh
+    return { curves: [], history: [], step: 'auto' as const, details: detailsFrom(undefined) } // unreadable save: start fresh
   }
 }
 
@@ -60,6 +82,7 @@ export const useGraphStore = defineStore('graph', () => {
   const curves = ref<Plotted[]>(saved.curves)
   const history = ref<string[]>(saved.history)
   const step = ref<StepChoice>(saved.step)
+  const details = ref<Details>(saved.details)
   /** Why the last input didn't plot, if it didn't. */
   const error = ref('')
   /** Points the graph should bring into view, from a solve's plot; cleared once the view has moved to them. */
@@ -146,13 +169,14 @@ export const useGraphStore = defineStore('graph', () => {
   const clear = () => (curves.value = [])
 
   watch(
-    [curves, history, step],
+    [curves, history, step, details],
     () => {
       try {
         const state = {
           curves: curves.value,
           history: history.value.slice(-MAX_HISTORY),
           step: step.value,
+          details: details.value,
         }
         localStorage.setItem(KEY, JSON.stringify(state))
       } catch {
@@ -162,5 +186,17 @@ export const useGraphStore = defineStore('graph', () => {
     { deep: true },
   )
 
-  return { curves, history, step, error, reveal, clearReveal, submit, plotResult, remove, clear }
+  return {
+    curves,
+    history,
+    step,
+    details,
+    error,
+    reveal,
+    clearReveal,
+    submit,
+    plotResult,
+    remove,
+    clear,
+  }
 })

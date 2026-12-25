@@ -461,7 +461,14 @@ test('the turning point of a parabola with a steep slope is smooth, with slope z
 
 test('noise far below the view scale reads as zero, and x keeps the zoom decimals only', () => {
   const noise = { name: 'f', x: 2.78e-17, y: -1.89e-15, slope: -1.89e-15 }
-  assert.equal(traceReadout(noise, 0.025), 'f: x = 0, y = 0, slope = -1.89e-15')
+  assert.equal(traceReadout(noise, 0.025), 'f: x = 0, y = 0, slope = 0')
+})
+
+test('a slope within the measuring step reads as zero, whichever way the sign falls', () => {
+  const near = { name: 'f', x: 1, y: 1, slope: -1.48e-8 }
+  assert.equal(traceFields(near, 0.025).slope, '0')
+  assert.equal(traceFields({ ...near, slope: 1.48e-8 }, 0.025).slope, '0')
+  assert.equal(traceReadout(near, 0.025), 'f: x = 1, y = 1, slope = 0')
 })
 
 test('a slope is shown at a zoom far out, where a pixel is too coarse to show its y', () => {
