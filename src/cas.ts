@@ -128,18 +128,24 @@ function mask(
     .join('')
 }
 
-/** What each character is: a comment runs to its line break, a string to the quote that closes it. */
-function kindsOf(input: string, opensString: (open: number) => boolean): Kind[] {
+/**
+ * What each character is: a comment runs to its line break, a string to the quote that closes it. A line break
+ * outside brackets ends the value before it, so a quote on the next line is not a transpose of that value.
+ */
+export function kindsOf(input: string, opensString: (open: number) => boolean): Kind[] {
   const kinds: Kind[] = input.split('').map((): Kind => 'code')
   let quote: string | undefined
   let inComment = false
+  let depth = 0
   // the last character outside a string, which says whether a quote opens a string or is transpose
   let previous = ''
   for (let i = 0; i < input.length; i++) {
     const c = input[i]
     if (inComment) {
-      if (c === '\n') inComment = false
-      else kinds[i] = 'comment'
+      if (c === '\n') {
+        inComment = false
+        if (depth === 0) previous = ''
+      } else kinds[i] = 'comment'
     } else if (quote !== undefined) {
       kinds[i] = 'string'
       if (c === '\\' && i + 1 < input.length) kinds[++i] = 'string'
@@ -153,7 +159,12 @@ function kindsOf(input: string, opensString: (open: number) => boolean): Kind[] 
     } else if (opensQuote(c, previous) && opensString(i)) {
       quote = c
       kinds[i] = 'string'
-    } else if (c.trim()) previous = c
+    } else {
+      if (c === '\n' && depth === 0) previous = ''
+      else if (c.trim()) previous = c
+      if (OPENERS.includes(c)) depth++
+      else if (CLOSERS.includes(c)) depth = Math.max(0, depth - 1)
+    }
   }
   return kinds
 }

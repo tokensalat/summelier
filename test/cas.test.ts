@@ -669,3 +669,12 @@ test('a transpose after factorial, percent, a decimal point or a letter beyond A
     assert.equal(maskCode(`${value} # c`), `${value} ` + ' '.repeat(3), value)
   }
 })
+
+test('a line break at the top level ends the value before it, so a quote after it opens a string', () => {
+  assert.equal(maskCode("1\n'a;b'"), '1\n     ')
+  assert.equal(maskCode("1 # c\n'a;b'"), '1' + ' '.repeat(4) + '\n     ')
+})
+
+test('a line break inside brackets keeps the value before it, so a quote after it is transpose', () => {
+  assert.equal(maskCode("(A\n'a;b')"), "(A\n'a;b')")
+})

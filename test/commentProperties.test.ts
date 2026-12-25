@@ -15,7 +15,7 @@ import type { Angle } from '../src/degrees.ts'
 import { plan } from '../src/graph.ts'
 import { inputInsert } from '../src/recall.ts'
 import { maskComments } from '../src/cas.ts'
-import { preview } from '../src/preview.ts'
+import { owedClosers, preview } from '../src/preview.ts'
 
 // one fixed seed, so every run generates the same inputs
 const SEED = 20261225
@@ -517,4 +517,29 @@ test('a recalled body pasted before code keeps that code outside any comment', (
 test('the reported comment cases keep their error positions', () => {
   assert.equal((outcomeOf('2+ # c') as Failure).pos, (outcomeOf('2+') as Failure).pos)
   assert.equal((outcomeOf('2+ # c') as Failure).pos, 2)
+})
+
+test('a single-quoted statement after a line that ends a value stays whole, with or without a comment', () => {
+  fc.assert(
+    fc.property(
+      fc.oneof(expression, transpose),
+      fc.option(commentText, { nil: undefined }),
+      quotedText,
+      (line, comment, text) => {
+        const first = comment === undefined ? line : `${line} #${comment}`
+        const quoted = `'${text}'`
+        assert.deepEqual(splitStatements(`${first}\n${quoted}`), [first.trim(), quoted], first)
+      },
+    ),
+    { seed: SEED, numRuns: RUNS },
+  )
+})
+
+test('a balanced line before a line break and a quoted string owes no closer', () => {
+  fc.assert(
+    fc.property(expression, (line) => {
+      assert.deepEqual(owedClosers(`${line}\n'a(b'`), owedClosers(line), line)
+    }),
+    { seed: SEED, numRuns: RUNS },
+  )
 })
