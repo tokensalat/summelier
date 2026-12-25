@@ -60,6 +60,31 @@ test('a matrix of units writes @ on each single-letter unit, in brackets as math
   assert.equal(formatValue(evaluate('[[1 @m], [2 cm]]')), '[[1 @m], [2 cm]]')
 })
 
+test('a math.js record prints its fields in braces, each as math.js writes it', () => {
+  assert.equal(
+    formatValue(evaluate('lup([[1,2],[3,4]])')),
+    '{L: [[1, 0], [0.33333333333333, 1]], U: [[3, 4], [0, 0.66666666666667]], p: [1, 0]}',
+  )
+})
+
+test('a record printed by formatValue evaluates back to the same text', () => {
+  const text = formatValue(evaluate('lup([[1,2],[3,4]])'))
+  assert.equal(formatValue(evaluate(text)), text)
+})
+
+test('a plain list of records is bracketed, so its text reads back as input', () => {
+  const text = formatValue(evaluate('eigs([2,1;1,2]).eigenvectors'))
+  assert.ok(text.startsWith('[{value: 1, vector: ['), text)
+  assert.ok(text.endsWith('}]'), text)
+  assert.equal(formatValue(evaluate(text)), text)
+})
+
+test('a record key that is not a plain name is quoted, so it reads back', () => {
+  const text = formatValue(evaluate('{"a b": 1, c: 2}'))
+  assert.equal(text, '{"a b": 1, c: 2}')
+  assert.equal(formatValue(evaluate(text)), text)
+})
+
 test('a plain list joins its items with commas, as String does', () => {
   assert.equal(formatValue(evaluate('size([1,2;3,4])')), '2,2')
 })

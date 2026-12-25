@@ -108,17 +108,40 @@ const scalarText = (value: unknown): string => {
   return String(value)
 }
 
-/** A matrix, or a list nested in one, with each row in brackets as math.js writes it. */
-const bracketed = (value: unknown): string =>
-  Array.isArray(value) ? `[${value.map(bracketed).join(', ')}]` : scalarText(value)
+/** A math.js record such as the result of eigs: a plain object whose fields are its values. */
+export const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && Object.getPrototypeOf(value) === Object.prototype
+
+const PLAIN_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/
+
+/** A record's fields as `name: value`, leaving out its functions, as math.js reads a record back. */
+const fieldsText = (record: Record<string, unknown>): string =>
+  Object.entries(record)
+    .filter(([, field]) => typeof field !== 'function')
+    .map(
+      ([name, field]) =>
+        `${PLAIN_NAME.test(name) ? name : JSON.stringify(name)}: ${bracketed(field)}`,
+    )
+    .join(', ')
+
+/** A matrix, a list or a record nested in one, with each row in brackets as math.js writes it. */
+const bracketed = (value: unknown): string => {
+  if (isMatrix(value)) return bracketed(value.toArray())
+  if (Array.isArray(value)) return `[${value.map(bracketed).join(', ')}]`
+  if (isRecord(value)) return `{${fieldsText(value)}}`
+  return scalarText(value)
+}
 
 /**
  * A value as text, with units keeping their @ wherever they sit. A matrix is bracketed; a plain list
  * joins its items with commas, as String does, so a list that math.js cannot read back stays so.
- * Numbers are written to RESULT_DIGITS significant digits, so float noise is not shown.
+ * A record is braced, with each field as math.js writes it. Numbers are written to RESULT_DIGITS
+ * significant digits, so float noise is not shown.
  */
 export function formatValue(value: unknown): string {
-  if (isMatrix(value)) return bracketed(value.toArray())
-  if (Array.isArray(value)) return value.map(formatValue).join(',')
+  if (isMatrix(value) || isRecord(value)) return bracketed(value)
+  // a list of records is bracketed, as a list of numbers is not, so its text reads back as a list
+  if (Array.isArray(value))
+    return value.some(isRecord) ? bracketed(value) : value.map(formatValue).join(',')
   return scalarText(value)
 }

@@ -372,9 +372,9 @@ function describeWithMathJs(node: MathNode, inputTex: string, bound: Bound): Res
     return echo(node, inputTex, bound)
   }
   const numeric = formatValue(value)
-  // an object or a list of lists prints as text math.js cannot read back, so the input stands in
-  if (!parses(numeric) || numeric.includes('[object '))
-    return { ...echo(node, inputTex, bound), numeric }
+  // a value with no text math.js can read back shows nothing, never [object Object]
+  if (numeric.includes('[object ')) return echo(node, inputTex, bound)
+  if (!parses(numeric)) return { ...echo(node, inputTex, bound), numeric }
   return {
     inputTex,
     numeric,
@@ -1875,6 +1875,11 @@ const parses = (src: string) => {
   }
 }
 
+/** A numeric that math.js printed as an object was saved before that was blanked, so it shows nothing. */
+function withoutObjectNumeric(entry: Entry): Entry {
+  return entry.numeric.includes('[object ') ? { ...entry, numeric: '' } : entry
+}
+
 /**
  * An entry keeps its result when its saved plot is malformed; only the plot and what it shows are dropped.
  * The shade and the roots are kept only with a plot, and each only when it is well formed.
@@ -1899,7 +1904,9 @@ export const STATE_VERSION = 2
 export function restore(raw: unknown): { history: Entry[]; vars: Vars; migrated: boolean } {
   const { history, vars } = isObj(raw) ? raw : {}
   const kept = {
-    history: Array.isArray(history) ? history.filter(isEntry).map(withSavedPlot) : [],
+    history: Array.isArray(history)
+      ? history.filter(isEntry).map(withoutObjectNumeric).map(withSavedPlot)
+      : [],
     vars: Object.fromEntries(
       Object.entries(isObj(vars) && !Array.isArray(vars) ? vars : {}).filter(
         (kv): kv is [string, string] => isStr(kv[1]) && parses(kv[1]),

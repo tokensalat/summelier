@@ -9,7 +9,7 @@ import {
   typesetInput,
   withAns,
 } from '../src/engine.ts'
-import { evaluate } from '../src/math.ts'
+import { evaluate, formatValue } from '../src/math.ts'
 import { parsesTex } from '../src/tex.ts'
 
 test('definitions are stored and used by later input', () => {
@@ -571,7 +571,11 @@ test('an unknown function inside a list keeps the symbolic form and does not thr
 
 test('a result math.js cannot write as an expression shows the input instead', () => {
   assert.equal(calculate('size([1,2;3,4])', {}).symbolic, 'size([[1, 2], [3, 4]])')
-  assert.equal(calculate('lup([1,2;3,4])', {}).symbolic, 'lup([[1, 2], [3, 4]])')
+})
+
+test('a record result is written as its own text, not the input', () => {
+  const r = calculate('lup([1,2;3,4])', {})
+  assert.equal(r.symbolic, r.numeric)
 })
 
 test('a scaled quadratic keeps both roots and stores neither', () => {
@@ -617,7 +621,38 @@ test('a result math.js cannot print as an expression keeps its numeric text', ()
 test('an object result never shows as [object Object] in the symbolic form', () => {
   const r = calculate('eigs([1,2;3,4])', {})
   assert.ok(!r.symbolic.includes('[object'), r.symbolic)
-  assert.equal(r.symbolic, 'eigs([[1, 2], [3, 4]])')
+  assert.ok(r.symbolic.startsWith('{values: ['), r.symbolic)
+})
+
+test('eigs shows its eigenvalues and eigenvectors as text that reads back', () => {
+  const r = calculate('eigs([2,1;1,2])', {})
+  assert.ok(r.numeric.startsWith('{values: [1, 3], eigenvectors: ['), r.numeric)
+  assert.ok(!r.numeric.includes('[object'), r.numeric)
+  assert.equal(formatValue(evaluate(r.numeric)), r.numeric)
+})
+
+test('every math.js function that returns a record shows text that reads back', () => {
+  const calls = [
+    'eigs([2,1;1,2])',
+    'lup([2,1;1,2])',
+    'qr([2,1;1,2])',
+    'schur([2,1;1,2])',
+    'slu(sparse([4,2;2,3]), 1, 0.001)',
+  ]
+  for (const input of calls) {
+    const r = calculate(input, {})
+    assert.ok(r.numeric !== '' && !r.numeric.includes('[object'), `${input}: ${r.numeric}`)
+    assert.equal(formatValue(evaluate(r.numeric)), r.numeric, input)
+    if (r.ans) assert.doesNotThrow(() => evaluate(r.ans ?? ''), input)
+  }
+})
+
+test('eigs typesets its record as labelled matrices, with no separate numeric chip', () => {
+  const r = calculate('eigs([2,1;1,2])', {})
+  assert.equal(r.symbolic, r.numeric)
+  assert.notEqual(r.symbolicTex, r.inputTex)
+  assert.ok(r.symbolicTex.includes('\\begin{bmatrix}'), r.symbolicTex)
+  assert.ok(r.symbolicTex.includes('\\mathbf{values:}'), r.symbolicTex)
 })
 
 test('a root behind a large constant is stored when it is the only root', () => {
@@ -684,6 +719,12 @@ test('repeated ans*ans keeps the stored text short for plain numbers', () => {
   let ans = '2'
   for (let i = 0; i < 6; i++) ans = calculate('ans*ans', withAns({}, ans)).ans ?? ''
   assert.ok(ans.length < 40, ans)
+})
+
+test('restore blanks a stored numeric that math.js printed as an object', () => {
+  const entry = { input: '2+4', ...calculate('2+4', {}) }
+  const stored = { ...entry, numeric: '{a: [object Object]}' }
+  assert.deepEqual(restore({ history: [stored] }).history, [{ ...entry, numeric: '' }])
 })
 
 test('restore drops an ans that is not math.js text', () => {
