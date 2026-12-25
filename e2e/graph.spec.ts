@@ -526,6 +526,38 @@ test('the graph canvas shows a focus ring when focused from the keyboard', async
   await expect(canvas).toHaveCSS('outline-width', '2px')
 })
 
+test('on a short viewport the keyboard focus ring of the graph canvas is not clipped by the panel', async ({
+  page,
+}) => {
+  await page.setViewportSize(IPHONE_KEYBOARD)
+  await openGraphWith(page, ['f(x) = x^2'])
+  const canvas = page.locator('.plot canvas')
+  await canvas.focus()
+  await expect(canvas).toHaveCSS('outline-style', 'solid')
+
+  const ringGrowth = await canvas.evaluate((element) => {
+    const style = getComputedStyle(element)
+    return Math.max(0, parseFloat(style.outlineOffset) + parseFloat(style.outlineWidth))
+  })
+  const box = await boxOf(canvas)
+  const ring: Box = {
+    x: box.x - ringGrowth,
+    y: box.y - ringGrowth,
+    width: box.width + 2 * ringGrowth,
+    height: box.height + 2 * ringGrowth,
+  }
+  const panel = await page.locator('.screen').evaluate((element) => {
+    const rect = element.getBoundingClientRect()
+    return {
+      x: rect.x + element.clientLeft,
+      y: rect.y + element.clientTop,
+      width: element.clientWidth,
+      height: element.clientHeight,
+    }
+  })
+  expect(isInside(ring, panel), 'focus ring is clipped by the panel').toBe(true)
+})
+
 // the marker sits on f(x) = (x+1.5)^2 - 2 at a given height from the top of the canvas, so the tap can reach high and low;
 // the left branch, shifted 1.5 units left, keeps the tap clear of the zoom group, now wider with the Show icon
 const SHIFTED_CURVE = 'f(x) = (x+1.5)^2 - 2'
@@ -563,9 +595,9 @@ for (const [name, size] of [
         await tapAt(page, await toPage(page, world))
 
         const label = page.locator('.plot > .point-label')
-        // known limit: on a touch phone at iPhone 16 size the 174px readout fits no gap between the chips, the step,
-        // the zoom group and the message, so it must cover one of them; it still must not cover the point
-        const cramped = (await isTouch(page)) && name.startsWith('phone')
+        // known limit: on a touch phone at iPhone 16 size with an error shown, the 151px readout (measured) has no gap clear of
+        // the chips, the step, the zoom group and the message, so it covers one of them; it still must not cover the point
+        const cramped = (await isTouch(page)) && name.startsWith('phone') && withError
         if (!cramped) await expectOverlaysApart(page)
         await expect(label).toBeVisible()
         await expectInside(label, page.locator('.plot'))

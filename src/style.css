@@ -981,6 +981,11 @@ nav button span {
   outline-offset: 2px;
 }
 
+/* the short-viewport screen clips overflow, so the ring is drawn inside the canvas edge */
+:root[data-short] .plot canvas:focus-visible {
+  outline-offset: -3px;
+}
+
 /* the point readout: a compact two-row card beside the marker, its left and top set by GraphTab; the panel colour keeps it readable over the curves */
 .plot > .point-label {
   position: absolute;
@@ -1526,7 +1531,7 @@ nav button span {
 }
 
 /* short landscape phone: all 13 keys (12 maths keys and search) fit one row, each as wide as the panel allows */
-@media (pointer: coarse) and (orientation: landscape) and (height <= 500px) {
+@media (pointer: coarse) and (orientation: landscape) and (height <= 500px) and (width >= 640px) {
   .keyrow {
     grid-template-columns: repeat(13, minmax(0, 1fr));
   }

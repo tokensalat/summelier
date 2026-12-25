@@ -1,4 +1,4 @@
-## Graph on small phone screens (#59)
+## Graph on small phone screens (#62)
 
 - With the keyboard open or the phone held sideways, the graph has more room: panel spacing is tighter and the pending key hint stays on one line that scrolls sideways.
 - A phone held sideways shows the maths keys in one row.
