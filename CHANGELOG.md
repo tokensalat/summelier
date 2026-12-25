@@ -1,3 +1,12 @@
+## A name before a bracket is a product (#TBD)
+
+- A name before a bracket is a product when the name is a value, so `x(x+1)` reads as `x*(x+1)` where it showed an internal error text, and `a(a-1)` with `a = 3` gives `6` where it showed `a(2)`.
+- A unit or a constant before a bracket is a product too: `cm(2)`, `pi(2)` and `e(2)`.
+- A number before such a name is a product of all three, so `2x(x+1)` reads as `2x*(x+1)`, and `x(x)^2` is `x*x^2`.
+- A name the calculator reads as a function still calls: `sqrt(4)`, `ln(x)`, `solve(...)`, and a function you define or store, such as `f(5)` with `f` unused.
+- A function definition keeps defining: `y(x) = 2` stays a definition even where `y` is a defined value.
+- A name in a longer name is read whole: `ax(x)` stays a call of `ax`.
+
 ## Exact y at sharp minima and maxima (#72)
 
 - Sharp minima and maxima at short decimals, such as the foot of `1+abs(x-2.5)^(1/5)` at `x = 2.5`, are marked at their exact position and value; other sharp turns are marked as close as floating point allows, where `1+abs(x)^(1/5)` was marked at `1.0085` instead of `1`.
