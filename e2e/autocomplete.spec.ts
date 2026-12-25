@@ -72,17 +72,6 @@ test('Enter submits while suggestions show, and accepts one only after an arrow 
   await expect(entries).toHaveCount(2)
 })
 
-test('Up still browses earlier inputs when no suggestion shows', async ({ page }) => {
-  await page.goto('/')
-  const field = page.getByLabel('Expression')
-  await field.fill('2+3')
-  await field.press('Enter')
-
-  await field.press('ArrowUp')
-
-  await expect(field).toHaveValue('2+3')
-})
-
 test('the Graph tab offers function names but no units', async ({ page }) => {
   await page.goto('/')
   await page.getByRole('tab', { name: 'Graph' }).click()
@@ -149,6 +138,8 @@ test('a history recall shows no suggestions until the user types', async ({ page
 test('Down and Up choose a suggestion while Left and Right move the caret', async ({ page }) => {
   await page.goto('/')
   const field = page.getByLabel('Expression')
+  await field.fill('2+3')
+  await field.press('Enter')
   await field.fill('si')
   const sin = page.getByRole('option', { name: 'sin()', exact: true })
   const sinh = page.getByRole('option', { name: 'sinh()', exact: true })
@@ -160,6 +151,8 @@ test('Down and Up choose a suggestion while Left and Right move the caret', asyn
   await expect(sinh).toHaveAttribute('aria-selected', 'true')
   await field.press('ArrowUp')
   await expect(sin).toHaveAttribute('aria-selected', 'true')
+  // the suggestion took the arrow, so the earlier input did not replace the name
+  await expect(field).toHaveValue('si')
 
   await field.press('ArrowLeft')
   expect(await field.evaluate((el: HTMLTextAreaElement) => el.selectionStart)).toBe(1)

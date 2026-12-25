@@ -39,6 +39,16 @@ test('the installed app opens standalone in the app background colour', async ({
   expect(manifest.display).toBe('standalone')
   expect(manifest.theme_color).toBe('#f7f5fb')
   expect(manifest.background_color).toBe('#f7f5fb')
+  expect(manifest.name).toBe('Summelier')
+  expect(manifest.icons.some((icon: { sizes: string }) => icon.sizes === '512x512')).toBe(true)
+  for (const icon of manifest.icons as { src: string }[]) {
+    const iconResponse = await page.request.get(
+      new URL(icon.src, new URL(href ?? '', page.url())).toString(),
+    )
+    expect(iconResponse.ok(), icon.src).toBe(true)
+    // a missing file falls back to index.html, which is not an image
+    expect(iconResponse.headers()['content-type'], icon.src).toMatch(/^image\//)
+  }
 })
 
 // Chromium only: the CDP override that fakes notches is not available in other engines
