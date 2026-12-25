@@ -181,10 +181,11 @@ function reserveAns(name: string) {
 
 /**
  * A definition cannot take a trigonometric name with _rad or _deg. Checked on the typed input, before degree
- * mode reads it, so the message names it as typed.
+ * mode reads it, so the message names it as typed. Comments and strings are blanked first, so a ';' in them does
+ * not start a statement.
  */
 function reserveTrigNames(input: string) {
-  for (const statement of input.split(';')) {
+  for (const statement of maskCode(input).split(';')) {
     if (!hasEquation(statement)) continue
     const [lhs] = statement.split(EQ)
     const name = functionHead(lhs)?.name ?? /^\s*([A-Za-z_]\w*)\s*$/.exec(lhs)?.[1]
@@ -1922,7 +1923,7 @@ function readAs(input: string, vars: Vars, angle: Angle): TypedText {
 export function ownedNames(input: string, vars: Vars): Owned {
   const names = new Set(Object.keys(vars))
   const functions = new Set(Object.keys(vars).filter((name) => funcOf(vars, name) !== undefined))
-  for (const statement of input.split(';')) {
+  for (const statement of maskCode(input).split(';')) {
     if (!hasEquation(statement)) continue
     const [lhs] = statement.split(EQ)
     const fn = functionHead(lhs)

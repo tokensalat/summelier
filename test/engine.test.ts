@@ -2096,6 +2096,34 @@ test('a variable or function named with a trigonometric _rad or _deg suffix is r
   assert.throws(() => calculate('arcsin_rad = 2', {}), { message: /"arcsin_rad" is reserved/ })
 })
 
+test('a semicolon inside a comment does not start a statement that is checked', () => {
+  const input = 'x in {2, -2} # roots; sin_deg = 3'
+  assert.equal(calculate(input, {}, false, 'rad').symbolic, 'x in {2, -2}')
+})
+
+test('a semicolon inside a string does not start a statement that is checked', () => {
+  const message = (input: string) => {
+    try {
+      calculate(input, {}, false, 'rad')
+      return ''
+    } catch (e) {
+      return (e as Error).message
+    }
+  }
+  assert.doesNotMatch(message('"a;sin_deg = 3"'), /reserved/)
+})
+
+test('a reserved name before a comment still errors', () => {
+  assert.throws(() => calculate('sin_deg = 3 # note', {}, false, 'rad'), {
+    message: /"sin_deg" is reserved/,
+  })
+})
+
+test('a semicolon inside a comment does not make a name owned', () => {
+  const owned = ownedNames('map([30], tan) # a; tan = 2', {})
+  assert.equal(owned.names.has('tan'), false)
+})
+
 test('a degree result with acot reads back with its radian call written _rad', () => {
   assert.equal(calculate('acot(y)', {}, false, 'deg').symbolic, '180acot_rad(y)/pi')
 })
