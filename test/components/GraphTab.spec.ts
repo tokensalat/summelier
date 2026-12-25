@@ -1552,4 +1552,266 @@ describe('Graph tab', () => {
       expect(readoutText()).toMatch(/: x = 0, y = 0/)
     })
   })
+
+  describe('Show switches', () => {
+    // with f(x) = x^2 - 1 the zero at x = 1 is screen (240, 150); with f(x) = x^2 the curve passes (1, 1) at (240, 110)
+    const ZERO: Point = [240, 150]
+    const ON_CURVE: Point = [240, 110]
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 200))
+    const tap = ([x, y]: Point) => {
+      pointer('pointerdown', 1, x, y)
+      pointer('pointerup', 1, x, y)
+    }
+    const pressShift = (key: string) => pressKey(canvas(), { key, shiftKey: true })
+    const enter = () => pressKey(canvas(), { key: 'Enter' })
+    const readout = () => app.wrapper.find('.graph > .plot > .point-label')
+    const readoutText = () => readText(app.wrapper.get('.point-announce').element)
+    const shades = () => drawing.fills.filter((fill) => fill.alpha < 1)
+    const switchFor = (label: string) =>
+      app.wrapper
+        .findAll('.show label')
+        .find((l) => readText(l.element) === label)!
+        .get('input')
+    const setSwitch = async (label: string, on: boolean) => {
+      await switchFor(label).setValue(on)
+      await flushPromises()
+    }
+    const plotIntegral = async (text: string, label: string) => {
+      await app.wrapper.get('[role=tab][aria-label=Calc]').trigger('click')
+      await typeText(app.wrapper, text)
+      pressKey(textarea(app.wrapper), { key: 'Enter' })
+      await flushPromises()
+      await app.wrapper.get(`button[aria-label="${label}"]`).trigger('click')
+      await flushPromises()
+      await openGraph()
+    }
+
+    it('a Show control on the plot holds three checkboxes, all checked on a fresh graph', () => {
+      expect(
+        app.wrapper.get('.graph > .plot > .zoom > .show > summary').attributes('aria-label'),
+      ).toBe('Show on graph')
+      const labels = app.wrapper.findAll('.show label').map((l) => readText(l.element))
+      expect(labels).toEqual(['Points', 'Tangent', 'Areas'])
+      for (const label of labels) {
+        expect(switchFor(label).attributes('type')).toBe('checkbox')
+        expect((switchFor(label).element as HTMLInputElement).checked).toBe(true)
+      }
+    })
+
+    it('unchecking Areas removes the shade, and checking it again brings it back', async () => {
+      await plotIntegral('integrate(x^2, x, 0, 1)', 'Plot x ^ 2')
+      expect(shades()).toHaveLength(1)
+
+      drawing.fills.length = 0
+      await setSwitch('Areas', false)
+      expect(shades()).toHaveLength(0)
+
+      await setSwitch('Areas', true)
+      expect(shades()).toHaveLength(1)
+    })
+
+    it('unchecking Tangent removes the tangent line but keeps the slope in the label', async () => {
+      await enterOnGraph('f(x) = x^2')
+      tap(ON_CURVE)
+      await flushPromises()
+
+      const drawn = await drawnBy(() => setSwitch('Tangent', false))
+
+      expect(drawn.tangents).toHaveLength(0)
+      expect(readText(readout().get('.point-slope').element)).toBe('slope = 2')
+    })
+
+    it('unchecking Points names a selected zero as the curve, not as a zero', async () => {
+      await enterOnGraph('f(x) = x^2 - 1')
+      await settle()
+      tap(ZERO)
+      await flushPromises()
+      expect(readoutText()).toMatch(/^Zero of f: x = 1/)
+
+      await setSwitch('Points', false)
+
+      expect(readText(readout().get('.point-name').element)).toBe('f')
+      expect(readoutText()).toMatch(/^f: x = 1, y = 0/)
+    })
+
+    it('with Points off a tap on a zero places an ordinary point', async () => {
+      await enterOnGraph('f(x) = x^2 - 1')
+      await setSwitch('Points', false)
+      await settle()
+
+      tap(ZERO)
+      await flushPromises()
+
+      expect(readoutText()).toMatch(/^f: x = /)
+      expect(readoutText()).not.toMatch(/Zero/)
+    })
+
+    it('with Points off Shift+Right does not move to a special point', async () => {
+      await enterOnGraph('f(x) = x^2 - 1')
+      await setSwitch('Points', false)
+      await settle()
+      enter()
+      await flushPromises()
+      const before = readoutText()
+
+      pressShift('ArrowRight')
+      await flushPromises()
+
+      expect(readoutText()).toBe(before)
+      expect(readoutText()).not.toMatch(/Zero|Minimum|Maximum/)
+    })
+
+    // with f(x) = -(x - 0.3)^2 + 1 the maximum is at (0.3, 1), screen (212, 110)
+    const PEAK: Point = [212, 110]
+
+    it('with Points off a point left on a smooth maximum still reads slope 0', async () => {
+      await enterOnGraph('f(x) = -(x - 0.3)^2 + 1')
+      await settle()
+      tap(PEAK)
+      await flushPromises()
+
+      await setSwitch('Points', false)
+
+      expect(readoutText()).toBe('f: x = 0.3, y = 1, slope = 0')
+    })
+
+    it('with Points off a maximum point moved by an arrow key reads its own slope', async () => {
+      await enterOnGraph('f(x) = -(x - 0.3)^2 + 1')
+      await settle()
+      tap(PEAK)
+      await flushPromises()
+      await setSwitch('Points', false)
+
+      pressKey(canvas(), { key: 'ArrowLeft' })
+      await flushPromises()
+
+      expect(readoutText()).toBe('f: x = 0.2, y = 0.99, slope = 0.2')
+    })
+
+    it('with Points off redefining the curve gives the point its own slope, not zero', async () => {
+      await enterOnGraph('f(x) = -(x - 0.3)^2 + 1')
+      await settle()
+      tap(PEAK)
+      await flushPromises()
+      await setSwitch('Points', false)
+
+      await enterOnGraph('f(x) = -(x - 0.5)^2 + 1')
+
+      expect(readoutText()).toBe('f: x = 0.3, y = 0.96, slope = 0.4')
+    })
+
+    it('switching Points back on finds the marks again', async () => {
+      await enterOnGraph('f(x) = x^2 - 1')
+      await setSwitch('Points', false)
+      await setSwitch('Points', true)
+      await settle()
+      enter()
+      await flushPromises()
+
+      pressShift('ArrowRight')
+      await flushPromises()
+
+      expect(readoutText()).toMatch(/^Zero of f: x = 1/)
+    })
+
+    it('the switches are remembered on a reload', async () => {
+      await setSwitch('Tangent', false)
+
+      unmountApp(app)
+      app = mountApp({ reload: true })
+      await openGraph()
+
+      expect((switchFor('Tangent').element as HTMLInputElement).checked).toBe(false)
+      expect((switchFor('Points').element as HTMLInputElement).checked).toBe(true)
+    })
+
+    it('the switches form a group labelled Show on graph', () => {
+      const group = app.wrapper.get('.show-switches')
+
+      expect(group.attributes('role')).toBe('group')
+      expect(group.attributes('aria-label')).toBe('Show on graph')
+    })
+  })
+
+  describe('Show panel closing', () => {
+    const panel = () =>
+      app.wrapper.get('.graph > .plot > .zoom > .show').element as HTMLDetailsElement
+    const summary = () => app.wrapper.get('.show > summary').element as HTMLElement
+    const switchInput = (label: string) =>
+      app.wrapper
+        .findAll('.show label')
+        .find((l) => readText(l.element) === label)!
+        .get('input').element as HTMLElement
+    const zoomIn = () => app.wrapper.get('button[aria-label="Zoom in"]').element as HTMLElement
+    const pressOutside = (target: Element) =>
+      target.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }))
+
+    async function openPanel() {
+      panel().open = true
+      await flushPromises()
+    }
+
+    it('a press outside the panel closes it', async () => {
+      await openGraph()
+      await openPanel()
+
+      pressOutside(app.wrapper.get('.curves').element)
+
+      expect(panel().open).toBe(false)
+    })
+
+    it('a press inside the panel keeps it open', async () => {
+      await openGraph()
+      await openPanel()
+
+      pressOutside(switchInput('Tangent'))
+
+      expect(panel().open).toBe(true)
+    })
+
+    it('focus moving to a control outside the panel closes it', async () => {
+      await openGraph()
+      await openPanel()
+      switchInput('Points').focus()
+
+      zoomIn().focus()
+
+      expect(panel().open).toBe(false)
+    })
+
+    it('focus leaving to no element keeps the panel open', async () => {
+      await openGraph()
+      await openPanel()
+      switchInput('Points').focus()
+
+      switchInput('Points').blur()
+
+      expect(panel().open).toBe(true)
+    })
+
+    it('Escape inside the panel closes it and moves focus to Show', async () => {
+      await openGraph()
+      await openPanel()
+      switchInput('Points').focus()
+
+      pressKey(switchInput('Points'), { key: 'Escape' })
+
+      expect(panel().open).toBe(false)
+      expect(document.activeElement).toBe(summary())
+    })
+
+    it('Escape on the canvas still removes the marked point, and leaves the panel open', async () => {
+      await enterOnGraph('f(x) = x^2')
+      pointer('pointerdown', 1, 240, 110)
+      pointer('pointerup', 1, 240, 110)
+      await flushPromises()
+      await openPanel()
+
+      pressKey(canvas(), { key: 'Escape' })
+      await flushPromises()
+
+      expect(app.wrapper.find('.point-label').exists()).toBe(false)
+      expect(panel().open).toBe(true)
+    })
+  })
 })

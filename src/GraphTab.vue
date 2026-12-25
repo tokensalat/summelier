@@ -104,6 +104,8 @@ interface Probe {
   entry: Plotted
   x: number
   special?: Mark
+  /** a smooth turn the point was placed on: stays level after its mark is switched off, until it moves */
+  level?: boolean
 }
 const probe = shallowRef<Probe>()
 const samplerOf = (f: Curve | undefined): Sampler | undefined => f && ((x) => f.at(x, params))
@@ -134,9 +136,11 @@ function nameOf({ entry, special }: Probe): string {
 }
 
 /** A smooth turn is level, though its x is only as exact as the search; a corner has no slope to show. */
-function slopeOf(sample: Sampler, x: number, kind: SpecialKind | undefined): number | undefined {
+const isSmoothTurn = (kind: SpecialKind) => kind === 'minimum' || kind === 'maximum'
+
+function slopeOf(sample: Sampler, x: number, level: boolean): number | undefined {
   const slope = slopeAt(sample, x)
-  if (kind !== 'minimum' && kind !== 'maximum') return slope
+  if (!level) return slope
   return slope === undefined ? undefined : 0
 }
 
@@ -151,7 +155,7 @@ const marker = computed(() => {
   const height = sample(x)
   const y = Number.isFinite(height) ? height : undefined
   const name = nameOf(probe.value)
-  const reading = { name, x, y, slope: slopeOf(sample, x, probe.value.special?.kind) }
+  const reading = { name, x, y, slope: slopeOf(sample, x, probe.value.level === true) }
   return {
     x,
     y,
@@ -190,7 +194,7 @@ const viewWindow = (): SpecialView => ({
 /** Finds the marks for the view on screen, unless the same are found already or a pointer is still down. */
 function findMarks() {
   settleTimer = undefined
-  if (pointers.size || !size.w || !size.h) return
+  if (pointers.size || !size.w || !size.h || !graph.details.points) return
   const key = JSON.stringify([view.cx, view.cy, view.s, size.w, size.h, params])
   if (markedFor?.key === key && markedFor.curves === curves.value) return
   markedFor = { key, curves: curves.value }
@@ -214,20 +218,33 @@ function scheduleMarks() {
 function clearMarks() {
   marks.value = []
   markedFor = undefined
-  if (probe.value?.special) probe.value = { entry: probe.value.entry, x: probe.value.x }
+  if (probe.value?.special) probe.value = { ...probe.value, special: undefined }
 }
 
 // a pan or zoom keeps the marks, which stay right in world units, until the view settles
 watch(() => [view.cx, view.cy, view.s, size.w, size.h], scheduleMarks)
+// switching the points off drops the marks, and switching them on finds them again
+watch(
+  () => graph.details.points,
+  (on) => {
+    if (on) scheduleMarks()
+    else clearMarks()
+  },
+)
 // a changed curve or variable moves its marks, so they go at once and are found again once it settles
 watch(
   () => [curves.value, JSON.stringify(params)],
   () => {
     clearMarks()
+    // a changed curve takes the level of its point with it, as moving the point does
+    if (probe.value) moveProbeTo(probe.value.x)
     scheduleMarks()
   },
 )
-onUnmounted(() => clearTimeout(settleTimer))
+onUnmounted(() => {
+  clearTimeout(settleTimer)
+  window.removeEventListener('pointerdown', onShowPointerDown)
+})
 
 // the controls over the plot, measured where they change, so the label can keep clear of them
 const plotEl = useTemplateRef('plot')
@@ -467,7 +484,7 @@ function placeProbe(p: { x: number; y: number }) {
 
 /** A special point becomes the marker, labelled with its kind and the curves it is on. */
 function selectMark(mark: Mark) {
-  probe.value = { entry: mark.owner, x: mark.x, special: mark }
+  probe.value = { entry: mark.owner, x: mark.x, special: mark, level: isSmoothTurn(mark.kind) }
   revealMarker()
 }
 
@@ -796,7 +813,8 @@ function draw() {
   g.lineTo(Math.round(px(0)) + 0.5, h)
   g.stroke()
 
-  drawShades(g, px, py, { x0, x1, span: y1 - y0, samples: Math.ceil(w / 1.5) })
+  if (graph.details.areas)
+    drawShades(g, px, py, { x0, x1, span: y1 - y0, samples: Math.ceil(w / 1.5) })
 
   // curves; one sample per 1.5 px keeps it smooth and fast
   g.lineWidth = 2
@@ -817,7 +835,7 @@ function draw() {
 
   // the marker's tangent and dot; nothing is drawn where the curve has no y
   const dot = marker.value
-  if (dot) drawTangent(g, dot)
+  if (dot && graph.details.tangent) drawTangent(g, dot)
   if (dot?.y !== undefined) {
     g.fillStyle = dot.color
     g.beginPath()
@@ -826,7 +844,28 @@ function draw() {
   }
 }
 
+// the Show panel closes when a press lands outside it, and when focus moves to a control outside it
+const showPanel = useTemplateRef('showPanel')
+function closeShowPanel() {
+  if (showPanel.value) showPanel.value.open = false
+}
+function onShowPointerDown(e: PointerEvent) {
+  if (e.target instanceof Node && showPanel.value?.contains(e.target)) return
+  closeShowPanel()
+}
+function onShowFocusOut(e: FocusEvent) {
+  // focus leaving to no element, as a press on the panel's padding does, keeps the panel open
+  if (e.relatedTarget instanceof Node && !showPanel.value?.contains(e.relatedTarget))
+    closeShowPanel()
+}
+// Escape closes the panel and returns focus to its Show summary, which it was opened from
+function onShowEscape() {
+  closeShowPanel()
+  showPanel.value?.querySelector('summary')?.focus()
+}
+
 onMounted(() => {
+  window.addEventListener('pointerdown', onShowPointerDown)
   scheduleMarks()
   const el = canvas.value!
   // the tab stays mounted but hidden; this also fires when it is shown again
@@ -929,6 +968,38 @@ watchEffect(() => sliders.value.forEach((n) => (params[n] ??= 1)))
         <button type="button" aria-label="Zoom in" @click="zoom(1.5)">+</button>
         <button type="button" aria-label="Zoom out" @click="zoom(1 / 1.5)">−</button>
         <button type="button" @click="reset">Reset</button>
+        <details
+          ref="showPanel"
+          class="show"
+          @toggle="refreshControls"
+          @keydown.escape="onShowEscape"
+          @focusout="onShowFocusOut"
+        >
+          <summary aria-label="Show on graph">
+            <svg
+              viewBox="0 0 24 24"
+              width="1.1em"
+              height="1.1em"
+              aria-hidden="true"
+              focusable="false"
+            >
+              <path
+                d="M1.5 12S5.5 5 12 5s10.5 7 10.5 7-4 7-10.5 7S1.5 12 1.5 12Z"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+              <circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2" />
+            </svg>
+          </summary>
+          <div class="show-switches" role="group" aria-label="Show on graph">
+            <label><input v-model="graph.details.points" type="checkbox" /> Points</label>
+            <label><input v-model="graph.details.tangent" type="checkbox" /> Tangent</label>
+            <label><input v-model="graph.details.areas" type="checkbox" /> Areas</label>
+          </div>
+        </details>
       </div>
 
       <label class="x-step">

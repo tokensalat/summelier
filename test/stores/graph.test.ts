@@ -222,3 +222,20 @@ test('a plot without roots asks for no view', () => {
   g.plotResult(['x ^ 2'], { area: SHADE })
   assert.equal(g.reveal, undefined)
 })
+
+test('all three details show on a fresh graph', () => {
+  assert.deepEqual(useGraphStore().details, { points: true, tangent: true, areas: true })
+})
+
+test('a detail switched off is saved and stays off on a reload', async () => {
+  useGraphStore().details.tangent = false
+  await nextTick()
+  setActivePinia(createPinia())
+  assert.deepEqual(useGraphStore().details, { points: true, tangent: false, areas: true })
+})
+
+test('a save from before the switches shows every detail', () => {
+  localStorage.setItem('summelier:graph', JSON.stringify({ curves: [], history: [], step: 0.1 }))
+  setActivePinia(createPinia())
+  assert.deepEqual(useGraphStore().details, { points: true, tangent: true, areas: true })
+})

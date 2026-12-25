@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 
 const THREE_CURVES = ['f(x) = x^2', 'g(x) = a*sin(x)', 'h(x) = x+b+c']
 
@@ -173,13 +173,18 @@ const isInside = (inner: Box, outer: Box) =>
 async function visibleOverlays(page: Page): Promise<Record<string, Box>> {
   const candidates: Record<string, Locator> = {
     curves: page.locator('.curves'),
-    zoom: page.locator('.zoom'),
+    zoom: page.locator('.zoom button'),
+    show: page.locator('.zoom .show > summary'),
     message: page.locator('.plot > .bad, .plot > .soon'),
     label: page.locator('.plot > .point-label'),
   }
   const overlays: Record<string, Box> = {}
   for (const [name, locator] of Object.entries(candidates)) {
-    if (await locator.isVisible()) overlays[name] = await boxOf(locator)
+    const found = await locator.all()
+    for (const [index, element] of found.entries()) {
+      if (await element.isVisible())
+        overlays[found.length > 1 ? `${name} ${index + 1}` : name] = await boxOf(element)
+    }
   }
   return overlays
 }
@@ -255,7 +260,17 @@ for (const [name, size] of Object.entries(TIGHT_SIZES)) {
     await expect(message).toBeVisible()
     const plot = await boxOf(page.locator('.plot'))
     const box = await boxOf(message)
-    expect(plot.y + plot.height - (box.y + box.height)).toBeLessThanOrEqual(16)
+    const bottomGap = plot.y + plot.height - (box.y + box.height)
+    // a touch phone's Show icon widens the zoom group over the bottom edge, so the message lifts level with the x step
+    const short = await page.evaluate(() => document.documentElement.hasAttribute('data-short'))
+    if ((await isTouch(page)) && !short) {
+      const step = await boxOf(page.locator('.plot > .x-step'))
+      expect(
+        Math.abs(plot.y + plot.height - (step.y + step.height) - bottomGap),
+      ).toBeLessThanOrEqual(2)
+    } else {
+      expect(bottomGap).toBeLessThanOrEqual(16)
+    }
     await expect(message).toHaveCSS('pointer-events', 'none')
 
     const messageZ = await message.evaluate((el) => Number(getComputedStyle(el).zIndex))
@@ -324,7 +339,8 @@ const EMPTY: Point = { x: -3, y: 1.5 }
 
 type Point = { x: number; y: number }
 
-const isTouch = (testInfo: TestInfo) => testInfo.project.name === 'mobile'
+// a touch screen is detected as the CSS does, not by project, so every touch-only path runs wherever it is coarse
+const isTouch = (page: Page) => page.evaluate(() => matchMedia('(pointer: coarse)').matches)
 
 async function toPage(page: Page, world: Point): Promise<Point> {
   const canvas = await boxOf(page.locator('.plot canvas'))
@@ -334,8 +350,8 @@ async function toPage(page: Page, world: Point): Promise<Point> {
   }
 }
 
-async function tapAt(page: Page, testInfo: TestInfo, at: Point) {
-  if (isTouch(testInfo)) await page.touchscreen.tap(at.x, at.y)
+async function tapAt(page: Page, at: Point) {
+  if (await isTouch(page)) await page.touchscreen.tap(at.x, at.y)
   else await page.mouse.click(at.x, at.y)
 }
 
@@ -351,13 +367,14 @@ async function touchSession(page: Page) {
 }
 
 // moves one pointer in a straight line from `from` to `to`, in small steps
-async function dragAlong(page: Page, testInfo: TestInfo, from: Point, to: Point) {
+async function dragAlong(page: Page, browserName: string, from: Point, to: Point) {
   const steps = 10
   const at = (i: number) => ({
     x: from.x + ((to.x - from.x) * i) / steps,
     y: from.y + ((to.y - from.y) * i) / steps,
   })
-  if (isTouch(testInfo)) {
+  // the finger drag needs CDP, which only Chromium supports; other engines drag with the mouse
+  if (browserName === 'chromium' && (await isTouch(page))) {
     const touch = await touchSession(page)
     await touch('touchStart', [from])
     for (let i = 1; i <= steps; i++) await touch('touchMove', [at(i)])
@@ -395,11 +412,11 @@ const TRACE_SIZES = {
 for (const [name, size] of Object.entries(TRACE_SIZES)) {
   test(`at ${name} tapping the curve shows a readout inside the plot clear of the other overlays`, async ({
     page,
-  }, testInfo) => {
+  }) => {
     await page.setViewportSize(size)
     await openGraphWith(page, ['f(x) = x^2'])
 
-    await tapAt(page, testInfo, await toPage(page, ON_CURVE))
+    await tapAt(page, await toPage(page, ON_CURVE))
 
     const label = page.locator('.plot > .point-label')
     await expect(label).toBeVisible()
@@ -412,9 +429,9 @@ for (const [name, size] of Object.entries(TRACE_SIZES)) {
 
 test('a message that appears after the point is placed still keeps the label clear', async ({
   page,
-}, testInfo) => {
+}) => {
   await openGraphWith(page, ['f(x) = x^2'])
-  await tapAt(page, testInfo, await toPage(page, ON_CURVE))
+  await tapAt(page, await toPage(page, ON_CURVE))
   await expect(page.locator('.plot > .point-label')).toBeVisible()
 
   await page.getByLabel('Expression').fill('f(x) = (')
@@ -425,20 +442,18 @@ test('a message that appears after the point is placed still keeps the label cle
   await expectLabelClearOfStep(page)
 })
 
-test('with a fixed x step a tap on the curve lands on the grid', async ({ page }, testInfo) => {
+test('with a fixed x step a tap on the curve lands on the grid', async ({ page }) => {
   await openGraphWith(page, ['f(x) = x^2'])
   await page.locator('.step-select').selectOption('1')
 
-  await tapAt(page, testInfo, await toPage(page, { x: 1.3, y: 1.69 }))
+  await tapAt(page, await toPage(page, { x: 1.3, y: 1.69 }))
 
   expectReadsCurve(await readingOf(page), 1)
 })
 
-test('choosing a fixed x step moves the point onto its grid at once', async ({
-  page,
-}, testInfo) => {
+test('choosing a fixed x step moves the point onto its grid at once', async ({ page }) => {
   await openGraphWith(page, ['f(x) = x^2'])
-  await tapAt(page, testInfo, await toPage(page, ON_CURVE))
+  await tapAt(page, await toPage(page, ON_CURVE))
   expectReadsCurve(await readingOf(page), 0.4)
 
   await page.locator('.step-select').selectOption('1')
@@ -446,40 +461,43 @@ test('choosing a fixed x step moves the point onto its grid at once', async ({
   expectReadsCurve(await readingOf(page), 0)
 })
 
-test('the remove button works after an x was typed but not entered', async ({ page }, testInfo) => {
+test('the remove button works after an x was typed but not entered', async ({ page }) => {
   await openGraphWith(page, ['f(x) = x^2'])
-  await tapAt(page, testInfo, await toPage(page, ON_CURVE))
+  await tapAt(page, await toPage(page, ON_CURVE))
   await page.locator('.point-x input').fill('0.6')
 
   const remove = await boxOf(page.locator('.point-remove'))
-  await tapAt(page, testInfo, { x: remove.x + remove.width / 2, y: remove.y + remove.height / 2 })
+  await tapAt(page, { x: remove.x + remove.width / 2, y: remove.y + remove.height / 2 })
 
   await expect(page.locator('.plot > .point-label')).toHaveCount(0)
 })
 
-test('dragging the dot slides the point along its curve', async ({ page }, testInfo) => {
+test('dragging the dot slides the point along its curve', async ({ page, browserName }) => {
   await openGraphWith(page, ['f(x) = x^2'])
-  await tapAt(page, testInfo, await toPage(page, ON_CURVE))
+  await tapAt(page, await toPage(page, ON_CURVE))
   expectReadsCurve(await readingOf(page), 0.4)
 
   const dot = await toPage(page, ON_CURVE)
-  await dragAlong(page, testInfo, dot, { x: dot.x + PX_PER_UNIT, y: dot.y })
+  await dragAlong(page, browserName, dot, { x: dot.x + PX_PER_UNIT, y: dot.y })
 
   expectReadsCurve(await readingOf(page), 1.4)
 })
 
-test('a tap on empty space dismisses the readout', async ({ page }, testInfo) => {
+test('a tap on empty space dismisses the readout', async ({ page }) => {
   await openGraphWith(page, ['f(x) = x^2'])
-  await tapAt(page, testInfo, await toPage(page, ON_CURVE))
+  await tapAt(page, await toPage(page, ON_CURVE))
   await expect(page.locator('.plot > .point-label')).toHaveCount(1)
 
-  await tapAt(page, testInfo, await toPage(page, EMPTY))
+  await tapAt(page, await toPage(page, EMPTY))
 
   await expect(page.locator('.plot > .point-label')).toHaveCount(0)
 })
 
-test('a pinch on the curve places no marker', async ({ page }, testInfo) => {
-  test.skip(!isTouch(testInfo), 'two fingers are touch only')
+test('a pinch on the curve places no marker', async ({ page, browserName }) => {
+  test.skip(
+    browserName !== 'chromium' || !(await isTouch(page)),
+    'two fingers are touch only, sent over CDP, Chromium only',
+  )
   await openGraphWith(page, ['f(x) = x^2'])
 
   const touch = await touchSession(page)
@@ -506,12 +524,12 @@ test('the graph canvas shows a focus ring when focused from the keyboard', async
   await expect(canvas).toHaveCSS('outline-width', '2px')
 })
 
-// the marker sits on f(x) = x^2 - 2 at a given height from the top of the canvas, so the tap can reach high and low;
-// the left branch keeps the tap clear of the zoom group at the bottom right
-const SHIFTED_CURVE = 'f(x) = x^2 - 2'
+// the marker sits on f(x) = (x+1.5)^2 - 2 at a given height from the top of the canvas, so the tap can reach high and low;
+// the left branch, shifted 1.5 units left, keeps the tap clear of the zoom group, now wider with the Show icon
+const SHIFTED_CURVE = 'f(x) = (x+1.5)^2 - 2'
 const curveAtScreenY = (screenY: number, canvasHeight: number): Point => {
   const y = (canvasHeight / 2 - screenY) / PX_PER_UNIT
-  return { x: -Math.sqrt(y + 2), y }
+  return { x: -1.5 - Math.sqrt(y + 2), y }
 }
 
 const covers = (box: Box, point: Point) =>
@@ -533,10 +551,10 @@ for (const [name, size] of [
       const cause = withError ? ' while an error shows' : ''
       test(`at ${name} a marker placed ${placement} on the curve${cause} is not covered by the readout`, async ({
         page,
-      }, testInfo) => {
+      }) => {
         // known limit: a touch phone's 44px chips leave a 96px plot, shorter than the band plus the readout
         test.fixme(
-          ['mobile', 'ios'].includes(testInfo.project.name) && name.startsWith('short'),
+          (await isTouch(page)) && name.startsWith('short'),
           'the 80px band is not enough: the 96px touch plot is covered by the readout at both ends',
         )
         await page.setViewportSize(size)
@@ -545,21 +563,96 @@ for (const [name, size] of [
         const canvas = await boxOf(page.locator('.plot canvas'))
         const world = curveAtScreenY(screenYOf(canvas.height), canvas.height)
         expect(world.y, 'the chosen point is on the curve').toBeGreaterThan(-2)
-        await tapAt(page, testInfo, await toPage(page, world))
+        await tapAt(page, await toPage(page, world))
 
         const label = page.locator('.plot > .point-label')
         // known limit: on a touch phone at 360x640 the 174px readout fits no gap between the chips, the step,
         // the zoom group and the message, so it must cover one of them; it still must not cover the point
-        const cramped =
-          ['mobile', 'ios'].includes(testInfo.project.name) && name.startsWith('phone')
+        const cramped = (await isTouch(page)) && name.startsWith('phone')
         if (!cramped) await expectOverlaysApart(page)
         await expect(label).toBeVisible()
         await expectInside(label, page.locator('.plot'))
         if (!cramped) await expectLabelClearOfStep(page)
         const reading = await readingOf(page)
-        const marker = await toPage(page, { x: reading.x, y: reading.x ** 2 - 2 })
+        const marker = await toPage(page, { x: reading.x, y: (reading.x + 1.5) ** 2 - 2 })
         expect(covers(await boxOf(label), marker), 'label covers the marker').toBe(false)
       })
     }
   }
 }
+
+// the Show switches are reached with a tap on touch and a click elsewhere, the same way a finger or mouse would
+async function pressControl(locator: Locator) {
+  if (await isTouch(locator.page())) await locator.tap()
+  else await locator.click()
+}
+
+test('at 360x640 with three curves and sliders each Show switch can be tapped', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 640 })
+  await openGraphWith(page, THREE_CURVES)
+
+  await pressControl(page.locator('.zoom .show > summary'))
+  const switches = page.locator('.show-switches')
+  await expect(switches).toBeVisible()
+  await expectInside(switches, page.locator('.plot'))
+
+  for (const name of ['Points', 'Tangent', 'Areas']) {
+    const checkbox = page.getByRole('checkbox', { name })
+    const wasChecked = await checkbox.isChecked()
+    await pressControl(checkbox)
+    await expect(checkbox).toBeChecked({ checked: !wasChecked })
+  }
+  await expectOverlaysApart(page)
+})
+
+const SHOW_SIZES = {
+  'phone 360x640': { width: 360, height: 640 },
+  'short phone 390x400': { width: 390, height: 400 },
+  'desktop 1280x800': { width: 1280, height: 800 },
+} as const
+
+for (const [name, size] of Object.entries(SHOW_SIZES)) {
+  test(`at ${name} the open Show panel sits inside the plot and left of the eye`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(size)
+    await openGraphWith(page, THREE_CURVES)
+
+    const eye = page.locator('.zoom .show > summary')
+    await pressControl(eye)
+    await expect(page.locator('.show-switches')).toBeVisible()
+
+    const switches = await boxOf(page.locator('.show-switches'))
+    const eyeBox = await boxOf(eye)
+    expect(isInside(switches, await boxOf(page.locator('.plot'))), 'panel leaves the plot').toBe(
+      true,
+    )
+    expect(intersects(switches, eyeBox), 'panel covers the eye').toBe(false)
+    expect(switches.x + switches.width).toBeLessThanOrEqual(eyeBox.x)
+  })
+}
+
+test('at 360x640 tapping the eye again closes the panel without changing a switch', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 640 })
+  await openGraphWith(page, THREE_CURVES)
+
+  // read from the DOM: a closed panel hides its checkboxes from the accessibility tree
+  const switchStates = () =>
+    page
+      .locator('.show input[type="checkbox"]')
+      .evaluateAll((inputs) => inputs.map((input) => (input as HTMLInputElement).checked))
+
+  const eye = page.locator('.zoom .show > summary')
+  await pressControl(eye)
+  const before = await switchStates()
+  expect(before).toHaveLength(3)
+
+  await pressControl(eye)
+
+  await expect(page.locator('.show-switches')).toBeHidden()
+  expect(await switchStates()).toEqual(before)
+})
