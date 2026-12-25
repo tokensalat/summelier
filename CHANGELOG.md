@@ -3,7 +3,7 @@
 - An equation with `fraction`, such as `x+fraction(1,3)=1`, now solves: it gives `x = 2/3`, where before it said "Can't solve for x".
 - A solved fraction equation stores its value like the same equation with `/`, so `x+fraction(1,3)=1` stores `x` as `2 / 3`.
 - `integrate` accepts `fraction` and `bignumber` in its integrand and bounds, such as `integrate(fraction(1,3) x, x)`, where before it found no integral.
-- `fraction("1/3")` reads its text as the fraction 1/3, where before it was refused.
+- A fraction power of a negative number, such as `(-8)^fraction(1,3)`, gives the same value as `(-8)^(1/3)`, where before it showed a real root that disagreed with the numeric value.
 
 ## Comments in recalled inputs and quoted text (#70)
 

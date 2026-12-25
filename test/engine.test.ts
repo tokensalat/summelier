@@ -2368,7 +2368,9 @@ const FRACTION_PAIRS: readonly (readonly [string, string, boolean])[] = [
   ['x+bignumber(1)=3', 'x+1=3', true],
   ['x^fraction(1,3)=-2', 'x^(1/3)=-2', true],
   ['(x+fraction(1,3))^(2/3)=4', '(x+1/3)^(2/3)=4', false],
-  ['x+fraction("1/3")=1', 'x+1/3=1', true],
+  ['(-8)^fraction(1,3)', '(-8)^(1/3)', false],
+  ['(-8)^fraction(2,3)', '(-8)^(2/3)', false],
+  ['bignumber(-8)^(1/3)', '(-8)^(1/3)', false],
 ]
 
 for (const [fractionForm, slashForm, store] of FRACTION_PAIRS)
@@ -2391,4 +2393,24 @@ test('a user function named fraction keeps its own meaning in an equation', () =
 test('a fraction power with no real root is refused and stores nothing, as the slash form is', () => {
   assert.match(resultOf('x^fraction(1,3)=-2', true).error ?? '', /Can't solve for x/)
   assert.equal(resultOf('x^fraction(1,3)=-2', true).define, undefined)
+})
+
+test('a fraction power of a negative base gives the same value as the slash form', () => {
+  const [fractionForm, slashForm] = ['f(x) = x^fraction(1,3)', 'f(x) = x^(1/3)'].map((definition) =>
+    calculate('f(-8)', { f: definition }),
+  )
+  assert.deepEqual(
+    { symbolic: fractionForm.symbolic, numeric: fractionForm.numeric },
+    { symbolic: slashForm.symbolic, numeric: slashForm.numeric },
+  )
+})
+
+test('an equation with no unknown compares fractions exactly', () => {
+  const sides = 'fraction(1,3)=fraction(3333333333333,10000000000000)'
+  assert.equal(calculate(sides, {}).symbolic, 'false')
+  assert.equal(calculate(`solve(${sides})`, {}).symbolic, 'false')
+})
+
+test('a text argument to fraction is refused and stores nothing', () => {
+  assert.ok(resultOf('x+fraction("1/3")=1', true).error)
 })

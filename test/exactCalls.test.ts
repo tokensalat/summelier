@@ -16,9 +16,8 @@ test('fraction or bignumber of one number lowers to that number', () => {
   assert.equal(lowered('bignumber(2)'), 2)
 })
 
-test('a numeric string inside fraction lowers to its exact fraction', () => {
-  assert.deepEqual(lowered('fraction("1/3")'), ['Divide', 1, 3])
-  assert.equal(lowered('fraction("0.5")'), 0.5)
+test('a text argument is left for the caller to refuse', () => {
+  assert.throws(() => lowered('fraction("1/3")'), /string/i)
 })
 
 test('calls nested in an expression are lowered too', () => {
