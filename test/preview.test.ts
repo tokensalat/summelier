@@ -7,6 +7,11 @@ import { isEditOf, owedClosers, preview } from '../src/preview.ts'
 // spaces are dropped, since they differ between the typesetter and what reads the same
 const shownTex = (input: string) => preview(input, {})?.inputTex.replace(/\s+/g, '')
 
+test('a solution set being typed shows its values typeset, with a box for the one not yet typed', () => {
+  assert.equal(shownTex('x in {2, '), 'x\\in\\{2,\\\\square\\}')
+  assert.equal(shownTex('x in {2, -2}'), 'x\\in\\{2,\\-2\\}')
+})
+
 test('an empty input shows nothing', () => {
   assert.equal(preview('', {}), null)
   assert.equal(preview('   ', {}), null)

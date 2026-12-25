@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { nextTick } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 import fc from 'fast-check'
-import { calculate, isConstant, sameGrouping, unknowns } from '../src/engine.ts'
+import { calculate, isConstant, isSolutionSet, sameGrouping, unknowns } from '../src/engine.ts'
 import { preview } from '../src/preview.ts'
 import { equal, evaluate, isComplex, isMatrix, isUnit, parse } from '../src/math.ts'
 import { hasEngineValue } from '../src/mathjson.ts'
@@ -224,15 +224,19 @@ const meansSame = (text: string, other: string) => {
   }
 }
 
-// a solution set such as x in {2, -2} is not read back yet: its braces are not input syntax
+// a true or false check and a single root such as x = 2 are not read back as a set; a solution set is, and must read back as the same text
 test('a result typed back means the same, units included', () => {
   let checked = 0
   fc.assert(
     fc.property(statement, (input) => {
       const first = resultOf(input)
-      if (!first || first.kind === 'eq') return
+      if (!first || (first.kind === 'eq' && !isSolutionSet(first.symbolic))) return
       checked++
       const again = calculate(first.symbolic, {})
+      if (first.kind === 'eq') {
+        assert.equal(again.symbolic, first.symbolic, input)
+        return
+      }
       assert.ok(
         meansSame(first.symbolic, again.symbolic),
         `${input} -> ${first.symbolic} -> ${again.symbolic}`,

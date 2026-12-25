@@ -483,6 +483,73 @@ test('a complex root is still a solution', () => {
   assert.equal(calculate('x^2 = -4', {}).symbolic, 'x in {2i, -2i}')
 })
 
+test('a solution set typed back as shown gives the same set', () => {
+  for (const input of ['x^2 = 4', 'x^2 = 2', 'x^2 = -4', 'x^3+x = 1e8', 'x^3-3x+1 = 0']) {
+    const { symbolic } = calculate(input, {})
+    assert.equal(calculate(symbolic, {}).symbolic, symbolic, input)
+  }
+})
+
+test('a typed solution set is shown as a set, with nothing stored', () => {
+  const set = calculate('x in {2, -2}', {}, true)
+  assert.equal(set.kind, 'eq')
+  assert.equal(set.numeric, '')
+  assert.equal(set.symbolic, 'x in {2, -2}')
+  assert.equal(set.symbolicTex, 'x \\in \\{ 2,\\ -2 \\}')
+  assert.equal(set.define, undefined)
+  assert.equal(set.ans, undefined)
+})
+
+test('the values of a typed solution set are evaluated, with variables expanded', () => {
+  assert.equal(calculate('x in {1+1, 3}', {}).symbolic, 'x in {2, 3}')
+  assert.equal(calculate('x in {total, 3}', { total: '2*5' }).symbolic, 'x in {10, 3}')
+})
+
+test('a typed solution set reads back for roots that are irrational, complex or in degrees', () => {
+  assert.equal(calculate('x in {sqrt(2), -sqrt(2)}', {}).symbolic, 'x in {sqrt(2), -sqrt(2)}')
+  assert.equal(calculate('x in {2i, -2i}', {}).symbolic, 'x in {2i, -2i}')
+  assert.equal(
+    calculate('x in {464.15816521638, -232.07908260819 + 401.97400631481i}', {}).symbolic,
+    'x in {464.15816521638, -232.07908260819 + 401.97400631481i}',
+  )
+  assert.equal(calculate('x in {30, 150}', {}, false, 'deg').symbolic, 'x in {30, 150}')
+})
+
+test('an empty solution set is refused with a hint', () => {
+  assert.throws(
+    () => calculate('x in {}', {}),
+    (e: Error & { hint?: string }) => /Empty solution set/.test(e.message) && !!e.hint,
+  )
+})
+
+test('a solution set with a value missing between commas is refused with a hint', () => {
+  assert.throws(
+    () => calculate('x in {2,}', {}),
+    (e: Error & { hint?: string }) => /value is missing/.test(e.message) && !!e.hint,
+  )
+})
+
+test('a solution set value that is a statement is refused with a hint', () => {
+  assert.throws(
+    () => calculate('x in {y = 2}', {}),
+    (e: Error & { hint?: string }) => /"="/.test(e.message) && !!e.hint,
+  )
+})
+
+test('a syntax error in a solution set points into the typed input', () => {
+  let error: (Error & { pos?: number }) | undefined
+  try {
+    calculate('x in {2, (3}', {})
+  } catch (e) {
+    error = e as Error & { pos?: number }
+  }
+  assert.equal(error?.pos, 11)
+})
+
+test('a solution set typesets with its values', () => {
+  assert.equal(typesetInput('x in {2, -2}', {}), 'x \\in \\{ 2,\\ -2 \\}')
+})
+
 test('approximate roots of a polynomial that equals zero are still solutions', () => {
   assert.match(calculate('x^5 - x - 1 = 0', {}).symbolic, /^x in \{/)
 })
