@@ -19,6 +19,7 @@ import {
   OperatorNode,
   ParenthesisNode,
   parse,
+  parseExactly,
   SymbolNode,
   subtract,
   Unit,
@@ -71,6 +72,7 @@ import {
   type Problem,
   type Roles,
 } from './cas.ts'
+import { equalExactly } from './exactEquality.ts'
 import { lowerExactCalls } from './exactCalls.ts'
 import { isEvaluable } from './mathtext.ts'
 import { parsesTex } from './tex.ts'
@@ -167,8 +169,12 @@ const str = (n: MathNode) => n.toString({ parenthesis: 'all' })
 const box = (node: MathNode, bound: Bound) => ce.expr(toMathJson(node, bound), { form: 'raw' })
 
 /** The function stored under `name`, if it is one. */
-export function funcOf(vars: Vars, name: string): FunctionAssignmentNode | undefined {
-  const node = Object.hasOwn(vars, name) ? parse(vars[name]) : undefined
+export function funcOf(
+  vars: Vars,
+  name: string,
+  read: Reader = parse,
+): FunctionAssignmentNode | undefined {
+  const node = Object.hasOwn(vars, name) ? read(vars[name]) : undefined
   return node && isFunctionAssignmentNode(node) ? node : undefined
 }
 
@@ -214,37 +220,40 @@ function reserveTrigNames(input: string) {
   }
 }
 
+/** Reads text as a tree: math.js's parse, or parseExactly where the digits of a literal must be kept. */
+type Reader = typeof parse
+
 // the brackets round a value put in for a name or parameter, which the echo leaves out where the text reads back
 const substitutions = new WeakSet<MathNode>()
 
-function substitution(text: string): MathNode {
-  const node = parse(`(${text})`)
+function substitution(text: string, read: Reader): MathNode {
+  const node = read(`(${text})`)
   substitutions.add(node)
   return node
 }
 
 /** `expand`, then fraction and bignumber calls written as the plain arithmetic a symbolic step reads exactly. */
-export function expand(node: MathNode, vars: Vars): MathNode {
+export function expand(node: MathNode, vars: Vars, read: Reader = parse): MathNode {
   return node.transform((n, path) => {
     if (isFunctionNode(n)) {
-      const f = funcOf(vars, n.fn.name)
+      const f = funcOf(vars, n.fn.name, read)
       if (f) {
         if (f.params.length !== n.args.length)
           throw fail(
             `${f.name} takes ${f.params.length} argument${f.params.length === 1 ? '' : 's'}, got ${n.args.length}`,
             `Call it like ${f.name}(${f.params.join(', ')}).`,
           )
-        const args = n.args.map((a) => expand(a, vars))
+        const args = n.args.map((a) => expand(a, vars, read))
         const body = f.expr.transform((m, p) => {
           const i = isSymbolNode(m) && p !== 'fn' ? f.params.indexOf(m.name) : -1
-          return i < 0 ? m : substitution(str(args[i]))
+          return i < 0 ? m : substitution(str(args[i]), read)
         })
-        return expand(body, vars)
+        return expand(body, vars, read)
       }
     }
     if (isSymbolNode(n) && path !== 'fn' && n.name === ANS) readAns(vars)
     return isSymbolNode(n) && path !== 'fn' && Object.hasOwn(vars, n.name) && !funcOf(vars, n.name)
-      ? substitution(vars[n.name])
+      ? substitution(vars[n.name], read)
       : n
   })
 }
@@ -931,15 +940,29 @@ function solve(lhs: string, rhs: string, offset: number, vars: Vars, store: bool
       `Can't solve for several unknowns (${free.join(', ')})`,
       'Define all but one first, e.g. y = 2, then solve again.',
     )
-  if (!free.length) return checkedEquation(exactL, exactR, inputTex)
+  if (!free.length)
+    return checkedEquation([exactL, exactR], inputTex, exactVerdict([lhs, rhs], vars))
   refuseUnits('an equation', 'x = 3', [l, r])
   return solutionFor(l, r, free[0], inputTex, canStore(free[0], vars, store)).result
 }
 
-/** An equation with no unknown is true or false, as it stands. */
-function checkedEquation(l: MathNode, r: MathNode, inputTex: string): Result {
-  const ok = String(equalSides(l, r))
+/** An equation with no unknown is true or false, as it stands: exactly when both sides are plain arithmetic. */
+function checkedEquation(
+  sides: readonly [MathNode, MathNode],
+  inputTex: string,
+  exact: boolean | undefined,
+): Result {
+  const ok = String(exact ?? equalSides(...sides))
   return { inputTex, kind: 'eq', numeric: '', symbolic: ok, symbolicTex: `\\text{${ok}}` }
+}
+
+/**
+ * Whether two sides with no unknown are equal, read from the digits typed: undefined unless both are plain rational
+ * arithmetic, where the tolerant comparison is kept.
+ */
+function exactVerdict([lhs, rhs]: readonly [string, string], vars: Vars): boolean | undefined {
+  const exactSide = (text: string) => expand(parseExactly(text), vars, parseExactly)
+  return equalExactly([exactSide(lhs), exactSide(rhs)])
 }
 
 /** Units compare only with units of the same kind; a unit against a number has no answer, so it is refused. */
@@ -1230,12 +1253,20 @@ interface Equation {
   readonly rhs: MathNode
   /** The sides as math.js reads them, so fraction() stays exact when no unknown is left to solve. */
   readonly exactSides: readonly [MathNode, MathNode]
+  /** The sides as typed, so an equation with no unknown is compared by the digits typed. */
+  readonly sideTexts: readonly [string, string]
   readonly inputTex: string
 }
 
 type Plan = Calculus | Equation
 
 const parseArgument = (arg: Argument) => parseAt(arg.text, arg.offset)
+
+/** The typed text of each side of an equation argument; a lone expression stands for `expr = 0`. */
+function sideTextsOf(arg: Argument): readonly [string, string] {
+  const sides = sidesOf(arg.text)
+  return sides.length === 1 ? [arg.text, '0'] : [sides[0], sides[1]]
+}
 
 /** `lhs = rhs`, or a lone expression, which stands for `expr = 0`. */
 function equationOf(arg: Argument): Pick<Written, 'expr' | 'after'> {
@@ -1521,7 +1552,14 @@ function calculusPlan(
   return { name, variable, problem, inputTex }
 }
 
-function equationPlan(written: Written, variable: string | undefined, vars: Vars): Equation {
+function equationPlan(
+  written: Written,
+  {
+    variable,
+    vars,
+    sideTexts,
+  }: { variable: string | undefined; vars: Vars; sideTexts: readonly [string, string] },
+): Equation {
   if (variable !== undefined) reserveAns(variable)
   const scope = withoutName(vars, variable)
   const [rhs] = written.after
@@ -1538,6 +1576,7 @@ function equationPlan(written: Written, variable: string | undefined, vars: Vars
     lhs,
     rhs: rightSide,
     exactSides: [exactLhs, exactRhs],
+    sideTexts,
     inputTex: `${typeset(written.expr, names)} = ${typeset(rhs, names)}`,
   }
 }
@@ -1558,7 +1597,8 @@ function planOf(call: Call, vars: Vars): Plan {
         call.name === 'solve' ? [written.expr, ...written.after] : [written.expr],
         vars,
       )
-  if (call.name === 'solve') return equationPlan(written, variable, vars)
+  if (call.name === 'solve')
+    return equationPlan(written, { variable, vars, sideTexts: sideTextsOf(roles.expr) })
   return calculusPlan(call.name, written, variable ?? DEFAULT_VARIABLE, vars)
 }
 
@@ -1832,7 +1872,7 @@ function runCommand(call: Call, vars: Vars, storeSolutions: boolean): Result {
   const plan = planOf(call, vars)
   if (plan.name === 'solve') {
     if (plan.variable === undefined)
-      return checkedEquation(plan.exactSides[0], plan.exactSides[1], plan.inputTex)
+      return checkedEquation(plan.exactSides, plan.inputTex, exactVerdict(plan.sideTexts, vars))
     const store = canStore(plan.variable, vars, storeSolutions)
     const { result, roots } = solutionFor(plan.lhs, plan.rhs, plan.variable, plan.inputTex, store)
     return withPlot(result, equationCurves(plan), rootsShown(roots))

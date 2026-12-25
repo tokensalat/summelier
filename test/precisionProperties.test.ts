@@ -49,15 +49,9 @@ test('two distinct whole numbers up to 10^9 are never equal', () => {
   )
 })
 
-test(
-  'two whole numbers past 2^53 with different digits are not equal',
-  {
-    todo: 'a whole number past 2^53 is held as a double, so 12345678901234567890 = 12345678901234567891 shows true',
-  },
-  () => {
-    assert.equal(calculate('12345678901234567890 = 12345678901234567891', {}).symbolic, 'false')
-  },
-)
+test('two whole numbers past 2^53 with different digits are not equal', () => {
+  assert.equal(calculate('12345678901234567890 = 12345678901234567891', {}).symbolic, 'false')
+})
 
 test(
   'a whole number past 2^53 keeps its digits in a sum',
@@ -93,11 +87,11 @@ test(
   },
 )
 
-// a decimal is m * 10^e with m up to 9999; the exponent stays from 10^-12 to 10^12, where math.js
-// equal is not yet fooled by its relative tolerance (see the todo below)
+// a decimal is m * 10^e with m up to 9999; the exponent runs from 10^-60 to 10^60, far past the 10^-12
+// where math.js equal's relative tolerance would hide a difference
 const decimal = fc.record({
   mantissa: fc.integer({ min: 1, max: 9999 }),
-  exponent: fc.integer({ min: -12, max: 12 }),
+  exponent: fc.integer({ min: -60, max: 60 }),
 })
 const textOf = ({ mantissa, exponent }: { mantissa: number; exponent: number }) =>
   `${mantissa}e${exponent}`
@@ -129,25 +123,13 @@ test('two decimals are equal exactly when they have the same value', () => {
   )
 })
 
-test(
-  'two decimals far below 10^-12 that differ are not equal',
-  {
-    todo: 'the equality tolerance of math.js equal (1e-12) treats 1e-20 and 2e-20 as equal, so 1e-20 = 2e-20 shows true',
-  },
-  () => {
-    assert.equal(calculate('1e-20 = 2e-20', {}).symbolic, 'false')
-  },
-)
+test('two decimals far below 10^-12 that differ are not equal', () => {
+  assert.equal(calculate('1e-20 = 2e-20', {}).symbolic, 'false')
+})
 
-test(
-  'two whole numbers 10^15 apart by one are not equal',
-  {
-    todo: 'the equality tolerance of math.js equal (relative 1e-12) hides a gap of 1 in 10^15, so 1000000000000000 = 1000000000000001 shows true',
-  },
-  () => {
-    assert.equal(calculate('1000000000000000 = 1000000000000001', {}).symbolic, 'false')
-  },
-)
+test('two whole numbers 10^15 apart by one are not equal', () => {
+  assert.equal(calculate('1000000000000000 = 1000000000000001', {}).symbolic, 'false')
+})
 
 test('a sum of two decimals has the value of the exact sum, symbolic and numeric', () => {
   fc.assert(
@@ -164,6 +146,70 @@ test('a sum of two decimals has the value of the exact sum, symbolic and numeric
         approx !== undefined && agrees(approx, expected),
         `${textOf(a)} + ${textOf(b)} -> ${numeric}`,
       )
+    }),
+    { seed: SEED, numRuns: RUNS },
+  )
+})
+
+// adding a step to a number past 2^53 always changes its digits, so the two sides are never equal
+const bigInteger = fc.bigInt({ min: 2n ** 53n, max: 10n ** 30n })
+const bigStep = fc.bigInt({ min: 1n, max: 10n ** 15n })
+test('a whole number past 2^53 is never equal to itself plus a step', () => {
+  fc.assert(
+    fc.property(bigInteger, bigStep, (a, step) => {
+      assert.equal(calculate(`${a} = ${a + step}`, {}).symbolic, 'false', `${a} = ${a + step}`)
+    }),
+    { seed: SEED, numRuns: RUNS },
+  )
+})
+
+// a tiny decimal is m * 10^e with e from -60 to -13, far below the relative tolerance of math.js equal
+const tinyDecimal = fc.record({
+  mantissa: fc.integer({ min: 1, max: 9000 }),
+  step: fc.integer({ min: 1, max: 999 }),
+  exponent: fc.integer({ min: -60, max: -13 }),
+})
+test('a tiny decimal is never equal to itself plus a step', () => {
+  fc.assert(
+    fc.property(tinyDecimal, ({ mantissa, step, exponent }) => {
+      const text = `${mantissa}e${exponent} = ${mantissa + step}e${exponent}`
+      assert.equal(calculate(text, {}).symbolic, 'false', text)
+    }),
+    { seed: SEED, numRuns: RUNS },
+  )
+})
+
+// a fraction with a nonzero denominator, written in brackets so each part reads as typed
+const rational = fc.record({
+  numerator: fc.integer({ min: -(10 ** 6), max: 10 ** 6 }),
+  denominator: fc.integer({ min: 1, max: 10 ** 6 }),
+})
+test('two fractions added equal their cross-multiplied sum, however the sides are written', () => {
+  fc.assert(
+    fc.property(rational, rational, (p, q) => {
+      const sum = `(${p.numerator})/(${p.denominator}) + (${q.numerator})/(${q.denominator})`
+      const crossed = `((${p.numerator})*(${q.denominator}) + (${q.numerator})*(${p.denominator}))/((${p.denominator})*(${q.denominator}))`
+      assert.equal(calculate(`${sum} = ${crossed}`, {}).symbolic, 'true', `${sum} = ${crossed}`)
+    }),
+    { seed: SEED, numRuns: RUNS },
+  )
+})
+
+test('a decimal divided by three and times three is the decimal, exactly', () => {
+  fc.assert(
+    fc.property(decimal, (a) => {
+      const text = `${textOf(a)}/3*3 = ${textOf(a)}`
+      assert.equal(calculate(text, {}).symbolic, 'true', text)
+    }),
+    { seed: SEED, numRuns: RUNS },
+  )
+})
+
+test('two decimals multiply the same either way round', () => {
+  fc.assert(
+    fc.property(decimal, decimal, (a, b) => {
+      const text = `(${textOf(a)})*(${textOf(b)}) = (${textOf(b)})*(${textOf(a)})`
+      assert.equal(calculate(text, {}).symbolic, 'true', text)
     }),
     { seed: SEED, numRuns: RUNS },
   )
