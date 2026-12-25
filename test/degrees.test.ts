@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { radianCallsText, radianText, translate } from '../src/degrees.ts'
+import { radianCallMarks, radianCallsText, radianText, translate } from '../src/degrees.ts'
 
 const none: ReadonlySet<string> = new Set()
 
@@ -112,4 +112,13 @@ test('a radian call whose name the user owns is left alone when pasted in degree
   const owned: ReadonlySet<string> = new Set(['arcsin'])
   assert.equal(radianCallsText('arcsin(0.5) + sin(1)', owned), 'arcsin(0.5) + sin_rad(1)')
   assert.equal(radianCallsText('arcsin(0.5)', new Set()), 'arcsin_rad(0.5)')
+})
+
+test('a radian call is marked even when the user owns a function named with its _rad', () => {
+  const owned: ReadonlySet<string> = new Set(['sin_rad'])
+  assert.deepEqual(radianCallMarks('sin(2) + sin_rad(3)', owned), [true, false])
+})
+
+test('a call the user owns is not marked as radian', () => {
+  assert.deepEqual(radianCallMarks('sin(2) + cos_rad(3)', new Set(['sin'])), [false, true])
 })

@@ -1,3 +1,8 @@
+## Radian calls keep their subscript in degree results (#63)
+
+- In degree mode a result that uses a radian function, such as `2x = acos(1/3)` or `cos(x) = 1/3`, now shows it with a small rad subscript, as in `90 cos^-1_rad(1/3)/pi`, so typing it back with `_rad` does not convert it twice.
+- Results in radian mode, and results with no radian function, show as they did.
+
 ## Graph on small phone screens (#62)
 
 - With the keyboard open or the phone held sideways, the graph has more room: panel spacing is tighter and the pending key hint stays on one line that scrolls sideways.

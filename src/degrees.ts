@@ -97,6 +97,33 @@ export function translate(text: string, angle: Angle, owned: ReadonlySet<string>
   return applyEdits(text, edits)
 }
 
+// the trigonometric calls a result can write, in the names the text uses; arccot, arcsec and arccsc have no degree name
+const TRIG_CALL_NAMES: ReadonlySet<string> = new Set([
+  ...DEGREE_NAMES.keys(),
+  'arccot',
+  'arcsec',
+  'arccsc',
+])
+
+// a call that is radian once written: a _rad name the user does not own, or a radian name radianCallsText rewrites
+const isRadianCall = (name: string, owned: ReadonlySet<string>): boolean =>
+  !owned.has(name) && (name.endsWith('_rad') || DEGREE_NAMES.has(name))
+
+/**
+ * Each trigonometric call in `text`, in order: true where it is a radian call, false for a degree name or a name
+ * the user owns. Pass the text before radianCallsText writes it, so ownership is read on the radian name, not on its
+ * _rad rewrite. Its tex has one head per call, so the two line up by position.
+ */
+export function radianCallMarks(text: string, owned: ReadonlySet<string>): boolean[] {
+  const code = maskCode(text)
+  return [...code.matchAll(TOKEN)].flatMap((match): boolean[] => {
+    const name = match[0]
+    const end = match.index + name.length
+    if (!TRIG_CALL_NAMES.has(name.replace(/_rad$/, '')) || !isCalled(code, end)) return []
+    return [isRadianCall(name, owned)]
+  })
+}
+
 /** A radian result or definition as text to paste in degree mode: each radian call is written with _rad. */
 export function radianCallsText(text: string, owned: ReadonlySet<string>): string {
   const code = maskCode(text)
