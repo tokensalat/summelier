@@ -33,10 +33,11 @@ interface Model {
 
 const EXACT_CONSTRUCTORS = ['fraction', 'bignumber']
 
-/** The number of a closed subtree that math.js gives as a Fraction or BigNumber; undefined otherwise. */
-function exactValueOf(node: MathNode): number | undefined {
+/** The value of a closed subtree that is a Fraction, BigNumber as a number, or boolean; undefined otherwise. */
+function foldedValueOf(node: MathNode): number | boolean | undefined {
   try {
     const value: unknown = node.evaluate()
+    if (typeof value === 'boolean') return value
     return isFraction(value) || isBigNumber(value) ? Number(value) : undefined
   } catch {
     return undefined
@@ -51,10 +52,10 @@ function lowerExactCall(call: FunctionCall, name: string): MathNode {
   return new FunctionNode(name, args)
 }
 
-/** A closed Fraction or BigNumber becomes its number; an exact call with variables becomes plain arithmetic. */
+/** A closed Fraction, BigNumber or boolean becomes a constant; an exact call with variables becomes plain arithmetic. */
 function asNumbers(node: MathNode): MathNode {
   if (unknowns(node).length === 0) {
-    const value = exactValueOf(node)
+    const value = foldedValueOf(node)
     if (value !== undefined) return new ConstantNode(value)
   }
   if (isFunctionNode(node) && isSymbolNode(node.fn) && EXACT_CONSTRUCTORS.includes(node.fn.name))

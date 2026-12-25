@@ -941,3 +941,7 @@ test('a fraction passed to map plots as a curve at an inexact x', () => {
 test('a stored function whose parameter is named number plots at an inexact x', () => {
   assertClose(plan('f', { f: 'f(number) = fraction(1, 2) number' }).at(Math.PI, {}), Math.PI / 2)
 })
+
+test('a closed condition on a big number keeps its boolean value at an inexact x', () => {
+  assertClose(plan('isFinite(bignumber("1e400")) ? x : 2*x', {}).at(1, {}), 1)
+})
