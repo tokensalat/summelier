@@ -454,14 +454,9 @@ function shownValue(value: number, unitsPerPixel: number): string {
   return fixed(value, Math.max(zoomDecimals(unitsPerPixel), significantDecimals(value)))
 }
 
-/**
- * A slope as text: zero when it is below the step slopeAt measures with, since a smaller one is only
- * the error of finding x; otherwise to the zoom's decimals or significant digits.
- */
+/** A slope as text: to the zoom's decimals or significant digits, never zeroed, since a gentle slope is still a slope. */
 const shownSlope = (value: number, unitsPerPixel: number) =>
-  Math.abs(value) < SLOPE_STEP
-    ? '0'
-    : fixed(value, Math.max(zoomDecimals(unitsPerPixel), significantDecimals(value)))
+  fixed(value, Math.max(zoomDecimals(unitsPerPixel), significantDecimals(value)))
 
 /** The texts of a reading: x to the zoom's decimals; y as shownValue; slope as shownSlope, undefined where there is none. */
 export function traceFields(reading: Reading, unitsPerPixel: number) {

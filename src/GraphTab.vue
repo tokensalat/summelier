@@ -104,6 +104,8 @@ interface Probe {
   entry: Plotted
   x: number
   special?: Mark
+  /** a smooth turn the point was placed on: stays level after its mark is switched off, until it moves */
+  level?: boolean
 }
 const probe = shallowRef<Probe>()
 const samplerOf = (f: Curve | undefined): Sampler | undefined => f && ((x) => f.at(x, params))
@@ -134,9 +136,11 @@ function nameOf({ entry, special }: Probe): string {
 }
 
 /** A smooth turn is level, though its x is only as exact as the search; a corner has no slope to show. */
-function slopeOf(sample: Sampler, x: number, kind: SpecialKind | undefined): number | undefined {
+const isSmoothTurn = (kind: SpecialKind) => kind === 'minimum' || kind === 'maximum'
+
+function slopeOf(sample: Sampler, x: number, level: boolean): number | undefined {
   const slope = slopeAt(sample, x)
-  if (kind !== 'minimum' && kind !== 'maximum') return slope
+  if (!level) return slope
   return slope === undefined ? undefined : 0
 }
 
@@ -151,7 +155,7 @@ const marker = computed(() => {
   const height = sample(x)
   const y = Number.isFinite(height) ? height : undefined
   const name = nameOf(probe.value)
-  const reading = { name, x, y, slope: slopeOf(sample, x, probe.value.special?.kind) }
+  const reading = { name, x, y, slope: slopeOf(sample, x, probe.value.level === true) }
   return {
     x,
     y,
@@ -214,7 +218,7 @@ function scheduleMarks() {
 function clearMarks() {
   marks.value = []
   markedFor = undefined
-  if (probe.value?.special) probe.value = { entry: probe.value.entry, x: probe.value.x }
+  if (probe.value?.special) probe.value = { ...probe.value, special: undefined }
 }
 
 // a pan or zoom keeps the marks, which stay right in world units, until the view settles
@@ -232,6 +236,8 @@ watch(
   () => [curves.value, JSON.stringify(params)],
   () => {
     clearMarks()
+    // a changed curve takes the level of its point with it, as moving the point does
+    if (probe.value) moveProbeTo(probe.value.x)
     scheduleMarks()
   },
 )
@@ -478,7 +484,7 @@ function placeProbe(p: { x: number; y: number }) {
 
 /** A special point becomes the marker, labelled with its kind and the curves it is on. */
 function selectMark(mark: Mark) {
-  probe.value = { entry: mark.owner, x: mark.x, special: mark }
+  probe.value = { entry: mark.owner, x: mark.x, special: mark, level: isSmoothTurn(mark.kind) }
   revealMarker()
 }
 

@@ -1661,6 +1661,45 @@ describe('Graph tab', () => {
       expect(readoutText()).not.toMatch(/Zero|Minimum|Maximum/)
     })
 
+    // with f(x) = -(x - 0.3)^2 + 1 the maximum is at (0.3, 1), screen (212, 110)
+    const PEAK: Point = [212, 110]
+
+    it('with Points off a point left on a smooth maximum still reads slope 0', async () => {
+      await enterOnGraph('f(x) = -(x - 0.3)^2 + 1')
+      await settle()
+      tap(PEAK)
+      await flushPromises()
+
+      await setSwitch('Points', false)
+
+      expect(readoutText()).toBe('f: x = 0.3, y = 1, slope = 0')
+    })
+
+    it('with Points off a maximum point moved by an arrow key reads its own slope', async () => {
+      await enterOnGraph('f(x) = -(x - 0.3)^2 + 1')
+      await settle()
+      tap(PEAK)
+      await flushPromises()
+      await setSwitch('Points', false)
+
+      pressKey(canvas(), { key: 'ArrowLeft' })
+      await flushPromises()
+
+      expect(readoutText()).toBe('f: x = 0.2, y = 0.99, slope = 0.2')
+    })
+
+    it('with Points off redefining the curve gives the point its own slope, not zero', async () => {
+      await enterOnGraph('f(x) = -(x - 0.3)^2 + 1')
+      await settle()
+      tap(PEAK)
+      await flushPromises()
+      await setSwitch('Points', false)
+
+      await enterOnGraph('f(x) = -(x - 0.5)^2 + 1')
+
+      expect(readoutText()).toBe('f: x = 0.3, y = 0.96, slope = 0.4')
+    })
+
     it('switching Points back on finds the marks again', async () => {
       await enterOnGraph('f(x) = x^2 - 1')
       await setSwitch('Points', false)
