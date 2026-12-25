@@ -1,3 +1,11 @@
+## Percent of (#55)
+
+- `20% of 80` is 16, the same as `20/100 * 80`: `X% of Y` takes X percent of Y, and works in sums, brackets and units, such as `20% of 80 + 5` (21), `50% of (2+2)` (2) and `20% of 80 @m` (16 m).
+- `X% off Y` takes X percent off Y, such as `15% off 49.90` (42.415).
+- `of` and `off` after a percent with no number after them show an error with a hint, instead of a wrong result. If a variable named `of` or `off` is defined, `7 % of` is still a modulo.
+- `of` and `off` stay ordinary names everywhere else, such as `20 mod of`.
+- The percent is read when you type an input, on the Calc and Graph tabs and in previews, so stored results and saved definitions read back as before.
+
 ## Readable eigs results (#54)
 
 - `eigs` shows its eigenvalues and their eigenvectors, such as `{values: [1, 3], eigenvectors: [...]}` for `eigs([2,1;1,2])`, instead of `[object Object]`.

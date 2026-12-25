@@ -1,0 +1,76 @@
+import type { Vars } from './engine.ts'
+
+/** The typed input as the calculator reads it, and a way to map its positions back to the typed text. */
+export interface TypedText {
+  readonly text: string
+  /** Maps a 0-based position in `text` to the same spot in the typed input. */
+  readonly inputPos: (pos: number) => number
+}
+
+interface Edit {
+  readonly start: number
+  readonly end: number
+  readonly text: string
+}
+
+interface Placed {
+  readonly start: number
+  readonly end: number
+  readonly textStart: number
+  readonly textEnd: number
+}
+
+// groups: 1 the literal N of `N% off`, 2 a percent word with no operand after it
+const PERCENT_WORDS =
+  /(?<![\w.])(\d+(?:\.\d+)?|\.\d+)\s*%\s*off\b\s*(?=[\w@.(+-])|\s*%\s*of\b\s*(?=[\w@.(+-])|\s*%\s*(of|off)\b(?!\s*[\w@.(+-])/g
+
+/** The edit that reads one percent word match, or none when the name is a variable with nothing after it. */
+function editFor(match: RegExpExecArray, vars: Vars): Edit | undefined {
+  const [whole, literal, bare] = match
+  const start = match.index
+  const end = start + whole.length
+  if (literal !== undefined) return { start, end, text: `(1 - ${literal}/100) * ` }
+  if (bare === undefined) return { start, end, text: '/100 * ' }
+  if (Object.hasOwn(vars, bare)) return undefined
+  throw Object.assign(new Error(`A percent needs a number after ${bare}`), {
+    hint: `Write the amount after ${bare}, e.g. 20% ${bare} 80.`,
+    pos: start + whole.indexOf('%'),
+  })
+}
+
+/**
+ * Reads `X% of Y` as `X/100 * Y` and `N% off Y` as `(1 - N/100) * Y`. Only typed input goes through
+ * it: stored, ans and readback text never has a percent word read again.
+ */
+export function typedText(input: string, vars: Vars): TypedText {
+  const edits = [...input.matchAll(PERCENT_WORDS)].flatMap((match) => {
+    const edit = editFor(match, vars)
+    return edit ? [edit] : []
+  })
+  return applyEdits(input, edits)
+}
+
+function applyEdits(input: string, edits: readonly Edit[]): TypedText {
+  const placed: Placed[] = []
+  let text = ''
+  let copied = 0
+  for (const edit of edits) {
+    text += input.slice(copied, edit.start)
+    const textStart = text.length
+    text += edit.text
+    placed.push({ start: edit.start, end: edit.end, textStart, textEnd: text.length })
+    copied = edit.end
+  }
+  text += input.slice(copied)
+  return { text, inputPos: (pos) => mapBack(placed, pos) }
+}
+
+function mapBack(placed: readonly Placed[], pos: number): number {
+  let shift = 0
+  for (const edit of placed) {
+    if (pos < edit.textStart) break
+    if (pos < edit.textEnd) return edit.start
+    shift = edit.end - edit.textEnd
+  }
+  return pos + shift
+}

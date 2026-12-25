@@ -16,6 +16,7 @@ import {
   type Point,
   type StepChoice,
 } from '../graph.ts'
+import { typedText } from '../percent.ts'
 import { useCalcStore } from './calc.ts'
 
 const KEY = 'summelier:graph'
@@ -88,7 +89,14 @@ export const useGraphStore = defineStore('graph', () => {
   /** Points the graph should bring into view, from a solve's plot; cleared once the view has moved to them. */
   const reveal = ref<Point[]>()
 
-  function add(src: string) {
+  function add(input: string) {
+    let src: string
+    try {
+      src = typedText(input, calc.vars).text
+    } catch (e) {
+      error.value = (e as Error).message
+      return
+    }
     const command = commandIn(src, calc.vars)
     if (command) {
       error.value = `Run ${command} on the Calc tab`

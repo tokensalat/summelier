@@ -1,0 +1,59 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { typedText } from '../src/percent.ts'
+
+test('X% of Y is read as X/100 times Y', () => {
+  assert.equal(typedText('20% of 80', {}).text, '20/100 * 80')
+  assert.equal(typedText('20 % of 80', {}).text, '20/100 * 80')
+})
+
+test('X% off Y is read as Y times 1 minus X/100', () => {
+  assert.equal(typedText('15% off 50', {}).text, '(1 - 15/100) * 50')
+})
+
+test('each percent word takes the operand after it, in a chain', () => {
+  assert.equal(typedText('10% off 20% off 100', {}).text, '(1 - 10/100) * (1 - 20/100) * 100')
+})
+
+test('a plain modulo is left as it is', () => {
+  assert.equal(typedText('7 % 3', {}).text, '7 % 3')
+  assert.equal(typedText('20 mod of', {}).text, '20 mod of')
+})
+
+test('a percent word with no operand after it is refused with a hint', () => {
+  assert.throws(() => typedText('20% of', {}), {
+    message: 'A percent needs a number after of',
+    hint: 'Write the amount after of, e.g. 20% of 80.',
+    pos: 2,
+  })
+  assert.throws(() => typedText('20 % off  ', {}), { message: /number after off/, pos: 3 })
+  assert.throws(() => typedText('20% of * 3', {}), { message: /number after of/ })
+})
+
+test('a percent word is a modulo when a variable of that name is defined', () => {
+  assert.equal(typedText('7 % of', { of: '5' }).text, '7 % of')
+  assert.equal(typedText('7 % off', { off: '2' }).text, '7 % off')
+})
+
+test('a percent word followed by an operand is a percent even when the name is defined', () => {
+  assert.equal(typedText('20% of 80', { of: '5' }).text, '20/100 * 80')
+})
+
+test('an operand may start with a sign, a bracket, a unit or a point', () => {
+  assert.equal(typedText('20% of -80', {}).text, '20/100 * -80')
+  assert.equal(typedText('20% of (2+2)', {}).text, '20/100 * (2+2)')
+  assert.equal(typedText('20% of 80 @m', {}).text, '20/100 * 80 @m')
+  assert.equal(typedText('20% of .5', {}).text, '20/100 * .5')
+})
+
+test('a percent not written with a number, such as (x)% off, is left for math.js', () => {
+  assert.equal(typedText('(x)% off 50', {}).text, '(x)% off 50')
+})
+
+test('a position in the read text maps back to the typed input', () => {
+  const typed = typedText('20% of 80 +', {})
+  assert.equal(typed.text, '20/100 * 80 +')
+  assert.equal(typed.inputPos(typed.text.indexOf('+')), '20% of 80 +'.indexOf('+'))
+  assert.equal(typed.inputPos(0), 0)
+  assert.equal(typed.inputPos(typed.text.indexOf('80')), '20% of 80 +'.indexOf('80'))
+})
