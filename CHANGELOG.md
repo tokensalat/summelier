@@ -1,3 +1,7 @@
+## Exact y at sharp minima and maxima (#72)
+
+- Sharp minima and maxima at short decimals, such as the foot of `1+abs(x-2.5)^(1/5)` at `x = 2.5`, are marked at their exact position and value; other sharp turns are marked as close as floating point allows, where `1+abs(x)^(1/5)` was marked at `1.0085` instead of `1`.
+
 ## Stable eigenvectors (#71)
 
 - `eigs` of a non-symmetric matrix gives the same eigenvectors on every read: `ans` and `A = eigs(B)` no longer change sign or basis between reads.

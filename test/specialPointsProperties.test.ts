@@ -134,3 +134,25 @@ test('a dense curve shows no more than the cap, and every point is in view', () 
     { seed: SEED, numRuns: RUNS },
   )
 })
+
+test('a cusp at a short decimal position, with any offset and exponent, is marked exactly at its minimum and maximum', () => {
+  const positions = fc.integer({ min: -40, max: 40 }).map((n) => n / 10)
+  const exponents = fc.constantFrom(1 / 6, 1 / 5, 1 / 3, 1 / 2, 1)
+  fc.assert(
+    fc.property(positions, fc.integer({ min: -5, max: 5 }), exponents, (p, q, e) => {
+      const cusp: Sampler = (x) => q + Math.abs(x - p) ** e
+      // a turn on the axis reads as a zero, so a cusp with q = 0 is marked as one
+      const points = findSpecialPoints([cusp], VIEW)
+      const [minimum] = kindsOf(points, q === 0 ? 'zero' : 'minimum')
+      assert.ok(minimum, `no minimum for p=${p} q=${q} e=${e}`)
+      assert.ok(near(minimum.x, p, 1e-9), `minimum at ${minimum.x}, expected ${p}`)
+      assert.ok(near(minimum.y, q, 1e-9), `minimum y ${minimum.y}, expected ${q}`)
+      const negated: Sampler = (x) => -cusp(x)
+      const [maximum] = kindsOf(findSpecialPoints([negated], VIEW), q === 0 ? 'zero' : 'maximum')
+      assert.ok(maximum, `no maximum for p=${p} q=${q} e=${e}`)
+      assert.ok(near(maximum.x, p, 1e-9), `maximum at ${maximum.x}, expected ${p}`)
+      assert.ok(near(maximum.y, -q, 1e-9), `maximum y ${maximum.y}, expected ${-q}`)
+    }),
+    { seed: SEED, numRuns: RUNS },
+  )
+})
