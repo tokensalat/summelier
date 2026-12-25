@@ -1,4 +1,4 @@
-## Solve equations with fractions (#TBD)
+## Solve equations with fractions (#74)
 
 - An equation with `fraction`, such as `x+fraction(1,3)=1`, now solves: it gives `x = 2/3`, where before it said "Can't solve for x".
 - A solved fraction equation stores its value like the same equation with `/`, so `x+fraction(1,3)=1` stores `x` as `2 / 3`.
