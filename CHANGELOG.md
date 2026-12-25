@@ -1,3 +1,8 @@
+## Radian callbacks read back in degree mode (#66)
+
+- In degree mode, a radian function passed as a callback, such as `map([y, 60], sin_rad)`, now shows with `_rad` in its result, so typing it back gives the same radian values. Before, `map([y, 60], sin)` came back read in degrees.
+- Pasting a radian result or definition in degree mode keeps its callbacks in radians too.
+
 ## Expression results read back in degrees (#65)
 
 - In degree mode, results such as `acos(1/3)`, `sin(y)` or `integrate(cos(x), x)` now show their radian functions with a small rad subscript, so these examples typed back give the same value. Before, `acos(1/3)` came back as 4041 instead of 70.5.

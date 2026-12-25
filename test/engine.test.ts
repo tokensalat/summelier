@@ -2086,6 +2086,19 @@ test('a radian result inserted in degree mode keeps its value', () => {
   }
 })
 
+test('a radian callback result in degree mode is written _rad and reads back as radian', () => {
+  for (const input of ['map([y,60],sin_rad)', 'f(x)=map([x,1],cos_rad)']) {
+    const shown = inDegrees(input)
+    assert.match(shown.symbolic, /_rad/, input)
+    assert.equal(inDegrees(shown.symbolic).symbolic, shown.symbolic, input)
+    assert.equal(
+      calculate(shown.symbolic, {}, false, 'rad').symbolic,
+      calculate(input, {}, false, 'rad').symbolic,
+      input,
+    )
+  }
+})
+
 test('a stored radian value pasted in degree mode keeps its radians', () => {
   const inserted = radianCallsText('sin(1)', new Set())
   assert.equal(
