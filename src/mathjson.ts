@@ -178,6 +178,13 @@ function convert(node: MathNode, bound: Bound): MathJsonExpression {
   throw new Error(`Unsupported math.js node: ${node.type}`)
 }
 
+/** A name the symbolic engine calls: a function it maps a math.js name to, or one of its operators. */
+export function isEngineFunction(name: string): boolean {
+  if (FUNCTION_NAMES.has(name)) return true
+  const definition = engine.lookupDefinition(name)
+  return definition !== undefined && 'operator' in definition
+}
+
 /** A name the symbolic engine gives a value: its constants, and names such as Half. */
 export function hasEngineValue(name: string): boolean {
   if (CONSTANT_NAMES.has(name)) return true

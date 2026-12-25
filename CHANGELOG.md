@@ -1,3 +1,12 @@
+## A name before a bracket is a product (#76)
+
+- A name before a bracket is a product when the name is a value, so `x(x+1)` reads as `x*(x+1)` where it showed an internal error text, and `a(a-1)` with `a = 3` gives `6` where it showed `a(2)`.
+- A unit or a constant before a bracket is a product too: `cm(2)`, `pi(2)` and `e(2)`.
+- A number before such a name is a product of all three, so `2x(x+1)` reads as `2x*(x+1)`, and `x(x)^2` is `x*x^2`.
+- A name the calculator reads as a function still calls: `sqrt(4)`, `ln(x)`, `solve(...)`, and a function you define or store, such as `f(5)` with `f` unused.
+- A function definition keeps defining: `y(x) = 2` stays a definition even where `y` is a defined value.
+- A name in a longer name is read whole: `ax(x)` stays a call of `ax`.
+
 ## Solve equations with fractions (#74)
 
 - An equation with `fraction`, such as `x+fraction(1,3)=1`, now solves: it gives `x = 2/3`, where before it said "Can't solve for x".

@@ -250,7 +250,7 @@ export function expand(node: MathNode, vars: Vars): MathNode {
 }
 
 /** `sqrt(x) = 2` is an equation, not a redefinition of sqrt. */
-const builtin = (name: string) => {
+export const builtin = (name: string) => {
   try {
     return typeof evaluate(name) === 'function'
   } catch {
@@ -732,7 +732,7 @@ const isFunctionName = (node: MathNode, vars: Vars) => {
  * The function a left side defines, `f(x)`, unless it calls a built-in such as `sqrt(x)`, or a trigonometric name
  * with _rad or _deg, which reads as a built-in call.
  */
-function functionHead(lhs: string): { name: string; params: string[] } | undefined {
+export function functionHead(lhs: string): { name: string; params: string[] } | undefined {
   const call = CALL.exec(lhs)
   if (!call || builtin(call[1]) || isReservedTrigName(call[1])) return undefined
   return { name: call[1], params: call[2].split(',').map((p) => p.trim()) }

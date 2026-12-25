@@ -121,7 +121,7 @@ export const useGraphStore = defineStore('graph', () => {
   function add(input: string) {
     let src: string
     try {
-      src = typedText(input, calc.vars).text
+      src = typedText(input, calc.scope()).text
     } catch (e) {
       error.value = (e as Error).message
       return

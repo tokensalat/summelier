@@ -45,6 +45,8 @@ const TRIG_NAMES: ReadonlySet<string> = new Set([
   'arccsc',
 ])
 
+export const isTrigName = (name: string): boolean => TRIG_NAMES.has(name)
+
 /**
  * A trigonometric name written with _rad or _deg, which the calculator reads as its own function in either mode, so a
  * definition cannot take it.
