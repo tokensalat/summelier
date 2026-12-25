@@ -591,3 +591,58 @@ test('factor with two arguments is refused with its usage', () => {
 test('expand with no argument is refused with its usage', () => {
   assert.match(failure('expand()').message, /Missing argument in expand|Wrong number/)
 })
+
+test('factor of a zero product is 0, not the product left unsimplified', () => {
+  for (const input of ['factor(0*x)', 'factor(0*x^2)', 'factor(0*(x+1))']) {
+    const shown = calculate(input, {})
+    assert.equal(shown.symbolic, '0', input)
+    assert.equal(shown.numeric, '0', input)
+  }
+})
+
+test('factor of a name that is zero is 0', () => {
+  assert.equal(calculate('factor(k*x)', { k: '0' }).symbolic, '0')
+})
+
+test('expand of a zero product is 0', () => {
+  assert.equal(calculate('expand(0*(x+1))', {}).symbolic, '0')
+})
+
+test('factor of a float polynomial takes out its float leading coefficient', () => {
+  assert.equal(calculate('factor(0.5x^2-0.5)', {}).symbolic, '0.5 * (x - 1) * (x + 1)')
+  assert.equal(calculate('factor(0.3x^2-0.3)', {}).symbolic, '0.3 * (x - 1) * (x + 1)')
+  assert.equal(calculate('factor(1.5x^2-1.5)', {}).symbolic, '1.5 * (x - 1) * (x + 1)')
+})
+
+test('factor of a float polynomial in two names takes out its float leading coefficient', () => {
+  assert.equal(calculate('factor(0.5x^2-0.5y^2)', {}).symbolic, '0.5 * (x + y) * (x - y)')
+})
+
+test('factor of a float root rounds its digits, as solve does', () => {
+  assert.equal(
+    calculate('factor(x^2-0.2)', {}).symbolic,
+    '(x - 0.44721359549996) * (x + 0.44721359549996)',
+  )
+})
+
+test('expand of a float rounds its digits, as solve does', () => {
+  assert.equal(calculate('expand(1/3*(x+0.5))', {}).symbolic, '1/3 * x + 0.16666666666667')
+})
+
+test('expand of a power of 50 still multiplies out', () => {
+  assert.ok(calculate('expand((x+1)^50)', {}).symbolic.startsWith('x^50 + 50x^49 + 1225x^48'))
+})
+
+test('expand of a sum to a large power is refused quickly, with the usual hint', () => {
+  const error = failure('expand((a+b+c+d)^30)')
+  assert.equal(error.message, "Can't expand this")
+  assert.match(error.hint ?? '', /expand\(\(x\+1\)\^3\)/)
+})
+
+test('expand of a large power is refused rather than run out of stack', () => {
+  assert.equal(failure('expand((x+1)^1000)').message, "Can't expand this")
+})
+
+test('factor of a large power is refused rather than run out of stack', () => {
+  assert.equal(failure('factor(x^100000-1)').message, "Can't factor this")
+})

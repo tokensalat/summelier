@@ -3,9 +3,11 @@
 - `factor(x^2-1)` gives `(x - 1) * (x + 1)`, and `factor(x^2-0.25)` gives `(x - 0.5) * (x + 0.5)`.
 - `expand((x+1)^3)` multiplies out to `x^3 + 3x^2 + 3x + 1`, and `expand((x+1)^2)` gives `x^2 + 2x + 1`.
 - Both use x when it is written, and otherwise the one unknown. Several names are fine, such as `factor(a*x+a*y)` (`a * (x + y)`) and `factor(a^2-b^2)`.
-- A polynomial that does not factor, such as `factor(x^2+1)`, is shown as it is.
+- A polynomial that does not factor, such as `factor(x^2+1)`, is shown as it is. Some factorable ones are too, such as `factor(a^3-b^3)`, `factor(x^2+3x*y+2y^2)` and `factor(pi*x+pi)`.
+- `factor(0.5x^2-0.5)` gives `0.5 * (x - 1) * (x + 1)`, and a decimal root is rounded to 14 digits, as in `factor(x^2-0.2)`.
+- `factor(0*x)` is 0.
 - An expression with no variable, such as `factor(60)` or `expand((2+3)^2)`, gives an error with an example instead of repeating the input. Lists and units are refused.
-- An expansion too large for the time limit is refused with a hint, rather than left to block the page.
+- An expansion or factoring too large to show, such as `expand((x+1)^1000)`, is refused with a hint, rather than left to block the page.
 - A function you define with the same name, such as `factor(a) = a^2`, is still called as before.
 - The result is stored in `ans` and reads back as input.
 

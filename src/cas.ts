@@ -416,17 +416,40 @@ const numericText = (value: Expression): string => {
 }
 
 /**
+ * `json` with each number in it replaced by `change` of the number and its leaf, which keeps the leaf
+ * when it gives it back. Compute Engine writes a float with many digits as {num: text}, so both forms are numbers.
+ */
+function mapNumbers(
+  json: MathJsonExpression,
+  change: (leaf: MathJsonExpression, value: number) => MathJsonExpression,
+): MathJsonExpression {
+  const value = numberValueOf(json)
+  if (value !== undefined) return change(json, value)
+  if (!Array.isArray(json)) return json
+  const [head, ...args] = json
+  const mapped = args.map((arg) => mapNumbers(arg, change))
+  return mapped.every((arg, i) => arg === args[i]) ? json : [head, ...mapped]
+}
+
+function numberValueOf(json: MathJsonExpression): number | undefined {
+  if (typeof json === 'number') return json
+  if (typeof json === 'object' && json !== null && !Array.isArray(json) && 'num' in json)
+    return Number(json.num)
+  return undefined
+}
+
+/**
  * A root with each non-integer double in it rounded to RESULT_DIGITS. A whole number is kept, since
  * Compute Engine writes exact integers as plain numbers too; exact parts such as fractions stay as they are.
  */
-function roundedJson(json: MathJsonExpression): MathJsonExpression {
-  if (typeof json === 'number')
-    return Number.isInteger(json) ? json : roundNumber(json, RESULT_DIGITS)
-  if (!Array.isArray(json)) return json
-  const [head, ...args] = json
-  const rounded = args.map(roundedJson)
-  return rounded.every((arg, i) => arg === args[i]) ? json : [head, ...rounded]
-}
+const roundedJson = (json: MathJsonExpression): MathJsonExpression =>
+  mapNumbers(json, (leaf, value) =>
+    Number.isInteger(value) ? leaf : roundNumber(value, RESULT_DIGITS),
+  )
+
+/** `json` with each whole float such as 1.0 written as a plain number, which reads without a decimal point. */
+const plainIntegers = (json: MathJsonExpression): MathJsonExpression =>
+  mapNumbers(json, (leaf, value) => (Number.isSafeInteger(value) ? value : leaf))
 
 /** The root as shown: its doubles rounded, so a root of a cubic is short; the root itself is kept. */
 export function roundedRoot(root: Expression): Expression {
@@ -461,18 +484,61 @@ export function differentiate(problem: Problem): Exact | undefined {
   })
 }
 
-/** `head` applied to the expression, which Compute Engine rewrites in its own terms. */
-const rewritten = (head: 'ExpandAll' | 'Factor', problem: Problem): Exact | undefined =>
+// a result with more parts than this is refused: writing it out takes seconds, and a long sum overflows the stack
+const MAX_RESULT_NODES = 1000
+
+/** The number of operators, operands and leaves in `json`. */
+function nodeCount(json: MathJsonExpression): number {
+  if (!Array.isArray(json)) return 1
+  const [, ...args] = json
+  return args.reduce((count, arg) => count + nodeCount(arg), 1)
+}
+
+/** Compute Engine leaves 0*x as it is, so a zero input is found by simplifying it. */
+const isZero = (json: MathJsonExpression): boolean =>
+  engine.expr(json, { form: 'raw' }).simplify().json === 0
+
+/** The coefficient of the variable's highest power, when it is a float such as 0.5; else undefined. */
+function leadingFloat(json: MathJsonExpression, variable: string): number | undefined {
+  const coefficients: unknown = evaluated(['CoefficientList', json, variable])?.json
+  if (!Array.isArray(coefficients)) return undefined
+  const leading: unknown = coefficients[1]
+  return typeof leading === 'number' && !Number.isInteger(leading) ? leading : undefined
+}
+
+/**
+ * The result of `rewrite` as it is shown: a zero input is 0, and a result too large to show is refused.
+ * Floats are rounded as solve rounds its roots, so a long decimal does not run on.
+ */
+const rewritten = (
+  problem: Problem,
+  rewrite: (json: MathJsonExpression) => Expression | undefined,
+): Exact | undefined =>
   guarded(() => {
-    const value = evaluated([head, jsonOf(problem.expr, problem.variable)])
-    return value && exactOf(value)
+    const json = jsonOf(problem.expr, problem.variable)
+    if (isZero(json)) return exactOf(engine.expr(0))
+    const value = rewrite(json)
+    return value && nodeCount(value.json) <= MAX_RESULT_NODES
+      ? exactOf(roundedRoot(value))
+      : undefined
   })
 
-/** The expression factored; one with no factors beyond itself, such as x^2+1, is returned as it is. */
-export const factorize = (problem: Problem): Exact | undefined => rewritten('Factor', problem)
+/**
+ * The expression factored; one with no factors beyond itself, such as x^2+1, is returned as it is. A float
+ * leading coefficient is taken out first, so 0.5x^2-0.5 gives 0.5 * (x - 1) * (x + 1) rather than rounded roots.
+ */
+export const factorize = (problem: Problem): Exact | undefined =>
+  rewritten(problem, (json) => {
+    const leading = leadingFloat(json, problem.variable)
+    if (leading === undefined) return evaluated(['Factor', json])
+    const monic = evaluated(['ExpandAll', ['Divide', json, leading]])
+    const factored = monic && evaluated(['Factor', plainIntegers(monic.json)])
+    return factored && evaluated(['Multiply', leading, factored.json])
+  })
 
 /** The expression multiplied out. */
-export const expandAll = (problem: Problem): Exact | undefined => rewritten('ExpandAll', problem)
+export const expandAll = (problem: Problem): Exact | undefined =>
+  rewritten(problem, (json) => evaluated(['ExpandAll', json]))
 
 /** The integrand, simplified first so that Compute Engine integrates the same function. */
 function simplifiedIntegrand(problem: Problem): MathJsonExpression {
