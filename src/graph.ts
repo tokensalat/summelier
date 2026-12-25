@@ -11,7 +11,16 @@ import {
 } from './math.ts'
 import type { FunctionNode as FunctionCall, MathNode } from 'mathjs'
 import { checkPointsFor } from './cas.ts'
-import { checkValues, expand, funcOf, ownedNames, parseAt, unknowns, type Vars } from './engine.ts'
+import {
+  checkValues,
+  expand,
+  funcOf,
+  hasEquation,
+  ownedNames,
+  parseAt,
+  unknowns,
+  type Vars,
+} from './engine.ts'
 import { radianText, translate, type Angle } from './degrees.ts'
 import type { TypedText } from './percent.ts'
 
@@ -208,7 +217,7 @@ export function readError(e: unknown, read: TypedText): string {
 
 /** Turn an expression (or a bare function name like `f`) into something callable. */
 export function plan(src: string, vars: Vars): Curve {
-  if (src.includes('=')) throw new Error('Plot an expression like x^2, not an equation')
+  if (hasEquation(src)) throw new Error('Plot an expression like x^2, not an equation')
   let node = parseAt(src)
   let variable = 'x'
   let params: readonly string[] = []

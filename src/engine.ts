@@ -134,9 +134,24 @@ export type Result = Omit<Entry, 'input' | 'error' | 'where'> & {
 }
 
 const fail = (message: string, hint: string) => Object.assign(new Error(message), { hint })
-export const EQ = /(?<![=<>!])=(?!=)/
-/** True when the text has a definition or an equation at its top level, not `==`. */
-export const hasEquation = (text: string): boolean => EQ.test(text)
+const EQ = /(?<![=<>!])=(?!=)/
+/** The positions of the `=` signs in `text` that are code: a sign in a comment or a string is not one. */
+function equalsAt(text: string): number[] {
+  return [...maskCode(text).matchAll(new RegExp(EQ.source, 'g'))].map((match) => match.index)
+}
+/** `text` split at its code `=` signs, as split(EQ) would split it, so a comment's sign splits nothing. */
+export function splitAtEquals(text: string): string[] {
+  const parts: string[] = []
+  let from = 0
+  for (const at of equalsAt(text)) {
+    parts.push(text.slice(from, at))
+    from = at + 1
+  }
+  parts.push(text.slice(from))
+  return parts
+}
+/** True when the text has a definition or an equation at its top level, not `==`, in its code. */
+export const hasEquation = (text: string): boolean => equalsAt(text).length > 0
 // `name in {values}`, the solution set solve shows. Its values may hold braces too, so a set with them is
 // matched and refused by valuesOf with a hint, rather than read as an object. Matched on the code, not a comment.
 const SOLUTION_SET = /^\s*([A-Za-z_]\w*)\s+in\s*\{([\s\S]*)\}\s*$/
@@ -187,7 +202,7 @@ function reserveAns(name: string) {
 function reserveTrigNames(input: string) {
   for (const statement of maskCode(input).split(';')) {
     if (!hasEquation(statement)) continue
-    const [lhs] = statement.split(EQ)
+    const [lhs] = splitAtEquals(statement)
     const name = functionHead(lhs)?.name ?? /^\s*([A-Za-z_]\w*)\s*$/.exec(lhs)?.[1]
     if (name !== undefined && isReservedTrigName(name))
       throw fail(
@@ -1030,7 +1045,7 @@ function valuesOf({ name, body, offset }: SetParts): { text: string; offset: num
   return splitTopLevel(body, ',').map((text) => {
     const start = body.indexOf(text, from)
     from = start + text.length
-    if (EQ.test(text))
+    if (hasEquation(text))
       throw fail('A value can\'t contain "="', `List values only, e.g. ${name} in {2, -2}.`)
     return { text, offset: offset + start }
   })
@@ -1095,12 +1110,15 @@ function readsBackAs(text: string, node: MathNode): boolean {
   }
 }
 
+// a side with only a comment on it is empty, as one with nothing is
+const isBlank = (side: string): boolean => !maskComments(side).trim()
+
 /** One side for an expression, two for an equation or a definition; a stray `=` or an empty side is refused. */
 function sidesOf(input: string): string[] {
-  const sides = input.split(EQ)
+  const sides = splitAtEquals(input)
   if (sides.length > 2) {
     const parts = splitTopLevel(input, ',')
-    const perStatement = parts.length > 1 && parts.every((p) => p.split(EQ).length === 2)
+    const perStatement = parts.length > 1 && parts.every((p) => splitAtEquals(p).length === 2)
     throw fail(
       'Only one "=" allowed',
       perStatement
@@ -1108,7 +1126,7 @@ function sidesOf(input: string): string[] {
         : 'Separate statements with ; or a new line.',
     )
   }
-  if (sides.length === 2 && (!sides[0].trim() || !sides[1].trim()))
+  if (sides.length === 2 && (isBlank(sides[0]) || isBlank(sides[1])))
     throw fail('Nothing on one side of "="', 'Write something on both sides, e.g. x = 2+4.')
   return sides
 }
@@ -1124,9 +1142,9 @@ function holdsList(text: string, vars: Vars): boolean {
 
 /** `solve(x) = x^2 - 4` defines a function named solve, so its head is not a call. */
 function isDefinitionHead(call: Call, input: string): boolean {
-  const equals = EQ.exec(maskCode(input))
-  if (!equals || call.start > equals.index) return false
-  const head = input.slice(0, equals.index).trim()
+  const [equals] = equalsAt(input)
+  if (equals === undefined || call.start > equals) return false
+  const head = input.slice(0, equals).trim()
   return head === input.slice(call.start, call.end) && functionHead(head) !== undefined
 }
 
@@ -1888,7 +1906,8 @@ export function calculate(
   storeSolutions = false,
   angle: Angle = 'rad',
 ): Result {
-  if (!input.trim()) throw fail('Nothing to calculate', 'Type an expression, e.g. 2+3.')
+  if (!maskComments(input).trim())
+    throw fail('Nothing to calculate', 'Type an expression, e.g. 2+3.')
   reserveTrigNames(input)
   // a scope per input: a name typed as a function here must not stay one for the next input
   const typed = readAs(input, vars, angle)
@@ -1925,7 +1944,7 @@ export function ownedNames(input: string, vars: Vars): Owned {
   const functions = new Set(Object.keys(vars).filter((name) => funcOf(vars, name) !== undefined))
   for (const statement of maskCode(input).split(';')) {
     if (!hasEquation(statement)) continue
-    const [lhs] = statement.split(EQ)
+    const [lhs] = splitAtEquals(statement)
     const fn = functionHead(lhs)
     if (fn) {
       functions.add(fn.name)
@@ -1952,7 +1971,7 @@ function inTypedNames(error: unknown, angle: Angle): unknown {
  * definition, so `f(of) = 7 % of` reads `of` as a name, like a defined variable.
  */
 function namesBound(input: string, vars: Vars): Vars {
-  const [lhs, rhs] = input.split(EQ)
+  const [lhs, rhs] = splitAtEquals(input)
   const fn = rhs === undefined || lhs === undefined ? undefined : functionHead(lhs)
   if (!fn) return vars
   return { ...vars, ...Object.fromEntries(fn.params.map((param) => [param, ''])) }
@@ -2046,11 +2065,12 @@ export function locate(input: string, pos: number): Where {
 
 /** Split at any of `seps`, but not inside brackets (`[1,2;3,4]`); trims and drops empty parts. */
 function splitTopLevel(input: string, seps: string): string[] {
+  const code = maskCode(input)
   const out: string[] = []
   let depth = 0
   let start = 0
-  for (let i = 0; i < input.length; i++) {
-    const c = input[i]
+  for (let i = 0; i < code.length; i++) {
+    const c = code[i]
     if ('([{'.includes(c)) depth++
     else if (')]}'.includes(c)) depth = Math.max(0, depth - 1)
     else if (depth === 0 && seps.includes(c)) {
