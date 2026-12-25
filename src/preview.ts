@@ -1,4 +1,4 @@
-import { maskComments } from './cas.ts'
+import { maskComments, VALUE_END } from './cas.ts'
 import {
   calculate,
   commandIn,
@@ -35,8 +35,6 @@ const MAX_REPAIRS = 3
 // a deeper unclosed input is not closed, since each level makes the typesetting slower
 const MAX_AUTO_CLOSED = 8
 const CLOSER: Readonly<Record<string, string>> = { '(': ')', '[': ']', '{': '}' }
-// a quote after one of these is math.js's transpose, as in `A'`, not the start of a string
-const VALUE_END = /[\w)\]}']/
 // a bracket closed right after one of these has nothing after it, so it gets a box inside
 const AWAITING_OPERAND = /[([{,;+\-*/^%]\s*$/
 // math.js counts a matrix row that is short of columns as `(row !== columns)`

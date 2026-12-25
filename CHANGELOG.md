@@ -1,3 +1,12 @@
+## Comments in recalled inputs and quoted text (#70)
+
+- A recalled input pastes without its comments: `2+3 # x = 4` recalled after `2` gives `2*(2+3)`, where before the closing bracket was left inside the comment.
+- A definition recalled after a line ending in a comment starts on the next line, so `2 # c` then `a = 2` keeps `a = 2` as a statement, where before it was all comment.
+- A recalled body after a line ending in a comment also starts on the next line.
+- Text typed with the caret inside a comment stays inside that comment.
+- An error at the end of an input with a trailing comment reports the same position as without it: `2+ # c` points at 2, as `2+` does.
+- A single-quoted string is text as a double-quoted one is: `'a=b'`, `'a;b'` and `'a#b'` no longer make an equation, split a line or start a comment. A quote after a value is still transpose, as in `A'`.
+
 ## Comments never change a calculation (#69)
 
 - A comment after `#` no longer changes a result: `2+3 # x = 4` gives 5, where before it gave false.

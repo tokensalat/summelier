@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { evaluate } from '../src/math.ts'
 import { calculate, restore, typesetInput } from '../src/engine.ts'
+import { maskCode, maskForSplitting } from '../src/cas.ts'
 
 const failure = (input: string, vars: Record<string, string> = {}) => {
   try {
@@ -645,4 +646,19 @@ test('expand of a large power is refused rather than run out of stack', () => {
 
 test('factor of a large power is refused rather than run out of stack', () => {
   assert.equal(failure('factor(x^100000-1)').message, "Can't factor this")
+})
+
+test('a single-quoted string is blanked as a double-quoted one is', () => {
+  assert.equal(maskCode("f('a;b')"), 'f(     )')
+  assert.equal(maskForSplitting("'a=b' + 1"), '      + 1')
+})
+
+test('a quote after a value is transpose and opens no string', () => {
+  assert.equal(maskCode("A';2"), "A';2")
+  assert.equal(maskCode("(A)'; 2"), "(A)'; 2")
+  assert.equal(maskCode("A''; 2"), "A''; 2")
+})
+
+test('an unclosed single quote is code, so it hides nothing that follows it', () => {
+  assert.equal(maskForSplitting("2 + 'a; 3"), "2 + 'a; 3")
 })

@@ -7,6 +7,7 @@ import {
   type Entry,
   type Vars,
 } from './engine.ts'
+import { endsInComment, withoutComments } from './cas.ts'
 
 /** Up/Down browse history only when the caret has no further line to move to. */
 export const onFirstLine = (text: string, caret: number) => !text.slice(0, caret).includes('\n')
@@ -114,14 +115,25 @@ export function pasteText(vars: Vars, name: string, form: PasteForm): string {
   return fn ? fn.expr.toString() : vars[name]
 }
 
-/** Joins pasted text onto what is typed: definitions start a statement, names and bodies multiply on. */
+/** A body is code, so the comments of a past input are left out of it; a definition keeps its own. */
+const pastedPiece = (form: PasteForm, text: string) =>
+  form === 'body' ? withoutComments(text) : text
+
+/**
+ * Joins pasted text onto what is typed: definitions start a statement, names and bodies multiply on.
+ * After a line with a comment the piece starts a new line, since the comment would take it otherwise.
+ */
 export function joinPaste(typed: string, form: PasteForm, text: string): string {
+  const piece = pastedPiece(form, text)
+  if (endsInComment(typed)) return `${typed}\n${piece}`
   if (form === 'def')
-    return typed.trim() && !endsStatement(typed) ? `${typed}; ${text}` : typed + text
+    return typed.trim() && !endsStatement(typed) ? `${typed}; ${piece}` : typed + piece
   if (form === 'name') {
-    return /[A-Za-z_]$/.test(typed) && /^[A-Za-z_]/.test(text) ? `${typed}*${text}` : typed + text
+    return /[A-Za-z_]$/.test(typed) && /^[A-Za-z_]/.test(piece)
+      ? `${typed}*${piece}`
+      : typed + piece
   }
-  return joinBody(typed, text)
+  return joinBody(typed, piece)
 }
 
 /**
@@ -159,11 +171,18 @@ export function pasteAt(
   return { text: joined + times + after, caret: joined.length }
 }
 
-/** What a paste inserts at the caret: a body with text to its right is bracketed unless the left side already did. */
+/**
+ * What a paste inserts at the caret: a body with text to its right is bracketed unless the left side already did.
+ * A caret inside a comment types the piece as it is, so the text after it stays in the comment.
+ */
 function insertedText(before: string, after: string, form: PasteForm, piece: string): string {
-  const inserted = joinPaste(before, form, piece).slice(before.length)
-  if (form !== 'body' || after.trim() === '' || inserted.endsWith(`(${piece})`)) return inserted
-  return `(${piece})`
+  const body = pastedPiece(form, piece)
+  if (endsInComment(before) && after.split('\n')[0].trim() !== '') return body
+  const inserted = joinPaste(before, form, body).slice(before.length)
+  const onOwnLine = endsInComment(before)
+  if (form !== 'body' || after.trim() === '' || onOwnLine || inserted.endsWith(`(${body})`))
+    return inserted
+  return `(${body})`
 }
 
 const ANS_OPERATORS: readonly string[] = ['+', '*', '/', '^']

@@ -13,6 +13,8 @@ import {
 } from '../src/engine.ts'
 import type { Angle } from '../src/degrees.ts'
 import { plan } from '../src/graph.ts'
+import { inputInsert } from '../src/recall.ts'
+import { maskComments } from '../src/cas.ts'
 import { preview } from '../src/preview.ts'
 
 // one fixed seed, so every run generates the same inputs
@@ -103,16 +105,22 @@ const commentText = fc
 
 const angle = fc.constantFrom<Angle>('rad', 'deg')
 
-type Failure = { readonly error: string; readonly hint?: string }
+type Failure = { readonly error: string; readonly hint?: string; readonly pos?: number }
 
 /** calculate's whole result, or the error message and hint it throws. */
 function outcomeOf(input: string, mode: Angle = 'rad'): Result | Failure {
   try {
     return calculate(input, NO_VARS, false, mode)
   } catch (error) {
-    const { message, hint } = error as Error & { hint?: string }
-    return { error: message, hint }
+    const { message, hint, pos } = error as Error & { hint?: string; pos?: number }
+    return { error: message, hint, pos }
   }
+}
+
+/** An outcome without its error position, for inputs where a comment moves the positions it reports. */
+function withoutPos(outcome: Result | Failure): Result | Omit<Failure, 'pos'> {
+  if (!('error' in outcome)) return outcome
+  return { error: outcome.error, hint: outcome.hint }
 }
 
 /** The places inside a bracket of `input`, as the index of the character a line break would go before. */
@@ -153,7 +161,11 @@ test('a comment on a line inside brackets reads as the line break it replaces', 
       const at = places[pick % places.length]
       const plain = `${input.slice(0, at)}\n${input.slice(at)}`
       const commented = `${input.slice(0, at)} #${comment}\n${input.slice(at)}`
-      assert.deepEqual(outcomeOf(commented, mode), outcomeOf(plain, mode), commented)
+      assert.deepEqual(
+        withoutPos(outcomeOf(commented, mode)),
+        withoutPos(outcomeOf(plain, mode)),
+        commented,
+      )
       assert.deepEqual(preview(commented, NO_VARS, mode), preview(plain, NO_VARS, mode), commented)
     }),
     { seed: SEED, numRuns: RUNS },
@@ -345,4 +357,97 @@ test('a comment inside a solve shows the same preview as the line break it repla
 test('a plotted expression with a comment with an equals sign plots as the expression does', () => {
   assert.deepEqual(plotOf('x^2 # a = 1'), plotOf('x^2'))
   assert.throws(() => plan('# a = 2', NO_VARS), { message: 'Nothing to calculate' })
+})
+
+const transpose = fc.constantFrom("A'", "(A)'", "A''", "(A+B)'", "x'", "[1, 2]'", "2'")
+// what a quoted string may hold: its marks, a line break and a comment mark must all stay inside it
+const quotedText = fc.constantFrom('a;b', 'a=b', 'x = 2', '#c', 'in {2}', 'a\nb', '==')
+const typedText = fc.oneof(
+  fc.constant(''),
+  expression,
+  fc.tuple(expression, fc.constantFrom(' + ', '*', '^', ' - ')).map(([body, op]) => `${body}${op}`),
+)
+// a past input as the calculator keeps it: an expression, which pastes as a body, or a definition
+const pastInput = fc.oneof(
+  expression,
+  fc.tuple(variable, expression).map(([name, body]) => `${name} = ${body}`),
+)
+const resultsOf = (text: string) => splitStatements(text).map((part) => outcomeOf(part))
+const calculated = (results: readonly (Result | Failure)[]) =>
+  results.length > 0 && results.every((result) => !('error' in result))
+
+test('a single-quoted string never splits a statement or makes an equation', () => {
+  let split = 0
+  fc.assert(
+    fc.property(expression, quotedText, (body, text) => {
+      const quoted = `${body} + '${text}'`
+      assert.equal(hasEquation(quoted), hasEquation(body), quoted)
+      assert.equal(isEquationOrSet(quoted), isEquationOrSet(body), quoted)
+      if (splitStatements(quoted).length === 1) split++
+    }),
+    { seed: SEED, numRuns: RUNS },
+  )
+  assert.ok(split >= MIN_SUCCESSES, `only ${split} of ${RUNS} quoted statements stayed whole`)
+})
+
+test('a transpose quote never opens a string, so the text after it is code', () => {
+  fc.assert(
+    fc.property(transpose, expression, (value, right) => {
+      assert.equal(splitStatements(`${value}; ${right}`).length, 2, `${value}; ${right}`)
+      assert.equal(hasEquation(`${value} = ${right}`), true, value)
+    }),
+    { seed: SEED, numRuns: RUNS },
+  )
+})
+
+test('a comment after an error at the end of the input keeps the error position', () => {
+  let refused = 0
+  fc.assert(
+    fc.property(
+      expression,
+      fc.constantFrom('+', '*', '^', '-', '/'),
+      commentText,
+      angle,
+      (body, operator, comment, mode) => {
+        const input = `${body}${operator}`
+        const expected = outcomeOf(input, mode)
+        if ('error' in expected) refused++
+        assert.deepEqual(outcomeOf(`${input} #${comment}`, mode), expected, input)
+      },
+    ),
+    { seed: SEED, numRuns: RUNS },
+  )
+  assert.ok(refused >= MIN_SUCCESSES, `only ${refused} of ${RUNS} inputs were refused`)
+})
+
+test('a recalled input with a comment pastes as the input without it does', () => {
+  let pasted = 0
+  fc.assert(
+    fc.property(typedText, pastInput, commentText, (typed, past, comment) => {
+      const at = typed.length
+      const expected = inputInsert(past)(typed, at, at).text
+      const actual = inputInsert(`${past} #${comment}`)(typed, at, at).text
+      assert.deepEqual(resultsOf(actual), resultsOf(expected), actual)
+      if (calculated(resultsOf(expected))) pasted++
+    }),
+    { seed: SEED, numRuns: RUNS },
+  )
+  assert.ok(pasted >= MIN_SUCCESSES, `only ${pasted} of ${RUNS} pastes calculated`)
+})
+
+test('a recalled body pasted before code keeps that code outside any comment', () => {
+  fc.assert(
+    fc.property(expression, expression, expression, commentText, (before, past, after, comment) => {
+      const text = `${before} * ${after}`
+      const at = before.length
+      const edited = inputInsert(`${past} #${comment}`)(text, at, at).text
+      assert.ok(maskComments(edited).endsWith(` * ${after}`), edited)
+    }),
+    { seed: SEED, numRuns: RUNS },
+  )
+})
+
+test('the reported comment cases keep their error positions', () => {
+  assert.equal((outcomeOf('2+ # c') as Failure).pos, (outcomeOf('2+') as Failure).pos)
+  assert.equal((outcomeOf('2+ # c') as Failure).pos, 2)
 })
