@@ -1,6 +1,6 @@
 ## Radian calls keep their subscript in degree results (#62)
 
-- In degree mode a result that uses a radian function, such as `2x = acos(1/3)` or `cos(x) = 1/3`, now shows it with a small rad subscript, not the deg one, so `2x = acos(1/3)` no longer reads as 90 cos^-1(1/3)/pi. Its text reads back as radian, as before.
+- In degree mode a result that uses a radian function, such as `2x = acos(1/3)` or `cos(x) = 1/3`, now shows it with a small rad subscript, as in `90 cos^-1_rad(1/3)/pi`, so typing it back with `_rad` does not convert it twice.
 - Results in radian mode, and results with no radian function, show as they did.
 
 ## Solution sets read back (#60)
