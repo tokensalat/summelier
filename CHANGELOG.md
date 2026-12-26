@@ -1,4 +1,4 @@
-## Factor, solve and limit results from the newer engine (#TBD)
+## Compute Engine 0.237.0: factor, solve and limit results (#TBD)
 
 - `factor` factors more: `factor(x^2+(a+1)*x+a)` shows `(a + x) * (x + 1)`, where it showed the input unchanged, and `factor(a*b+a+b+1)` shows `(a + 1) * (b + 1)`.
 - `solve(x^2+a*x=0,x)` gives both roots for every sign of `a`, written with a square root: `1/2 * (-a + sqrt(a^2))` and `1/2 * (-a - sqrt(a^2))`. For a negative `a` it gave only `-a` twice, so the root 0 was missing.
