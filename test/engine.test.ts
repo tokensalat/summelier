@@ -442,10 +442,10 @@ test('the tex of an echo groups as its text does', () => {
   assert.equal(tex('2 (-x) @m'), '2\\left(-x\\right)\\,\\mathrm{m}')
 })
 
-test('a stored root must evaluate in math.js, since later input is computed there', () => {
+test('a stored root is a text math.js evaluates to the root, since later input is computed there', () => {
   const r = calculate('x+2 = log(3)', {}, true)
-  assert.equal(r.define, undefined)
-  assert.ok(r.symbolic.startsWith('x = '))
+  assert.equal(r.define?.name, 'x')
+  assert.ok(Math.abs(Number(evaluate(r.define?.expr ?? '')) - (Math.log(3) - 2)) < 1e-12)
 })
 
 test('periodic equations never store one root as the whole solution set', () => {
@@ -824,8 +824,8 @@ test('functions math.js does not know keep the symbolic form', () => {
 })
 
 test('an unknown function inside a list keeps the symbolic form and does not throw', () => {
-  assert.equal(calculate('ln([1,2])', {}).symbolic, 'ln([1, 2])')
-  assert.equal(calculate('[1,ln(2)]', {}).symbolic, '[1, ln(2)]')
+  assert.equal(calculate('foo([1,2])', {}).symbolic, 'foo([1, 2])')
+  assert.equal(calculate('[1,ln(2)]', {}).symbolic, calculate('[1,log(2)]', {}).symbolic)
 })
 
 test('a result math.js cannot write as an expression shows the input instead', () => {
