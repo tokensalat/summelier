@@ -2122,15 +2122,39 @@ const usesIntegerFunction = (node: MathNode): boolean =>
     return name !== undefined && INTEGER_FUNCTIONS.has(name)
   }).length > 0
 
+/** The digits a double holds the whole range of: a number this long or longer reads as Infinity. */
+const DOUBLE_DIGITS = 308
+
+/**
+ * The quotient to about 20 significant digits, as a decimal with an exponent. It is for a value whose numerator or
+ * denominator is past the double range, which would read back as Infinity / Infinity; the decimal reads as a number.
+ */
+function significantDecimalText(value: Fraction): string {
+  const sign = value.s < 0 ? '-' : ''
+  const numerator = BigInt(value.n)
+  const denominator = BigInt(value.d)
+  const shift = 20 - (numerator.toString().length - denominator.toString().length)
+  const scaled =
+    shift >= 0
+      ? (numerator * 10n ** BigInt(shift)) / denominator
+      : numerator / (denominator * 10n ** BigInt(-shift))
+  const digits = scaled.toString()
+  const mantissa = digits.length === 1 ? digits : `${digits[0]}.${digits.slice(1)}`
+  return `${sign}${mantissa}e${digits.length - 1 - shift}`
+}
+
 /**
  * The text ans and a definition hold for an exact value: its digits when it is whole, and n/d when it is not. Unless
  * `unbounded`, the numerator and denominator must be within 2^53 for the text to read back as the value; undefined
- * otherwise. A whole-number function's result is unbounded, since its digits read back exactly at any size.
+ * otherwise. Past the double range the quotient is a decimal instead. A whole-number function's result is unbounded,
+ * since its digits read back exactly at any size.
  */
 function storedTextOf(value: Fraction, unbounded: boolean): string | undefined {
   const limit = 2n ** 53n
   const numerator = BigInt(value.n)
   const denominator = BigInt(value.d)
+  if (numerator.toString().length > DOUBLE_DIGITS || denominator.toString().length > DOUBLE_DIGITS)
+    return significantDecimalText(value)
   if (!unbounded && (numerator > limit || denominator > limit)) return undefined
   const sign = value.s < 0 ? '-' : ''
   return denominator === 1n ? `${sign}${numerator}` : `${sign}${numerator}/${denominator}`

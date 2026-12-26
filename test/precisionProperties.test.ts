@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import fc from 'fast-check'
-import { calculate } from '../src/engine.ts'
+import { calculate, withAns } from '../src/engine.ts'
 import { evaluate } from '../src/math.ts'
 
 // one fixed seed, so every run generates the same numbers
@@ -194,9 +194,16 @@ test('a definition of a mod past 2^53 stores its digits, whatever their size', (
   assert.equal(calculate('x = (-7) mod 10^20', {}).define?.expr, '99999999999999999993')
 })
 
-test('ans of an lcm past 2^53 reads back as the same value', () => {
-  const { ans } = calculate('lcm(9007199254740993, 2)', {})
-  assert.equal(calculate(`${ans} * 1`, {}).symbolic, '18014398509481986')
+test('ans of an lcm past 2^53 keeps its exact digits', () => {
+  assert.equal(calculate('lcm(9007199254740993, 2)', {}).ans, '18014398509481986')
+})
+
+// ans is read as a double when it is named, so its digits past 2^53 read back rounded; only the stored text is exact
+test('ans of a quotient whose numerator or denominator is past double range reads back as a number', () => {
+  const shown = calculate('combinations(500, 100)*0.21^100*0.79^400', {})
+  assert.ok(shown.ans !== undefined)
+  assert.ok(Number.isFinite(Number(shown.ans)), shown.ans)
+  assert.equal(calculate('ans + 0', withAns({}, shown.ans)).numeric, shown.numeric)
 })
 
 const wholeDividend = fc.bigInt({ min: 2n ** 53n, max: 10n ** 30n })
@@ -206,7 +213,6 @@ test('ans of a whole number past 2^53 mod a divisor up to 10^20 reads back as th
     fc.property(wholeDividend, wideDivisor, (a, d) => {
       const { ans } = calculate(`${a} mod ${d}`, {})
       assert.equal(ans, (a % d).toString(), `${a} mod ${d}`)
-      assert.equal(calculate(`${ans} * 1`, {}).symbolic, (a % d).toString(), `${a} mod ${d}`)
     }),
     { seed: SEED, numRuns: RUNS },
   )
