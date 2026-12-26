@@ -106,6 +106,41 @@ test('a plotted natural log has the natural log at each point', () => {
   assert.ok(agrees(plan('ln(x)', NO_VARS).at(2, {}), Math.LN2))
 })
 
+test('the logarithm of a positive decimal in a whole base is the same number as log in that base', () => {
+  fc.assert(
+    fc.property(positive, base, (x, b) => {
+      assert.equal(numericOf(`ln(${x}, ${b})`), numericOf(`log(${x}, ${b})`), `${x} in base ${b}`)
+    }),
+    { seed: SEED, numRuns: RUNS },
+  )
+})
+
+test('the logarithm of 8 in base 2 is the whole number 3', () => {
+  assert.equal(numericOf('ln(8, 2)'), '3')
+})
+
+test('a plotted logarithm in base 2 has the logarithm at each point', () => {
+  assert.ok(agrees(plan('ln(x, 2)', NO_VARS).at(8, {}), 3))
+})
+
+test('an equation with ln of x solves as the same equation with log does', () => {
+  assert.equal(calculate('ln(x) = 1', NO_VARS).symbolic, calculate('log(x) = 1', NO_VARS).symbolic)
+})
+
+test('a variable named ln before a bracket is not a product: ln(2) is the natural log', () => {
+  assert.equal(calculate('ln(2)', { ln: '3' }).numeric, numericOf('log(2)'))
+})
+
+const namesLnNotLog = (e: Error) => /\bln\b/.test(e.message) && !/\blog\b/.test(e.message)
+
+test('a list given to ln is refused with an error that names ln, not log', () => {
+  assert.throws(() => calculate('ln([1,2])', NO_VARS), namesLnNotLog)
+})
+
+test('a unit given to ln is refused with an error that names ln, not log', () => {
+  assert.throws(() => calculate('ln(5 cm)', NO_VARS), namesLnNotLog)
+})
+
 test('a variable named ln keeps its value and is not the natural log', () => {
   assert.equal(calculate('ln + 1', { ln: '3' }).numeric, '4')
 })

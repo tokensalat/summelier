@@ -2143,6 +2143,11 @@ const REJECTIONS: readonly {
     hint: 'Convert to a unit alone, e.g. 5 @m to km.',
   },
   {
+    pattern: /^Unexpected type of argument in function ln /,
+    message: 'ln needs a number, not a unit',
+    hint: 'Take the logarithm of a number, e.g. ln(5).',
+  },
+  {
     pattern: /^Unexpected type of argument in function \w+ .*Unit/,
     message: "A number and a unit can't be added, subtracted or compared",
     hint: 'Give both the same unit, e.g. 3 cm + 2 cm.',
