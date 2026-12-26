@@ -34,6 +34,7 @@ import {
   unitNameOf,
 } from './math.ts'
 import { typedText, type TypedText } from './percent.ts'
+import { readPrefixes } from './prefix.ts'
 import {
   isReservedTrigName,
   radianCallMarks,
@@ -2397,11 +2398,12 @@ export function calculate(
  */
 function readAs(input: string, vars: Vars, angle: Angle): TypedText {
   // a comment is blanked, so a line break inside a comment reads as the line break it is typed as
-  const typed = typedText(maskComments(input), namesBound(input, vars))
+  const prefixed = readPrefixes(maskComments(input))
+  const typed = typedText(prefixed.text, namesBound(input, vars))
   const read = translate(typed.text, angle, ownedNames(input, vars))
   return {
     text: read.text,
-    inputPos: (pos) => endOfCode(input, typed.inputPos(read.inputPos(pos))),
+    inputPos: (pos) => endOfCode(input, prefixed.inputPos(typed.inputPos(read.inputPos(pos)))),
   }
 }
 
