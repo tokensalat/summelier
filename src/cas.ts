@@ -12,7 +12,8 @@ import { isEvaluable, mathText, unquoteNames } from './mathtext.ts'
 import { integral } from './quadrature.ts'
 import { ReservedNameError, toMathJson } from './mathjson.ts'
 
-export type CommandName = 'diff' | 'expand' | 'factor' | 'integrate' | 'limit' | 'solve'
+export type CommandName =
+  'diff' | 'expand' | 'factor' | 'integrate' | 'limit' | 'simplify' | 'solve'
 
 /** What a command takes, and an example of it for the hints. */
 export const COMMANDS: Readonly<Record<CommandName, { usage: string; example: string }>> = {
@@ -24,6 +25,7 @@ export const COMMANDS: Readonly<Record<CommandName, { usage: string; example: st
     example: 'integrate(a*x, x)',
   },
   limit: { usage: 'limit(expr, [var,] point)', example: 'limit(a*x, x, 0)' },
+  simplify: { usage: 'simplify(expr)', example: 'simplify(x+x)' },
   solve: { usage: 'solve(lhs = rhs [, var])', example: 'solve(a*x = 2, x)' },
 }
 
@@ -259,6 +261,7 @@ export function rolesOf({ name, args }: Call): Roles | undefined {
       return count <= 2 ? { expr, variable: rest[0], after: [] } : undefined
     case 'expand':
     case 'factor':
+    case 'simplify':
       return count === 1 ? { expr, variable: undefined, after: [] } : undefined
     case 'limit':
       if (count === 2) return { expr, variable: undefined, after: rest }
@@ -660,6 +663,13 @@ export const factorize = (problem: Problem): Exact | undefined =>
 /** The expression multiplied out. */
 export const expandAll = (problem: Problem): Exact | undefined =>
   rewritten(problem, (json) => evaluated(['ExpandAll', json]))
+
+/** The expression in its simplest form, so x+x is 2x; a call Compute Engine does not know stays as an opaque term. */
+export const simplifyAll = (problem: Problem): Exact | undefined =>
+  rewritten(problem, (json) => {
+    const simplified = engine.expr(json, { form: 'raw' }).simplify()
+    return unsolved(simplified.json) ? undefined : simplified
+  })
 
 /** The integrand, simplified first so that Compute Engine integrates the same function. */
 function simplifiedIntegrand(problem: Problem): MathJsonExpression {

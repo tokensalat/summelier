@@ -11,6 +11,7 @@ export interface SignaturePart {
 const DIFF = 'diff({expr} [, {var}])'
 const FACTOR = 'factor({expr})'
 const EXPAND = 'expand({expr})'
+const SIMPLIFY = 'simplify({expr})'
 const SOLVE = 'solve({lhs = rhs} [, {var}])'
 const INTEGRATE_INDEFINITE = 'integrate({expr} [, {var}])'
 const INTEGRATE_DEFINITE = 'integrate({expr}, {a}, {b})'
@@ -50,6 +51,8 @@ function formsOf(call: Call): readonly string[] {
       return [FACTOR]
     case 'expand':
       return [EXPAND]
+    case 'simplify':
+      return [SIMPLIFY]
     case 'solve':
       return [SOLVE]
     case 'integrate':

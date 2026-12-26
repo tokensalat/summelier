@@ -85,12 +85,67 @@ test(
   },
 )
 
-test(
-  'simplify of a number is that number, not the function name around it',
-  {
-    todo: 'simplify is not a command here, so simplify(2+3) shows simplify(5) with no numeric value',
-  },
-  () => {
-    assert.equal(calculate('simplify(2+3)', {}).numeric, '5')
-  },
-)
+test('simplify of a number is that number, with its value', () => {
+  const { symbolic, numeric } = calculate('simplify(2+3)', {})
+  assert.equal(symbolic, '5')
+  assert.equal(numeric, '5')
+})
+
+test('simplify of a sum of a name with itself is 2x', () => {
+  assert.equal(calculate('simplify(x+x)', {}).symbolic, '2x')
+})
+
+test('simplify keeps the value of a product of polynomials at every sample', () => {
+  fc.assert(
+    fc.property(product, (input) => {
+      const { symbolic } = calculate(`simplify(${input})`, {})
+      assert.ok(sameValueEverywhere(input, symbolic), `simplify(${input}) = ${symbolic}`)
+    }),
+    { seed: SEED, numRuns: RUNS },
+  )
+})
+
+test('simplify of a complex power is its principal value, as the plain input reads', () => {
+  assert.equal(calculate('simplify((-8)^(1/3))', {}).numeric, calculate('(-8)^(1/3)', {}).numeric)
+})
+
+test('simplify of a number past 2^53 is exact', () => {
+  assert.equal(
+    calculate('simplify(1000000000000000000001-1000000000000000000000)', {}).numeric,
+    '1',
+  )
+})
+
+test('simplify of a call CE does not know is its value or an error, not an echo', () => {
+  assert.equal(calculate('simplify(combinations(5,2))', {}).numeric, '10')
+  assert.throws(() => calculate('simplify(ones(-1))', {}), Error)
+})
+
+// functions Compute Engine knows only partly, or not at all: simplify keeps each call as an opaque term
+const OPAQUE_FUNCTIONS = ['sinh', 'log2', 'cbrt', 'nthRoot', 'round', 'sec', 'gcd', 'foo']
+const opaqueCall = fc.tuple(fc.constantFrom(...OPAQUE_FUNCTIONS), fc.constantFrom('x', 'a*x'))
+
+test('simplify keeps a call of a function it does not know as a term, never an echo or an error', () => {
+  fc.assert(
+    fc.property(opaqueCall, ([name, arg]) => {
+      const call = `${name}(${arg})`
+      for (const input of [call, `${call}+${call}`]) {
+        const { symbolic } = calculate(`simplify(${input})`, { a: '3' })
+        assert.ok(
+          symbolic !== '' && !symbolic.startsWith('simplify('),
+          `simplify(${input}) = ${symbolic}`,
+        )
+      }
+    }),
+    { seed: SEED, numRuns: RUNS },
+  )
+})
+
+test('simplify of a call of an unknown function does not declare its name for later inputs', () => {
+  calculate('simplify(foo(x))', {})
+  assert.equal(calculate('foo(2)', {}).symbolic, 'foo(2)')
+})
+
+test('simplify refuses a number-only call beside a name, as the plain input does', () => {
+  assert.throws(() => calculate('simplify(x+ones(-1))', {}), /must be positive integers/)
+})
