@@ -33,6 +33,7 @@ export const {
   evaluate,
   FunctionNode,
   fraction,
+  isAccessorNode,
   isArrayNode,
   isBigNumber,
   isComplex,

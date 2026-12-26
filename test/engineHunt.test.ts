@@ -53,3 +53,43 @@ test('a name math.js will not read, such as __proto__, stays a symbolic free nam
   assert.equal(numeric, '')
   assert.notEqual(symbolic, '')
 })
+
+test('fraction of a constant keeps its value, as the division it reads as', () => {
+  assert.equal(calculate('fraction(pi,2)', {}).numeric, calculate('(pi)/(2)', {}).numeric)
+})
+
+test('fraction inside sin keeps its value', () => {
+  assert.equal(calculate('sin(fraction(1,3))', {}).numeric, calculate('sin(1/3)', {}).numeric)
+})
+
+test('bignumber beside pi keeps its value', () => {
+  assert.equal(calculate('bignumber(2)*pi', {}).numeric, calculate('2*pi', {}).numeric)
+})
+
+test('a stored function of fraction gives its value when called', () => {
+  const { define } = calculate('h(t)=fraction(t,2)', {})
+  assert.equal(calculate('h(3)', { h: define?.expr ?? '' }).numeric, '3/2')
+})
+
+test('a complex power in the wrong place is refused with the real-number hint, not for a matrix', () => {
+  assert.throws(
+    () => calculate('2^[1,2]', {}),
+    (e: Error) => !/complex/.test(e.message) && !/real numbers/.test(e.message),
+  )
+})
+
+test('a property read on a matrix is an error, as math.js refuses it', () => {
+  assert.throws(() => calculate('[1,2].x', {}), /This input is not supported here/)
+})
+
+test('gcd with one argument says an argument is missing', () => {
+  assert.throws(() => calculate('gcd(3)', {}), /is missing an argument/)
+})
+
+test('and with one argument says an argument is missing, not a JavaScript error', () => {
+  assert.throws(() => calculate('and(1/2)', {}), /is missing an argument/)
+})
+
+test('a call with a free name that CE does not know is refused by simplify, not echoed', () => {
+  assert.throws(() => calculate('simplify(foo(x))', {}), /Can't simplify this/)
+})

@@ -133,7 +133,7 @@ test('3 mod i is refused with a readable error, not the internal Error object', 
 })
 
 test('the empty call sqrt() is refused with a readable error', () => {
-  assert.throws(() => calculate('sqrt()', VARS), /needs a value in its brackets/)
+  assert.throws(() => calculate('sqrt()', VARS), /is missing an argument/)
 })
 
 test('the constant e called as a function is refused with a readable error', () => {

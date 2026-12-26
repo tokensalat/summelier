@@ -11,6 +11,7 @@ import {
   terminatesAsDecimal,
   FunctionNode,
   formatValue,
+  isAccessorNode,
   isArrayNode,
   isComplex,
   isConstantNode,
@@ -433,14 +434,33 @@ const forMathJs = (node: MathNode): MathNode => {
   return someNode(lowered, (n) => isComplexPower(n)) ? lowered : node
 }
 
-/**
- * math.js has no value for a free variable, an unknown function or a name it will not read (`__proto__`); any
- * other evaluation error is a real one.
- */
+/** math.js has no value for a free variable or an unknown function; any other evaluation error is a real one. */
 const isUnboundName = (e: unknown): boolean =>
-  /^(Undefined (symbol|function)|No access to property|Cannot access method)/.test(
-    (e as Error).message,
-  )
+  /^Undefined (symbol|function)/.test((e as Error).message)
+
+/**
+ * math.js will not read a name such as `__proto__`, so it has no value either. A property read such as [1,2].x
+ * is refused as it is, since its object is not a name.
+ */
+const isUnreadableName = (node: MathNode, e: unknown): boolean =>
+  /^(No access to property|Cannot access method)/.test((e as Error).message) &&
+  !someNode(node, (n) => isAccessorNode(n))
+
+/** An evaluation error that leaves `node` without a value, so its symbolic form stands in for it. */
+const hasNoValue = (node: MathNode, e: unknown): boolean =>
+  isUnboundName(e) || isUnreadableName(node, e)
+
+/**
+ * The value math.js gives `node`. Where it refuses a fraction or bignumber call, the input is evaluated with that call
+ * written as the plain arithmetic it reads as, as the calculator reads it everywhere else.
+ */
+function valueOf(node: MathNode): unknown {
+  try {
+    return node.evaluate()
+  } catch {
+    return lowerExactCalls(node).evaluate()
+  }
+}
 
 /**
  * A free name hides the value of the whole input, so each call of numbers alone is still evaluated: a refusal
@@ -461,11 +481,11 @@ function refuseNumberCalls(node: MathNode) {
 function describeWithMathJs(node: MathNode, inputTex: string, bound: Bound): Result {
   let value: unknown
   try {
-    value = unitNamesAsCalls(forMathJs(node)).evaluate()
+    value = valueOf(unitNamesAsCalls(forMathJs(node)))
   } catch (e) {
     // a free variable or unknown function has no value yet; the input stands in for it
-    if (!isUnboundName(e)) throw e
-    refuseNumberCalls(node)
+    if (!hasNoValue(node, e)) throw e
+    refuseNumberCalls(lowerExactCalls(node))
     return echo(node, inputTex, bound)
   }
   const numeric = formatValue(value)
@@ -685,11 +705,11 @@ function describe(node: MathNode, inputTex: string, bound: Bound = NO_BOUND): Re
   if (parametric) return { inputTex, numeric: '', ...symbolicOf(node, bound) }
   let numeric = ''
   try {
-    numeric = formatValue(node.evaluate())
+    numeric = formatValue(valueOf(node))
   } catch (e) {
     // a free variable has no numeric value yet; the symbolic result still stands in for it
-    if (!isUnboundName(e)) throw e
-    refuseNumberCalls(node)
+    if (!hasNoValue(node, e)) throw e
+    refuseNumberCalls(lowerExactCalls(node))
   }
   return { inputTex, numeric, ...symbolicOf(node, bound) }
 }
@@ -1676,7 +1696,10 @@ function evaluateCalculus(plan: Calculus): Exact | undefined {
     case 'expand':
       return expandAll(plan.problem)
     case 'simplify':
-      return simplifyAll(plan.problem)
+      // a complex power has a principal value that Compute Engine does not give, so it is refused here
+      return someNode(plan.problem.expr, (n) => isComplexPower(n))
+        ? undefined
+        : simplifyAll(plan.problem)
     case 'integrate':
       return integrate(plan.problem)
     case 'limit':
@@ -1913,6 +1936,8 @@ function rootsShown(roots: readonly Expression[]): Shown {
 }
 
 function runCommand(call: Call, vars: Vars, storeSolutions: boolean): Result {
+  const plain = plainSimplifyOf(call, vars)
+  if (plain) return plain
   const plan = planOf(call, vars)
   if (plan.name === 'solve') {
     if (plan.variable === undefined)
@@ -1932,6 +1957,27 @@ function runCommand(call: Call, vars: Vars, storeSolutions: boolean): Result {
     ans: commandAns(exact.symbolic),
   }
   return withPlot(result, calculusCurves(plan, exact), shadeOf(plan))
+}
+
+/**
+ * simplify of an input with no name in it is its plain result, the one calculate gives it as typed: Compute Engine
+ * would only restate a number, and math.js alone reads a complex power, a fraction or a unit call. Undefined when
+ * the input has a name, which simplify then rewrites.
+ */
+function plainSimplifyOf(call: Call, vars: Vars): Result | undefined {
+  const [arg] = call.args
+  if (call.name !== 'simplify' || call.args.length !== 1) return undefined
+  const parsed = parseAt(arg.text, arg.offset)
+  const node = expand(parsed, vars)
+  if (unknowns(node).length > 0) return undefined
+  checkValues([parsed, node], vars)
+  const result = describe(node, typeset(parsed, namesOf(vars, [parsed])))
+  const inputTex = `\\operatorname{simplify}\\left(${typeset(withoutParentheses(parsed), namesOf(vars, [parsed]))}\\right)`
+  return exactResult(
+    arg.text,
+    { ...result, inputTex, kind: 'expr', ans: answerText(node, result) },
+    vars,
+  )
 }
 
 /**
@@ -2168,7 +2214,7 @@ const REJECTIONS: readonly {
     hint: 'Write a number, name or unit, e.g. 3 cm.',
   },
   {
-    pattern: /^Unsupported math\.js/,
+    pattern: /^Unsupported math\.js|^No access to property|^Cannot access method/,
     message: 'This input is not supported here',
     hint: 'Write numbers, names, units, brackets and + - * / ^; use = for an equation.',
   },
@@ -2195,14 +2241,15 @@ const REJECTIONS: readonly {
     hint: 'A trig function takes a number, not a unit, e.g. sin(2).',
   },
   {
-    pattern: /^Unexpected type of argument in function \w+ .*Complex/,
+    pattern: /^Unexpected type of argument in function \w+ .*actual: Complex/,
     message: 'This function takes real numbers, not complex ones',
     hint: 'Use a real number, e.g. 3 mod 2.',
   },
   {
-    pattern: /^Too few arguments in function /,
-    message: 'A function call needs a value in its brackets',
-    hint: 'Put a value in the brackets, e.g. sqrt(4).',
+    pattern:
+      /^Too few arguments in function |^Cannot read properties of undefined \(reading 'compile'\)/,
+    message: 'A function is missing an argument',
+    hint: 'Give it the arguments it takes, e.g. sqrt(4) or gcd(12, 18).',
   },
   {
     pattern: /^'\w+' is not a function/,

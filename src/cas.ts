@@ -675,11 +675,14 @@ export const expandAll = (problem: Problem): Exact | undefined =>
   rewritten(problem, (json) => evaluated(['ExpandAll', json]))
 
 /** The expression in its simplest form, so a number is its value and a sum of a name with itself is 2x. */
+// a call of a function Compute Engine does not know is refused before simplifying, which would declare its name
 export const simplifyAll = (problem: Problem): Exact | undefined =>
-  rewritten(problem, (json) => {
-    const simplified = engine.expr(json, { form: 'raw' }).simplify()
-    return unsolved(simplified.json) ? undefined : simplified
-  })
+  unknownHead(jsonOf(problem.expr, problem.variable)) === undefined
+    ? rewritten(problem, (json) => {
+        const simplified = engine.expr(json, { form: 'raw' }).simplify()
+        return unsolved(simplified.json) ? undefined : simplified
+      })
+    : undefined
 
 /** The integrand, simplified first so that Compute Engine integrates the same function. */
 function simplifiedIntegrand(problem: Problem): MathJsonExpression {

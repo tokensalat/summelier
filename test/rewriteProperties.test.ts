@@ -104,3 +104,19 @@ test('simplify keeps the value of a product of polynomials at every sample', () 
     { seed: SEED, numRuns: RUNS },
   )
 })
+
+test('simplify of a complex power is its principal value, as the plain input reads', () => {
+  assert.equal(calculate('simplify((-8)^(1/3))', {}).numeric, calculate('(-8)^(1/3)', {}).numeric)
+})
+
+test('simplify of a number past 2^53 is exact', () => {
+  assert.equal(
+    calculate('simplify(1000000000000000000001-1000000000000000000000)', {}).numeric,
+    '1',
+  )
+})
+
+test('simplify of a call CE does not know is its value or an error, not an echo', () => {
+  assert.equal(calculate('simplify(combinations(5,2))', {}).numeric, '10')
+  assert.throws(() => calculate('simplify(ones(-1))', {}), Error)
+})
