@@ -7,6 +7,8 @@ import {
   evaluate,
   exactNumericText,
   exactSymbolicText,
+  exactTex,
+  terminatesAsDecimal,
   FunctionNode,
   formatValue,
   isArrayNode,
@@ -1902,26 +1904,37 @@ function wideValueOf(text: string, vars: Vars): Fraction | undefined {
   return exact?.wide ? exact.value : undefined
 }
 
+/** Digits written out whole, with no point or exponent: how master writes a whole number it rounded. */
+const PLAIN_WHOLE = /^-?\d+$/
+
+/** The exact value a text reads as, when it is plain rational arithmetic; undefined for empty or other text. */
+const exactOfText = (text: string): Fraction | undefined =>
+  text === '' ? undefined : exactValueOf(parseExactly(text))?.value
+
+/** `result` with its numeric the exact value, unless master's numeric already reads back as that value. */
+function withExactNumeric(result: Result, value: Fraction): Result {
+  return exactOfText(result.numeric)?.equals(value) === true
+    ? result
+    : { ...result, numeric: exactNumericText(value) }
+}
+
 /**
- * `result` with the exact value of `text` where `wideValueOf` has one. A symbolic result that already reads back as
- * that value keeps everything it had but numeric, so 6.022e23 stays 6.022e+23 and ans keeps its text. Otherwise the
- * symbolic and TeX show the exact value, and ans and a definition take its exact text. Any other result is unchanged.
+ * `result` with the exact value of `text` where `wideValueOf` has one. A symbolic that already reads back as that
+ * value is kept, and only numeric is corrected. Otherwise the symbolic and its TeX show the exact value, but only when
+ * it ends as a decimal, or master's symbolic was written out as whole digits and is not the value; a value that does
+ * not end, such as a quotient, is left as master has it. ans and a definition are never changed.
  */
 function exactResult(text: string, result: Result, vars: Vars): Result {
   const value = wideValueOf(text, vars)
   if (value === undefined) return result
-  const numeric = exactNumericText(value)
-  if (exactValueOf(parseExactly(result.symbolic))?.value.equals(value) === true)
-    return { ...result, numeric }
-  const symbolic = exactSymbolicText(value)
-  return {
-    ...result,
-    symbolic,
-    symbolicTex: ce.parse(symbolic).latex,
-    numeric,
-    ans: symbolic,
-    ...(result.define === undefined ? {} : { define: { ...result.define, expr: symbolic } }),
-  }
+  const shown = exactOfText(result.symbolic)
+  if (shown?.equals(value) === true) return withExactNumeric(result, value)
+  const wrongWhole = PLAIN_WHOLE.test(result.symbolic)
+  if (!terminatesAsDecimal(value) && !wrongWhole) return result
+  return withExactNumeric(
+    { ...result, symbolic: exactSymbolicText(value), symbolicTex: exactTex(value) },
+    value,
+  )
 }
 
 function dispatch(input: string, vars: Vars, storeSolutions: boolean): Result {

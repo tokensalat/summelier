@@ -72,8 +72,34 @@ test('a sum with a decimal past 2^53 is exact, as a decimal', () => {
   assert.equal(calculate('9007199254740993 + 0.5', {}).symbolic, '9007199254740993.5')
 })
 
-test('a quotient past 2^53 that does not end is exact, as a fraction', () => {
-  assert.equal(calculate('9007199254740993/7 + 0', {}).symbolic, '9007199254740993/7')
+test('a quotient past 2^53 that does not end keeps the approximation it had', () => {
+  assert.equal(calculate('9007199254740993/7 + 0', {}).symbolic, '1286742750677284.57143')
+})
+
+test('a sum with a decimal part far past 2^53 is exact in symbolic and in its TeX', () => {
+  const shown = calculate('1e25+0.5', {})
+  assert.equal(shown.symbolic, '10000000000000000000000000.5')
+  assert.equal(shown.symbolicTex, '10\\,000\\,000\\,000\\,000\\,000\\,000\\,000\\,000.5')
+})
+
+test('a sum with a long decimal part is exact in symbolic and in its TeX', () => {
+  const shown = calculate('1e20+0.123456789', {})
+  assert.equal(shown.symbolic, '100000000000000000000.123456789')
+  assert.equal(shown.symbolicTex, '100\\,000\\,000\\,000\\,000\\,000\\,000.123\\,456\\,789')
+})
+
+test('a whole sum past 2^53 shows its exact digits in its TeX', () => {
+  assert.equal(calculate('9007199254740993+0', {}).symbolicTex, '9\\,007\\,199\\,254\\,740\\,993')
+})
+
+test('a numeric value that is already exact keeps its text', () => {
+  assert.equal(calculate('2.5*1e20', {}).numeric, '250000000000000000000')
+})
+
+test('a non-integer quotient of a big value keeps master output', () => {
+  const shown = calculate('6.674e-11*5.972e24/6371000^2', {})
+  assert.equal(shown.symbolic, '9.81953203281595912612')
+  assert.equal(shown.numeric, '9.819532032816')
 })
 
 test('a numeric value past 2^53 is its exact value, rounded as numbers are', () => {
@@ -85,14 +111,14 @@ test('a result that is already exact keeps its text, as 6.022e23 does', () => {
   assert.equal(calculate('6.022e23', {}).numeric, '6.022e+23')
 })
 
-test('a whole sum past 2^53 is its exact value in ans', () => {
-  assert.equal(calculate('9007199254740993 + 0', {}).ans, '9007199254740993')
+test('ans of a whole sum past 2^53 keeps the text master gives it', () => {
+  assert.equal(calculate('9007199254740993 + 0', {}).ans, '9.007199254740992e+15 + 0')
 })
 
-test('a definition of a whole sum past 2^53 is exact in its result and its stored text', () => {
+test('a definition of a whole sum past 2^53 is exact in its result and keeps its stored text', () => {
   const defined = calculate('x = 9007199254740993 + 0', {})
   assert.equal(defined.symbolic, '9007199254740993')
-  assert.equal(defined.define?.expr, '9007199254740993')
+  assert.equal(defined.define?.expr, '9.007199254740992e+15 + 0')
 })
 
 test('a power of two past 2^53 keeps its numeric approximation', () => {

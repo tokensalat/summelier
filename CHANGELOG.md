@@ -1,11 +1,11 @@
 ## Whole numbers keep every digit (#TBD)
 
-- Typed number arithmetic whose value or a step passes 2^53 shows its exact value: `9007199254740993 + 0` shows 9007199254740993, where it showed 9007199254740992; `1000000000000000000001 - 1000000000000000000000` shows 1, where it showed 0; and `(2^60+1)-2^60` shows 1 in numeric too, where numeric showed 0.
-- A decimal or a fraction in such arithmetic is exact as well: `9007199254740993 + 0.5` shows 9007199254740993.5, and `9007199254740993/7` shows 9007199254740993/7.
-- A definition such as `a = 9007199254740993 + 0` and `ans` keep the exact value. A variable or `ans` read back into later input is still rounded to a double, as before.
-- A result that is already exact keeps its text: `6.022e23` still shows 6.022e+23, and `2^100` keeps its exact integer with its numeric approximation 1.2676506002282e+30.
-- Unchanged: anything with a name, a function other than fraction or a unit, such as `sqrt`, `sin`, `pi` or `100000000000000000001 @m`, and anything over the digit limits, such as `2^100000`.
-- `10^400` and `1e400` show 1e+400 in numeric, where they showed Infinity.
+- Typed number arithmetic whose value or a step passes 2^53 shows its exact value in the symbolic result and its TeX: `9007199254740993 + 0` shows 9007199254740993, where it showed 9007199254740992, and `1000000000000000000001 - 1000000000000000000000` shows 1.
+- Its numeric value is exact too: `(2^60+1)-2^60` shows 1, where it showed 0, and `(2^60+1)-2^60+0.5` shows 1.5, where it showed 0.5. A numeric value that was already exact stays as it was, so `2.5*1e20` still shows 250000000000000000000.
+- A decimal part is kept: `1e25+0.5` shows 10000000000000000000000000.5, `1e20+0.123456789` shows 100000000000000000000.123456789, and `9007199254740993/2` shows 4503599627370496.5.
+- A quotient that does not end, such as `9007199254740993/7`, keeps the approximation it had. So do results that were already exact, such as `6.022e23`, `2^100` and non-integer physics formulas.
+- Unchanged: stored definitions and `ans`, so `x = 9007199254740993 + 0` and `ans` keep the text they had and are still rounded when read back into later input. Names, functions other than `fraction`, units, `sqrt`, `sin`, `pi` and lists are unchanged too.
+- `10^400` shows 1e+400 in numeric, where it showed Infinity. `1e400` shows its 401 exact digits, where it showed Infinity.
 
 ## Exact true or false for number equations (#77)
 

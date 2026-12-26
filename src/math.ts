@@ -243,6 +243,24 @@ function terminatingDigits(numerator: bigint, denominator: bigint): string | und
   return places === 0 ? digits : `${digits.slice(0, point)}.${digits.slice(point)}`
 }
 
+/** Whether an exact rational ends as a decimal, so its digits are all it takes to write it. */
+export const terminatesAsDecimal = (value: Fraction): boolean =>
+  terminatingDigits(BigInt(value.n), BigInt(value.d)) !== undefined
+
+/** An exact rational's TeX, grouped in threes as the calculator groups digits: a decimal, or a fraction of n and d. */
+export function exactTex(value: Fraction): string {
+  const sign = value.s < 0 ? '-' : ''
+  const decimal = terminatingDigits(BigInt(value.n), BigInt(value.d))
+  if (decimal === undefined)
+    return `${sign}\\frac{${groupedWhole(String(value.n))}}{${groupedWhole(String(value.d))}}`
+  const [whole, fraction] = decimal.split('.')
+  const tail = fraction === undefined ? '' : `.${fraction.replace(/(\d{3})(?=\d)/g, '$1\\,')}`
+  return sign + groupedWhole(whole) + tail
+}
+
+/** Digits in threes from the right, with a thin space between the groups. */
+const groupedWhole = (digits: string): string => digits.replace(/\B(?=(\d{3})+(?!\d))/g, '\\,')
+
 /** An exact rational as symbolic text: its digits when whole, a decimal when it ends, else n/d. */
 export function exactSymbolicText(value: Fraction): string {
   const sign = value.s < 0 ? '-' : ''
