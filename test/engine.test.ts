@@ -510,6 +510,36 @@ test('the values of a typed solution set are evaluated, with variables expanded'
   assert.equal(calculate('x in {total, 3}', { total: '2*5' }).symbolic, 'x in {10, 3}')
 })
 
+test('a matrix solution set keeps its exact cells, as the solver wrote them', () => {
+  assert.equal(
+    calculate('x^2 = [2, 3; 5, 7]', {}).symbolic,
+    'x in {[[sqrt(2), sqrt(3)], [sqrt(5), sqrt(7)]], [[-sqrt(2), -sqrt(3)], [-sqrt(5), -sqrt(7)]]}',
+  )
+  assert.equal(
+    calculate('x in {[[sqrt(2), sqrt(3)], [sqrt(5), sqrt(7)]]}', {}).symbolic,
+    'x in {[[sqrt(2), sqrt(3)], [sqrt(5), sqrt(7)]]}',
+  )
+  const solved = calculate('x^2 = [2, 3; 5, 7]', {})
+  assert.equal(calculate(solved.symbolic, {}).symbolicTex, solved.symbolicTex)
+})
+
+test('a vector or a variable holding a matrix in a solution set keeps its exact cells', () => {
+  assert.equal(calculate('x in {[sqrt(2), 1]}', {}).symbolic, 'x in {[sqrt(2), 1]}')
+  assert.equal(
+    calculate('x in {A}', { A: '[1, sqrt(2); 3, 4]' }).symbolic,
+    'x in {[[1, sqrt(2)], [3, 4]]}',
+  )
+})
+
+test('a matrix solution set keeps the cells that have units or complex values', () => {
+  assert.equal(calculate('x in {[2i, 1 + i]}', {}).symbolic, 'x in {[2i, 1 + i]}')
+  assert.equal(calculate('x in {[2 m, 3]}', {}).symbolic, 'x in {[2m, 3]}')
+})
+
+test('a plain matrix outside a solution set is still shown with decimals', () => {
+  assert.equal(calculate('[sqrt(2), 3]', {}).symbolic, '[1.4142135623731, 3]')
+})
+
 test('a typed solution set reads back for roots that are irrational, complex or in degrees', () => {
   assert.equal(calculate('x in {sqrt(2), -sqrt(2)}', {}).symbolic, 'x in {sqrt(2), -sqrt(2)}')
   assert.equal(calculate('x in {2i, -2i}', {}).symbolic, 'x in {2i, -2i}')

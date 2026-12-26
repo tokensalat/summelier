@@ -1212,12 +1212,31 @@ function setTex(parts: SetParts, vars: Vars): string {
   return `${parts.name} \\in \\{ ${values.join(',\\ ')} \\}`
 }
 
-/** One value of a solution set, evaluated like a plain expression with its variables expanded. */
-function shownValue({ text, offset }: { text: string; offset: number }, vars: Vars): Result {
+/**
+ * One value of a solution set, evaluated like a plain expression with its variables expanded. A matrix or
+ * vector is shown cell by cell, so its text reads back as the solver wrote it.
+ */
+function shownValue({ text, offset }: { text: string; offset: number }, vars: Vars): ValueText {
   const parsed = parseAt(text, offset)
   const node = expand(parsed, vars)
   checkValues([parsed, node], vars)
+  if (isArrayValue(node)) return shownArray(node, vars)
   return describe(node, typeset(parsed, namesOf(vars, [parsed])))
+}
+
+/** A variable's value is put in brackets, so a matrix held by one is still a matrix. */
+const isArrayValue = (node: MathNode): boolean =>
+  isParenthesisNode(node) ? isArrayValue(node.content) : isArrayNode(node)
+
+/** A matrix or vector in a set, its rows and cells shown as the solver writes them; a cell is shown as a scalar is. */
+function shownArray(node: MathNode, vars: Vars): ValueText {
+  if (isParenthesisNode(node)) return shownArray(node.content, vars)
+  if (!isArrayNode(node)) return describe(node, typeset(node, namesOf(vars, [node])))
+  const items = node.items.map((item) => shownArray(item, vars))
+  return {
+    symbolic: `[${items.map((item) => item.symbolic).join(', ')}]`,
+    symbolicTex: `\\bigl\\lbrack${items.map((item) => item.symbolicTex).join(', ')}\\bigr\\rbrack`,
+  }
 }
 
 /** `name in {a, b}` read as typed: its values are evaluated, and nothing is stored. */
