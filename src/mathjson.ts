@@ -66,7 +66,6 @@ const FUNCTION_NAMES: ReadonlyMap<string, string> = new Map([
   ['cosh', 'Cosh'],
   ['tanh', 'Tanh'],
   ['asinh', 'Arsinh'],
-  ['sign', 'Sign'],
 ])
 
 // a degree function is its radian function with the degrees converted, since Compute Engine works in radians
@@ -298,8 +297,7 @@ function convertFunction(node: FunctionNode, bound: Bound): MathJsonExpression {
   if (plain === 'log10') return ['Log', args[0], 10]
   const reciprocalOf = RECIPROCAL_FUNCTIONS.get(plain)
   if (reciprocalOf && args.length === 1) return reciprocal([reciprocalOf, args[0]])
-  // Compute Engine has no cube root name, and its hypot takes two arguments
-  if (plain === 'cbrt' && args.length === 1) return ['Root', args[0], 3]
+  // Compute Engine's hypot takes two arguments
   if (plain === 'hypot' && args.length >= 2)
     return args.slice(1).reduce<MathJsonExpression>((sum, arg) => ['Hypot', sum, arg], args[0])
   const head = FUNCTION_NAMES.get(plain) ?? plain

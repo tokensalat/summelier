@@ -80,7 +80,7 @@ import {
 } from './cas.ts'
 import { equalExactly, exactValueOf } from './exactEquality.ts'
 import { lowerExactCalls } from './exactCalls.ts'
-import { isEvaluable, withCubeRootsAsCbrt } from './mathtext.ts'
+import { isEvaluable } from './mathtext.ts'
 import { parsesTex } from './tex.ts'
 import {
   hasEngineValue,
@@ -2170,9 +2170,6 @@ function typesetParts(input: string, vars: Vars): string {
   return `${typeset(left, names)} = ${typeset(right, names)}`
 }
 
-// a cbrt call in the input: its results write cube roots as cbrt, which reads back real at a negative point
-const NAMES_CBRT = /\bcbrt\s*\(/
-
 /**
  * One input line, one rule for "=": a plain name on the left defines it,
  * anything else is an equation (checked if closed, solved if it has one unknown).
@@ -2191,9 +2188,7 @@ export function calculate(
   const typed = readAs(input, vars, angle)
   ce.pushScope()
   try {
-    const result = withCubeRootsAsCbrt(NAMES_CBRT.test(input), () =>
-      dispatch(typed.text, vars, storeSolutions),
-    )
+    const result = dispatch(typed.text, vars, storeSolutions)
     return angle === 'deg' ? radianResult(result, input, vars) : result
   } catch (e) {
     if (e instanceof ReservedNameError)

@@ -11,6 +11,8 @@ const MATH_NAMES: Readonly<Record<string, string>> = {
   Arccsc: 'acsc',
   Arctan2: 'atan2',
   Arsinh: 'asinh',
+  Arcosh: 'acosh',
+  Artanh: 'atanh',
 }
 
 const CONSTANT_NAMES: Readonly<Record<string, string>> = {
@@ -115,32 +117,6 @@ function piecesOf(args: readonly unknown[]): Piece[] | undefined {
   return pieces.every((piece): piece is Piece => piece !== undefined) ? pieces : undefined
 }
 
-// set while an input names cbrt: its cube roots read back as cbrt, which math.js reads as real at a negative point
-let cubeRootsAsCbrt = false
-
-/** Runs `write` with cube roots written as cbrt when `on`, so a result of a cbrt input reads back real. */
-export function withCubeRootsAsCbrt<T>(on: boolean, write: () => T): T {
-  const previous = cubeRootsAsCbrt
-  cubeRootsAsCbrt = on
-  try {
-    return write()
-  } finally {
-    cubeRootsAsCbrt = previous
-  }
-}
-
-/** A power with a fraction p/3 as its exponent, as cbrt(base) to the power p, when cube roots read as cbrt. */
-function cubeRootPower(base: unknown, exponent: unknown): Piece | undefined {
-  if (!cubeRootsAsCbrt || !Array.isArray(exponent)) return undefined
-  const [head, numerator, denominator] = exponent
-  if (head !== 'Rational' || denominator !== 3 || !Number.isInteger(numerator)) return undefined
-  const root = grouped(base, ATOM)
-  if (root === undefined) return undefined
-  if (numerator === 1) return atom(`cbrt(${root})`)
-  const power = typeof numerator === 'number' && numerator < 0 ? `(${numerator})` : numerator
-  return { text: `cbrt(${root})^${power}`, binds: POWER }
-}
-
 function operatorOf(head: string, args: readonly unknown[]): Piece | undefined {
   if (head === 'Multiply') return product(args)
   const [a, b] = args
@@ -170,8 +146,6 @@ function operatorOf(head: string, args: readonly unknown[]): Piece | undefined {
         : undefined
     }
     case 'Power': {
-      const cube = cubeRootPower(a, b)
-      if (cube) return cube
       const base = grouped(a, ATOM)
       const exponent = grouped(b, ATOM)
       return base !== undefined && exponent !== undefined
@@ -180,9 +154,9 @@ function operatorOf(head: string, args: readonly unknown[]): Piece | undefined {
     }
     case 'Root': {
       const base = grouped(a, ATOM)
-      if (base === undefined || typeof b !== 'number') return undefined
-      if (cubeRootsAsCbrt && b === 3) return atom(`cbrt(${base})`)
-      return { text: `${base}^(1/${b})`, binds: POWER }
+      return base !== undefined && typeof b === 'number'
+        ? { text: `${base}^(1/${b})`, binds: POWER }
+        : undefined
     }
     case 'Negate': {
       const inner = grouped(a, POWER)

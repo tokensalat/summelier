@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { calculate } from '../src/engine.ts'
-import { mathText, withCubeRootsAsCbrt } from '../src/mathtext.ts'
+import { evaluate } from '../src/math.ts'
+import { mathText } from '../src/mathtext.ts'
 
 test('a number times a single-letter name joins with nothing', () => {
   assert.equal(mathText(['Multiply', 2, 'x']), '2x')
@@ -52,16 +53,13 @@ test('a limit that is a root reads back as the same power', () => {
   assert.equal(calculate(symbolic, {}).symbolic, symbolic)
 })
 
-test('a cube root from a cbrt input is written as cbrt, and its powers as cbrt to the power', () => {
-  withCubeRootsAsCbrt(true, () => {
-    assert.equal(mathText(['Root', 'x', 3]), 'cbrt(x)')
-    assert.equal(mathText(['Power', 'x', ['Rational', 4, 3]]), 'cbrt(x)^4')
-    assert.equal(mathText(['Power', 'x', ['Rational', -2, 3]]), 'cbrt(x)^(-2)')
-    assert.equal(mathText(['Power', 'x', ['Rational', 1, 3]]), 'cbrt(x)')
-  })
+test('inverse hyperbolic names are written as math.js reads them', () => {
+  assert.equal(mathText(['Arcosh', 'x']), 'acosh(x)')
+  assert.equal(mathText(['Artanh', 'x']), 'atanh(x)')
 })
 
-test('without a cbrt input a cube root stays a power, as math.js reads it', () => {
-  assert.equal(mathText(['Power', 'x', ['Rational', 4, 3]]), 'x^(4/3)')
-  assert.equal(mathText(['Root', 'x', 3]), 'x^(1/3)')
+test('an integral that is an inverse hyperbolic reads back at its point', () => {
+  const { symbolic } = calculate('integrate(1/sqrt(x^2-1), x)', {})
+  assert.equal(symbolic, 'acosh(x)')
+  assert.ok(Math.abs((evaluate(symbolic, { x: 2 }) as number) - Math.acosh(2)) < 1e-12)
 })

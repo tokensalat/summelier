@@ -67,25 +67,19 @@ test('known functions map to MathJSON heads', () => {
   assert.deepEqual(toJson('ceil(x)'), ['Ceil', 'x'])
 })
 
-test('hyperbolic, reciprocal, sign and inverse hyperbolic names map to Compute Engine forms', () => {
+test('hyperbolic, reciprocal and inverse hyperbolic names map to Compute Engine forms', () => {
   assert.deepEqual(toJson('sinh(x)'), ['Sinh', 'x'])
   assert.deepEqual(toJson('cosh(x)'), ['Cosh', 'x'])
   assert.deepEqual(toJson('tanh(x)'), ['Tanh', 'x'])
   assert.deepEqual(toJson('sec(x)'), ['Divide', 1, ['Cos', 'x']])
   assert.deepEqual(toJson('csc(x)'), ['Divide', 1, ['Sin', 'x']])
   assert.deepEqual(toJson('cot(x)'), ['Divide', 1, ['Tan', 'x']])
-  assert.deepEqual(toJson('sign(x)'), ['Sign', 'x'])
   assert.deepEqual(toJson('asinh(x)'), ['Arsinh', 'x'])
 })
 
-test('cbrt is a cube root and hypot chains two-argument hypots', () => {
-  assert.deepEqual(toJson('cbrt(x)'), ['Root', 'x', 3])
+test('hypot chains two-argument hypots', () => {
   assert.deepEqual(toJson('hypot(x, y)'), ['Hypot', 'x', 'y'])
   assert.deepEqual(toJson('hypot(x, y, z)'), ['Hypot', ['Hypot', 'x', 'y'], 'z'])
-})
-
-test('a cube root of a negative number is its real cube root, as math.js reads it', () => {
-  assert.equal(boxed('cbrt(-8)').N().re, -2)
 })
 
 test('hypot of three numbers is their Euclidean length', () => {

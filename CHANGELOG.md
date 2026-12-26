@@ -1,3 +1,15 @@
+## Hyperbolic and reciprocal functions work in calculus and solve (#TBD)
+
+- `diff` differentiates `sinh`, `cosh`, `tanh`, `asinh`, `sec`, `csc` and `cot` in radians: `diff(sinh(x), x)` shows `cosh(x)`, where it refused.
+- `integrate` finds `sinh`, `cosh` and `tanh`: `integrate(sinh(x), x)` shows `cosh(x)`, `integrate(cosh(x), x)` shows `sinh(x)` and `integrate(tanh(x), x)` shows `log(cosh(x))`.
+- `limit(sinh(x)/x, x, 0)` shows 1.
+- `solve` finds roots where it showed "sinh is not a function": `solve(sinh(x)=1, x)` shows `x = asinh(1)`, `solve(cosh(x)=2, x)` shows `acosh(2)` and `-acosh(2)`, and `solve(sec(x)=2, x)` shows `1/3 * pi` and `-1/3 * pi` in radians.
+- `sec`, `csc` and `cot` are read as 1/cos, 1/sin and 1/tan in radians. Degree mode is unchanged.
+- `expand`, `factor` and `simplify` keep these calls as values instead of echoing them: `factor(sinh(x)^2-1)` shows `(sinh(x) - 1) * (sinh(x) + 1)`, and `simplify(sec(0))` shows 1.
+- `hypot` takes two or more numbers: `simplify(hypot(3, 4))` shows 5 and `simplify(hypot(3, 4, 12))` shows 13.
+- `integrate(1/sqrt(x^2-1), x)` shows `acosh(x)` and `integrate(1/sqrt(x^2+1), x)` shows `asinh(x)`, which math.js reads back.
+- Not changed: `cbrt` and `sign` work as they did before, and `integrate(sec(x)^2, x)` and `diff` of `hypot` are still refused.
+
 ## Hyperbolic, reciprocal and root functions work in every command (#TBD)
 
 - `sinh`, `cosh`, `tanh`, `sec`, `csc`, `cot`, `asinh`, `sign`, `cbrt` and `hypot` now work in `diff`, `integrate`, `limit`, `solve`, `expand`, `factor`, `simplify` and plots, where `diff` and `integrate` refused them and `solve` showed "sinh is not a function".

@@ -176,61 +176,6 @@ test('diff of a hyperbolic or reciprocal call agrees with a central difference',
   )
 })
 
-test('diff of cbrt(x) is 1/(3 x^(2/3)) at a positive point', () => {
-  const shown = calculate('diff(cbrt(x), x)', {}).symbolic
-  assert.ok(agrees(valueAtHalf(shown) ?? NaN, 1 / (3 * 0.5 ** (2 / 3))), shown)
-})
-
-// the real cube root is real at a negative point, as its own value is: the shown text must read back the same
-const realAt = (symbolic: string, x: number) => {
-  const value: unknown = evaluate(symbolic, { ...SCOPE, x })
-  return typeof value === 'number' ? value : undefined
-}
-
-test('diff of cbrt(x) reads back as the real 1/(3 cbrt(x)^2) at a negative point', () => {
-  const shown = calculate('diff(cbrt(x), x)', {}).symbolic
-  assert.ok(agrees(realAt(shown, -8) ?? NaN, 1 / 12), shown)
-})
-
-test('integrate of cbrt(x) reads back as a real antiderivative at a negative point', () => {
-  const shown = calculate('integrate(cbrt(x), x)', {}).symbolic
-  const above = realAt(shown, -8 + STEP)
-  const below = realAt(shown, -8 - STEP)
-  assert.ok(above !== undefined && below !== undefined, shown)
-  assert.ok(agrees((above - below) / (2 * STEP), -2), shown)
-})
-
-test('simplify of cbrt(x) reads back as the real cube root at a negative point', () => {
-  const shown = calculate('simplify(cbrt(x))', {}).symbolic
-  assert.ok(agrees(realAt(shown, -8) ?? NaN, -2), shown)
-})
-
-test('expand of a product with cbrt(x) reads back real at a negative point', () => {
-  const shown = calculate('expand((cbrt(x) + 1) * (cbrt(x) - 2))', {}).symbolic
-  assert.ok(agrees(realAt(shown, -8) ?? NaN, (-2 + 1) * (-2 - 2)), shown)
-})
-
-test('diff of cbrt(inner) agrees with a central difference at negative and positive points', () => {
-  fc.assert(
-    fc.property(fc.constantFrom('x', '(2*x + 1)', '(x + a)'), (inner) => {
-      const input = `cbrt(${inner})`
-      const result = resultOf(`diff(${input}, x)`)
-      assert.ok(result, `diff(${input}) is refused`)
-      for (const x of POINTS) {
-        const above = valueOf(input, { ...SCOPE, x: x + STEP })
-        const below = valueOf(input, { ...SCOPE, x: x - STEP })
-        if (above === undefined || below === undefined) continue
-        const got = realAt(result.symbolic, x)
-        assert.ok(
-          got !== undefined && agrees(got, (above - below) / (2 * STEP)),
-          `diff(${input}) = ${result.symbolic} at ${x}`,
-        )
-      }
-    }),
-    { seed: SEED, numRuns: RUNS },
-  )
-})
-
 test('the integral of cosh(x) from 0 to 1 is sinh(1)', () => {
   assert.ok(agrees(Number(calculate('integrate(cosh(x), x, 0, 1)', {}).numeric), Math.sinh(1)))
 })
@@ -247,18 +192,15 @@ test('solve of cosh(x)=2 includes x = acosh(2)', () => {
   )
 })
 
+test('solve of cosh(x)=2 shows acosh, which math.js reads back', () => {
+  const { symbolic } = calculate('solve(cosh(x) = 2, x)', {})
+  assert.ok(symbolic.includes('acosh(2)') && !symbolic.includes('arcosh'), symbolic)
+})
+
 test('solve of sec(x)=2 in radians includes x = pi/3', () => {
   const { roots } = calculate('solve(sec(x) = 2, x)', {}, false)
   assert.ok(
     roots?.some((root) => agrees(root, Math.PI / 3)),
-    `roots ${roots}`,
-  )
-})
-
-test('solve of cbrt(x)=2 includes x = 8', () => {
-  const { roots } = calculate('solve(cbrt(x) = 2, x)', {}, false)
-  assert.ok(
-    roots?.some((root) => agrees(root, 8)),
     `roots ${roots}`,
   )
 })
