@@ -1,3 +1,10 @@
+## Whole numbers past 2^53 stay exact in mod, gcd, lcm and combinations (#TBD)
+
+- `mod`, `gcd`, `lcm` and `combinations` of whole numbers past 2^53 show their exact result: `9007199254740993 mod 2` is 1 and `gcd(9007199254740993, 3)` is 3, where they gave 0 and 1. `10^30 mod 7` is 1 and `combinations(60, 30) mod 1000` is 424, where it gave 0 and 464.
+- `mod` keeps the sign of its divisor, so `9007199254740993 mod -2` is -1.
+- A difference that is exactly a power of ten past 2^53 shows all its digits: `-999999999999999999999999999991 - 9` is -1000000000000000000000000000000, where it showed -1e+30. A typed exponent, as in `6.022e23`, is kept as typed.
+- `isPrime(2.5)` is false, where it was true. `isPrime` of a whole number past 2^53 is refused with an error, where it answered from a rounded number.
+
 ## Invalid calls are errors, not echoes (#83)
 
 - A call the calculator's math.js refuses shows its error, where it echoed the call back as a result with no value: `ones(-1)`, `identity(0)`, `factorial(-1)`, `combinations(2,3)` and `nthRoot(-8,0)` now show their error and do not become `ans`. The same goes for `x + ones(-1)`, where the free `x` used to hide the refusal.

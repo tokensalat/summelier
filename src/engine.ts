@@ -78,7 +78,7 @@ import {
   type Problem,
   type Roles,
 } from './cas.ts'
-import { equalExactly, exactValueOf } from './exactEquality.ts'
+import { EXACT_FUNCTIONS, equalExactly, exactValueOf } from './exactEquality.ts'
 import { lowerExactCalls } from './exactCalls.ts'
 import { isEvaluable } from './mathtext.ts'
 import { parsesTex } from './tex.ts'
@@ -1050,17 +1050,22 @@ function checkedEquation(
   return { inputTex, kind: 'eq', numeric: '', symbolic: ok, symbolicTex: `\\text{${ok}}` }
 }
 
-/** A call to fraction, which a user function of that name would shadow. */
-const callsFraction = (node: MathNode): boolean =>
-  node.filter((n) => isFunctionNode(n) && isSymbolNode(n.fn) && n.fn.name === 'fraction').length > 0
+/** A call to one of the exact functions, which a user function of that name would shadow. */
+const callsExactFunction = (node: MathNode): boolean =>
+  node.filter((n) => isFunctionNode(n) && isSymbolNode(n.fn) && EXACT_FUNCTIONS.includes(n.fn.name))
+    .length > 0
+
+/** Whether a user function has one of the exact functions' names, so that call is not the built-in. */
+const shadowsExactFunction = (vars: Vars): boolean =>
+  EXACT_FUNCTIONS.some((name) => funcOf(vars, name) !== undefined)
 
 /**
  * Equal by their typed digits when both sides are number literals in plain arithmetic; undefined otherwise. A user
- * function named fraction is not the built-in, so its sides keep the comparison of the function's values.
+ * function named like a built-in exact function is not the built-in, so its sides keep the comparison of its values.
  */
 function exactVerdict([lhs, rhs]: readonly [string, string], vars: Vars): boolean | undefined {
   const sides: readonly [MathNode, MathNode] = [parseExactly(lhs), parseExactly(rhs)]
-  if (funcOf(vars, 'fraction') && sides.some(callsFraction)) return undefined
+  if (shadowsExactFunction(vars) && sides.some(callsExactFunction)) return undefined
   return equalExactly(sides)
 }
 
@@ -2057,7 +2062,7 @@ function plainSimplifyOf(call: Call, vars: Vars): Result | undefined {
  */
 function wideValueOf(text: string, vars: Vars): Fraction | undefined {
   const parsed = parseExactly(text)
-  if (funcOf(vars, 'fraction') && callsFraction(parsed)) return undefined
+  if (shadowsExactFunction(vars) && callsExactFunction(parsed)) return undefined
   const exact = exactValueOf(parsed)
   return exact?.wide ? exact.value : undefined
 }
@@ -2065,9 +2070,26 @@ function wideValueOf(text: string, vars: Vars): Fraction | undefined {
 /** Digits written out whole, with no point or exponent: how master writes a whole number it rounded. */
 const PLAIN_WHOLE = /^-?\d+$/
 
+/** An exponent the typed text has of its own, as in 6.022e23. */
+const TYPED_EXPONENT = /\de[-+]?\d/i
+
+/**
+ * Whether master wrote a whole value as the double it rounds to, such as -1e+30 for -10^30. The text reads back as the
+ * value, so it looks exact, but its digits are not shown; a typed exponent is the user's own form and is kept.
+ */
+const isRoundedDouble = (text: string, symbolic: string, value: Fraction): boolean =>
+  BigInt(value.d) === 1n &&
+  symbolic.includes('e') &&
+  !TYPED_EXPONENT.test(text) &&
+  symbolic === String(value.valueOf())
+
 /** The exact value a text reads as, when it is plain rational arithmetic; undefined for empty or other text. */
 const exactOfText = (text: string): Fraction | undefined =>
   text === '' ? undefined : exactValueOf(parseExactly(text))?.value
+
+/** The exact value master's symbolic reads as, unless it is an unevaluated call of an exact function, such as gcd. */
+const shownValueOf = (symbolic: string): Fraction | undefined =>
+  symbolic !== '' && callsExactFunction(parseExactly(symbolic)) ? undefined : exactOfText(symbolic)
 
 /** `result` with its numeric the exact value, unless master's numeric already reads back as that value. */
 function withExactNumeric(result: Result, value: Fraction): Result {
@@ -2085,9 +2107,10 @@ function withExactNumeric(result: Result, value: Fraction): Result {
 function exactResult(text: string, result: Result, vars: Vars): Result {
   const value = wideValueOf(text, vars)
   if (value === undefined) return result
-  const shown = exactOfText(result.symbolic)
-  if (shown?.equals(value) === true) return withExactNumeric(result, value)
-  const wrongWhole = PLAIN_WHOLE.test(result.symbolic)
+  const rounded = isRoundedDouble(text, result.symbolic, value)
+  const shown = shownValueOf(result.symbolic)
+  if (shown?.equals(value) === true && !rounded) return withExactNumeric(result, value)
+  const wrongWhole = PLAIN_WHOLE.test(result.symbolic) || rounded
   if (!terminatesAsDecimal(value) && !wrongWhole) return result
   return withExactNumeric(
     { ...result, symbolic: exactSymbolicText(value), symbolicTex: exactTex(value) },

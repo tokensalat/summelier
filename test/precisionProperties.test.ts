@@ -111,6 +111,29 @@ test('a result that is already exact keeps its text, as 6.022e23 does', () => {
   assert.equal(calculate('6.022e23', {}).numeric, '6.022e+23')
 })
 
+test('a difference that is exactly -10^30 shows all its digits, not the double -1e+30', () => {
+  assert.equal(
+    calculate('-999999999999999999999999999991 - 9', {}).symbolic,
+    '-1000000000000000000000000000000',
+  )
+})
+
+// master rounds a value near 10^k to the double 10^k, which it writes as 1e+k; the exact value is 10^k, so its digits
+// are shown, whichever side of the power the typed numbers fall
+const powerOfTenPast2To53 = fc.integer({ min: 17, max: 30 })
+const offsetFromPower = fc.integer({ min: 1, max: 9 })
+test('a sum or difference that is exactly a power of ten past 2^53 shows all its digits', () => {
+  fc.assert(
+    fc.property(powerOfTenPast2To53, offsetFromPower, (exponent, offset) => {
+      const power = 10n ** BigInt(exponent)
+      const below = power - BigInt(offset)
+      assert.equal(calculate(`${below} + ${offset}`, {}).symbolic, power.toString())
+      assert.equal(calculate(`-${below} - ${offset}`, {}).symbolic, (-power).toString())
+    }),
+    { seed: SEED, numRuns: RUNS },
+  )
+})
+
 test('ans of a whole sum past 2^53 keeps the text master gives it', () => {
   assert.equal(calculate('9007199254740993 + 0', {}).ans, '9.007199254740992e+15 + 0')
 })
@@ -141,6 +164,11 @@ test('a name in the input is not exact, so its result stays as before', () => {
 test('a user function named fraction is not the built-in, so its result stays as before', () => {
   const vars = { fraction: 'fraction(t) = 2 * t' }
   assert.equal(calculate('fraction(9007199254740993) + 0', vars).symbolic, '18014398509481984')
+})
+
+test('a user function named gcd is not the built-in, so its call keeps the user result', () => {
+  const vars = { gcd: 'gcd(t) = 2 * t' }
+  assert.equal(calculate('gcd(9007199254740993) + 0', vars).symbolic, '18014398509481984')
 })
 
 test('a whole sum past 2^53 with a unit keeps its unit', () => {
