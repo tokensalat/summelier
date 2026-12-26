@@ -115,6 +115,20 @@ const degreeFunctions = {
 }
 math.import(degreeFunctions, { override: false })
 
+// math.js has no ln: it is log, read with a base as log is. Only the numbers log takes are typed here, so a list
+// or a unit given to ln is refused with ln's own name, not log's
+const logOf = widen(math.log)
+const LOG_OPERAND = 'number | BigNumber | Complex | Fraction'
+math.import(
+  {
+    ln: typed('ln', {
+      [LOG_OPERAND]: (x: MathType) => logOf(x),
+      [`${LOG_OPERAND}, ${LOG_OPERAND}`]: (x: MathType, base: MathType) => logOf(x, base),
+    }),
+  },
+  { override: false },
+)
+
 /** A generator of numbers in [0, 1) from a seed (mulberry32): the same seed always gives the same sequence. */
 const seededRandom = (seed: number): (() => number) => {
   let state = seed

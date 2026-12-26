@@ -1,8 +1,6 @@
 import { ComputeEngine, type Expression, type MathJsonExpression } from '@cortex-js/compute-engine'
 import {
-  FunctionNode,
   isConstantNode,
-  isFunctionNode,
   isOperatorNode,
   isSymbolNode,
   numberText,
@@ -393,17 +391,9 @@ function boundJson(node: MathNode, variable: string): MathJsonExpression {
 
 type Evaluator = (values: Record<string, number>) => number | undefined
 
-/** math.js has no ln; its natural logarithm is log, which is how the check reads ln. */
-export const naturalLogAsLog = (node: MathNode): MathNode =>
-  node.transform((n) =>
-    isFunctionNode(n) && isSymbolNode(n.fn) && n.fn.name === 'ln'
-      ? new FunctionNode('log', n.args)
-      : n,
-  )
-
 /** `node` as a function of its names; undefined where math.js gives no real number. */
 function evaluatorOf(node: MathNode): Evaluator {
-  const compiled = naturalLogAsLog(node).compile()
+  const compiled = node.compile()
   return (values) => {
     try {
       const value: unknown = compiled.evaluate(values)
@@ -674,8 +664,7 @@ export const factorize = (problem: Problem): Exact | undefined =>
 export const expandAll = (problem: Problem): Exact | undefined =>
   rewritten(problem, (json) => evaluated(['ExpandAll', json]))
 
-/** The expression in its simplest form, so a number is its value and a sum of a name with itself is 2x. */
-/** The expression in simplest form; a call Compute Engine does not know stays as an opaque term. */
+/** The expression in its simplest form, so x+x is 2x; a call Compute Engine does not know stays as an opaque term. */
 export const simplifyAll = (problem: Problem): Exact | undefined =>
   rewritten(problem, (json) => {
     const simplified = engine.expr(json, { form: 'raw' }).simplify()
