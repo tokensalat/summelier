@@ -1,4 +1,4 @@
-## Invalid calls are errors, not echoes (#TBD)
+## Invalid calls are errors, not echoes (#83)
 
 - A call the calculator's math.js refuses shows its error, where it echoed the call back as a result with no value: `ones(-1)`, `identity(0)`, `factorial(-1)`, `combinations(2,3)` and `nthRoot(-8,0)` now show their error and do not become `ans`. The same goes for `x + ones(-1)`, where the free `x` used to hide the refusal.
 - Free names still stay symbolic: `x+1`, `sqrt(x)` and `foo(x)` show as before, and so do units and user functions.
