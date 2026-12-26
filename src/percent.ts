@@ -176,7 +176,7 @@ function bareOperandEnd(
 
 /**
  * A bare percent after an exponent binds to the operand it follows: mathjs reads `2^10%` as (2^10)%. The fix is
- * two small edits, a `(` before the operand and `/100)` in place of the `%`, so an edit inside the operand, such
+ * two small edits, a `(` before the operand and `/100)` in place of the spaces and `%` after it, so an edit inside the operand, such
  * as a nested percent or a product `*`, never overlaps them. A `%` followed by an operand is a modulo.
  */
 function exponentPercentEdits(input: string, products: readonly Edit[]): Edit[] {
@@ -188,12 +188,11 @@ function exponentPercentEdits(input: string, products: readonly Edit[]): Edit[] 
     if (operandEnd === undefined) return []
     const percent = stickyAt(BARE_PERCENT, masked, operandEnd)
     if (percent === undefined) return []
-    const percentAt = operandEnd + percent.indexOf('%')
     return [
       { start: operandStart, end: operandStart, text: '(' },
       {
-        start: percentAt,
-        end: percentAt + 1,
+        start: operandEnd,
+        end: operandEnd + percent.length,
         text: `${trailingZero(input.slice(operandStart, operandEnd))}/100)`,
       },
     ]
