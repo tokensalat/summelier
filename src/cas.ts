@@ -592,10 +592,19 @@ const isNegativeReal = (base: MathJsonExpression): boolean => {
  * with its quotes on unknown names taken off, when it cannot.
  */
 export function symbolicText(value: Expression): string {
+  return textOf(value, false)
+}
+
+/** The text of a root of an equation, with each real odd root of a negative number written as its real value. */
+export function rootText(root: Expression): string {
+  return textOf(root, true)
+}
+
+function textOf(value: Expression, realRoots: boolean): string {
   const shown = foldedExpression(value)
   const json = shown.json
   if (typeof json === 'string' && Object.hasOwn(INFINITY_TEXT, json)) return INFINITY_TEXT[json]
-  const text = mathText(realRootsWritten(json))
+  const text = mathText(realRoots ? realRootsWritten(json) : json)
   if (text !== undefined && isEvaluable(text)) return text
   return unquoteNames(conditionalWriting(withBaseTenLogs(json), false))
 }
