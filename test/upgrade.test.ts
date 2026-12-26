@@ -4,10 +4,12 @@ import { test } from 'node:test'
 import { parseChangelog } from '../src/changelog.ts'
 import { calculate } from '../src/engine.ts'
 
-const VERSION = '0.237.0-sumeral.1'
+const VERSION = '0.237.0-sumeral.2'
+// the build the upgrade entry (#90) shipped with; that entry stays as history
+const UPGRADE_VERSION = '0.237.0-sumeral.1'
 const PACKAGE = '@cortex-js/compute-engine'
 const FORK =
-  'https://github.com/tokensalat/compute-engine/releases/download/v0.237.0-sumeral.1/cortex-js-compute-engine-0.237.0-sumeral.1.tgz'
+  'https://github.com/tokensalat/compute-engine/releases/download/v0.237.0-sumeral.2/cortex-js-compute-engine-0.237.0-sumeral.2.tgz'
 
 const read = (path: string): string => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
 
@@ -36,10 +38,11 @@ test('every workflow runs on Node 26, which Compute Engine needs', () => {
 
 test('the changelog says what the upgrade changes', () => {
   const entries = parseChangelog(read('CHANGELOG.md'))
-  const upgrade = entries.find((entry) => /compute engine/i.test(entry.title))
-  assert.ok(upgrade, 'no changelog entry for the Compute Engine upgrade')
+  const upgrade = entries.find((entry) => entry.pr === 90)
+  assert.ok(upgrade, 'no changelog entry (#90) for the Compute Engine upgrade')
+  assert.match(upgrade.title, /compute engine/i)
   const text = upgrade.items.join('\n').replaceAll(' ', '')
-  assert.ok(text.includes(VERSION), VERSION)
+  assert.ok(text.includes(UPGRADE_VERSION), UPGRADE_VERSION)
   for (const part of [
     'x*(pi/2-atan(x))',
     'integrate(1/sqrt(x^2-1)',
@@ -107,4 +110,18 @@ test('a conditional root keeps base-10 logs in its TeX', () => {
     assert.ok(shown.symbolicTex.includes('\\log_{10}'), shown.symbolicTex)
     assert.ok(!shown.symbolicTex.includes('\\log('), shown.symbolicTex)
   }
+})
+
+test('the changelog says that the two limits answer again, above the upgrade entry', () => {
+  const source = read('CHANGELOG.md')
+  assert.ok(!source.includes('(#TBD)'), 'a heading still says (#TBD)')
+  const entries = parseChangelog(source)
+  const upgrade = entries.findIndex((entry) => entry.pr === 90)
+  assert.ok(upgrade >= 0, 'no changelog entry (#90)')
+  const fix = entries.slice(0, upgrade).find((entry) => {
+    const text = `${entry.title}\n${entry.items.join('\n')}`.replaceAll(' ', '')
+    return [VERSION, 'x*(pi/2-atan(x))', 'atan(x)^x'].every((part) => text.includes(part))
+  })
+  assert.ok(fix, `no entry above (#90) names ${VERSION} and both limits`)
+  assert.ok((fix.pr ?? 0) > 90, `the new entry needs a PR number above 90, got ${fix.pr}`)
 })

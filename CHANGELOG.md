@@ -1,4 +1,9 @@
-## Compute Engine 0.237.0-sumeral.1: factor, solve and limit results (#TBD)
+## Compute Engine 0.237.0-sumeral.2: limits answer again (#91)
+
+- The app runs on the `0.237.0-sumeral.2` Compute Engine build from our fork, which adds the fix from cortex-js/compute-engine #728 on top of `0.237.0-sumeral.1`.
+- `limit(x*(pi/2-atan(x)),x,Infinity)` shows `1` again, and `limit(atan(x)^x,x,Infinity)` shows `Infinity` again, where both said "Can't find the limit" in `0.237.0-sumeral.1`.
+
+## Compute Engine 0.237.0-sumeral.1: factor, solve and limit results (#90)
 
 - The app runs on Compute Engine 0.237.0 with our fixes on top, as the `0.237.0-sumeral.1` build from our fork. The fixes from cortex-js/compute-engine #726 and #727 are in it until they ship upstream.
 - `factor` factors more: `factor(x^2+(a+1)*x+a)` shows `(a + x) * (x + 1)`, where it showed the input unchanged, and `factor(a*b+a+b+1)` shows `(a + 1) * (b + 1)`.

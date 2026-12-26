@@ -21,7 +21,7 @@
     "coverage": "node --test --experimental-test-coverage --test-coverage-exclude=\"test/**\" \"test/**/*.test.ts\""
   },
   "dependencies": {
-    "@cortex-js/compute-engine": "https://github.com/tokensalat/compute-engine/releases/download/v0.237.0-sumeral.1/cortex-js-compute-engine-0.237.0-sumeral.1.tgz",
+    "@cortex-js/compute-engine": "https://github.com/tokensalat/compute-engine/releases/download/v0.237.0-sumeral.2/cortex-js-compute-engine-0.237.0-sumeral.2.tgz",
     "katex": "^0.19.1",
     "mathjs": "^15.3.0",
     "pinia": "^4.1.1",
