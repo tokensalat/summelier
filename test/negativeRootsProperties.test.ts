@@ -113,11 +113,27 @@ const symbolic = fc.integer({ min: 1, max: 4 }).chain((m) =>
   })),
 )
 
+// a negative quotient over an irrational: (k - m*pi) over pi, e or 2+pi, k < 3m
+const quotient = fc
+  .integer({ min: 1, max: 4 })
+  .chain((m) =>
+    fc
+      .tuple(
+        fc.integer({ min: 1, max: 3 * m }),
+        fc.constantFrom(
+          ['pi', Math.PI] as const,
+          ['e', Math.E] as const,
+          ['(2+pi)', 2 + Math.PI] as const,
+        ),
+      )
+      .map(([k, [name, d]]) => ({ text: `(${k}-${m}*pi)/${name}`, c: (k - m * Math.PI) / d })),
+  )
+
 test('x^n = c with a negative c shows n distinct nth roots of c', () => {
   fc.assert(
     fc.property(
       fc.integer({ min: 3, max: 7 }),
-      fc.oneof(literal, matrix, symbolic),
+      fc.oneof(literal, matrix, symbolic, quotient),
       (n, { text, c }) => assertAllRoots(`x^${n} = ${text}`, n, c),
     ),
     {
@@ -141,3 +157,38 @@ test('forms that were already right stay right', () => {
   assertAllRoots('x^4 = [16]', 4, 16)
   assertAllRoots('x^5 = pi', 5, Math.PI)
 })
+
+const quotients: ReadonlyArray<readonly [string, number]> = [
+  ['(2-pi)/pi', (2 - Math.PI) / Math.PI],
+  ['(3-2*pi)/pi', (3 - 2 * Math.PI) / Math.PI],
+  ['(1-pi)/e', (1 - Math.PI) / Math.E],
+  ['(1-pi)/(2+pi)', (1 - Math.PI) / (2 + Math.PI)],
+  ['(1-sqrt(2))/pi', (1 - Math.SQRT2) / Math.PI],
+  ['[(2-pi)/pi]', (2 - Math.PI) / Math.PI],
+  // a function call has no sign to move into its argument
+  ['sin(4)/pi', Math.sin(4) / Math.PI],
+  ['cos(3)/pi', Math.cos(3) / Math.PI],
+  ['cos(3)/e', Math.cos(3) / Math.E],
+  ['sin(4)/(1+pi)', Math.sin(4) / (1 + Math.PI)],
+]
+
+for (const [text, c] of quotients)
+  test(`x^n = ${text} shows n distinct nth roots for odd n`, () => {
+    for (const n of [3, 5, 7]) assertAllRoots(`x^${n} = ${text}`, n, c)
+  })
+
+// Compute Engine writes these radicands as a fractional power of a negative base
+const powers: ReadonlyArray<readonly [number, string, number]> = [
+  [5, '(1-pi)^3', (1 - Math.PI) ** 3],
+  [3, '(1-pi)^5', (1 - Math.PI) ** 5],
+  [7, '(1-pi)^3', (1 - Math.PI) ** 3],
+  [7, '(1-pi)^5', (1 - Math.PI) ** 5],
+  [5, '[(1-pi)^3]', (1 - Math.PI) ** 3],
+  // an even power: the real root is positive
+  [3, '(1-pi)^2', (1 - Math.PI) ** 2],
+]
+
+for (const [n, text, c] of powers)
+  test(`x^${n} = ${text} shows ${n} distinct nth roots`, () => {
+    assertAllRoots(`x^${n} = ${text}`, n, c)
+  })
