@@ -1852,7 +1852,7 @@ const EXACT_MASTER: readonly [string, string, string][] = [
 ]
 
 for (const [input, symbolic, tex] of EXACT_MASTER) {
-  test(`the exact result of ${input} is written as master writes it`, () => {
+  test(`the exact result of ${input} is written as the calculator pins it`, () => {
     const shown = calculate(input, {})
     assert.equal(shown.symbolic, symbolic)
     assert.equal(shown.symbolicTex, tex)

@@ -5,6 +5,10 @@ import {
   ConstantNode,
   equal,
   evaluate,
+  exactNumericText,
+  exactSymbolicText,
+  exactTex,
+  terminatesAsDecimal,
   FunctionNode,
   formatValue,
   isArrayNode,
@@ -37,6 +41,7 @@ import {
   type Owned,
 } from './degrees.ts'
 import type {
+  Fraction,
   FunctionAssignmentNode,
   MathNode,
   MathNumericType,
@@ -72,7 +77,7 @@ import {
   type Problem,
   type Roles,
 } from './cas.ts'
-import { equalExactly } from './exactEquality.ts'
+import { equalExactly, exactValueOf } from './exactEquality.ts'
 import { lowerExactCalls } from './exactCalls.ts'
 import { isEvaluable } from './mathtext.ts'
 import { parsesTex } from './tex.ts'
@@ -1888,6 +1893,50 @@ function runCommand(call: Call, vars: Vars, storeSolutions: boolean): Result {
   return withPlot(result, calculusCurves(plan, exact), shadeOf(plan))
 }
 
+/**
+ * The exact value of `text`, when the whole text is plain rational arithmetic on number literals and a literal or a
+ * step in it passes 2^53. A name, a function other than fraction, or a user function named fraction has none.
+ */
+function wideValueOf(text: string, vars: Vars): Fraction | undefined {
+  const parsed = parseExactly(text)
+  if (funcOf(vars, 'fraction') && callsFraction(parsed)) return undefined
+  const exact = exactValueOf(parsed)
+  return exact?.wide ? exact.value : undefined
+}
+
+/** Digits written out whole, with no point or exponent: how master writes a whole number it rounded. */
+const PLAIN_WHOLE = /^-?\d+$/
+
+/** The exact value a text reads as, when it is plain rational arithmetic; undefined for empty or other text. */
+const exactOfText = (text: string): Fraction | undefined =>
+  text === '' ? undefined : exactValueOf(parseExactly(text))?.value
+
+/** `result` with its numeric the exact value, unless master's numeric already reads back as that value. */
+function withExactNumeric(result: Result, value: Fraction): Result {
+  return exactOfText(result.numeric)?.equals(value) === true
+    ? result
+    : { ...result, numeric: exactNumericText(value) }
+}
+
+/**
+ * `result` with the exact value of `text` where `wideValueOf` has one. A symbolic that already reads back as that
+ * value is kept, and only numeric is corrected. Otherwise the symbolic and its TeX show the exact value, but only when
+ * it ends as a decimal, or master's symbolic was written out as whole digits and is not the value; a value that does
+ * not end, such as a quotient, is left as master has it. ans and a definition are never changed.
+ */
+function exactResult(text: string, result: Result, vars: Vars): Result {
+  const value = wideValueOf(text, vars)
+  if (value === undefined) return result
+  const shown = exactOfText(result.symbolic)
+  if (shown?.equals(value) === true) return withExactNumeric(result, value)
+  const wrongWhole = PLAIN_WHOLE.test(result.symbolic)
+  if (!terminatesAsDecimal(value) && !wrongWhole) return result
+  return withExactNumeric(
+    { ...result, symbolic: exactSymbolicText(value), symbolicTex: exactTex(value) },
+    value,
+  )
+}
+
 function dispatch(input: string, vars: Vars, storeSolutions: boolean): Result {
   const command = commandOf(input, vars)
   if (command) return runCommand(command, vars, storeSolutions)
@@ -1902,20 +1951,24 @@ function dispatch(input: string, vars: Vars, storeSolutions: boolean): Result {
     if (!shown) checkValues([parsed, node], vars)
     const result = describe(node, typeset(parsed, namesOf(vars, [parsed])))
     const hint = hintOf(parsed, node)
-    return {
-      ...result,
-      kind: 'expr',
-      // a function has no value, so it leaves ans as the last result had it
-      ans: shown ? undefined : answerText(node, result),
-      ...(hint === undefined ? {} : { hint }),
-    }
+    return exactResult(
+      input,
+      {
+        ...result,
+        kind: 'expr',
+        // a function has no value, so it leaves ans as the last result had it
+        ans: shown ? undefined : answerText(node, result),
+        ...(hint === undefined ? {} : { hint }),
+      },
+      vars,
+    )
   }
   const [lhs, rhs] = sides
   const offset = lhs.length + 1 // position of rhs within the input
   const fn = functionHead(lhs)
   if (fn) return defineFunction(fn.name, fn.params, rhs, offset, vars)
   return NAME.test(lhs)
-    ? define(lhs.trim(), rhs, offset, vars)
+    ? exactResult(rhs, define(lhs.trim(), rhs, offset, vars), vars)
     : solve(lhs, rhs, offset, vars, storeSolutions)
 }
 

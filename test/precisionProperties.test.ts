@@ -53,39 +53,99 @@ test('two whole numbers past 2^53 with different digits are not equal', () => {
   assert.equal(calculate('12345678901234567890 = 12345678901234567891', {}).symbolic, 'false')
 })
 
-test(
-  'a whole number past 2^53 keeps its digits in a sum',
-  {
-    todo: 'a whole literal past 2^53 is rounded to a double before the sum, so 9007199254740993 + 0 shows 9007199254740992',
-  },
-  () => {
-    assert.equal(calculate('9007199254740993 + 0', {}).symbolic, '9007199254740993')
-  },
-)
+test('a whole number past 2^53 keeps its digits in a sum', () => {
+  assert.equal(calculate('9007199254740993 + 0', {}).symbolic, '9007199254740993')
+})
 
-test(
-  'a difference of two whole numbers past 2^53 is their exact difference',
-  {
-    todo: 'the literals are doubles, so 1000000000000000000001 - 1000000000000000000000 shows 0, not 1',
-  },
-  () => {
-    assert.equal(calculate('1000000000000000000001 - 1000000000000000000000', {}).symbolic, '1')
-  },
-)
+test('a difference of two whole numbers past 2^53 is their exact difference', () => {
+  assert.equal(calculate('1000000000000000000001 - 1000000000000000000000', {}).symbolic, '1')
+})
 
-test(
-  'a symbolic result and its numeric value agree past 2^53',
-  {
-    todo: '(2^60 + 1) - 2^60 shows 1 symbolically but 0 numerically, because the numeric value is a double',
-  },
-  () => {
-    const { symbolic, numeric } = calculate('(2^60+1)-2^60', {})
-    assert.ok(
-      agrees(valueOf(numeric) ?? NaN, valueOf(symbolic) ?? NaN),
-      `${symbolic} vs ${numeric}`,
-    )
-  },
-)
+test('a symbolic result and its numeric value agree past 2^53', () => {
+  const { symbolic, numeric } = calculate('(2^60+1)-2^60', {})
+  assert.ok(agrees(valueOf(numeric) ?? NaN, valueOf(symbolic) ?? NaN), `${symbolic} vs ${numeric}`)
+  assert.equal(symbolic, '1')
+  assert.equal(numeric, '1')
+})
+
+test('a sum with a decimal past 2^53 is exact, as a decimal', () => {
+  assert.equal(calculate('9007199254740993 + 0.5', {}).symbolic, '9007199254740993.5')
+})
+
+test('a quotient past 2^53 that does not end keeps the approximation it had', () => {
+  assert.equal(calculate('9007199254740993/7 + 0', {}).symbolic, '1286742750677284.57143')
+})
+
+test('a sum with a decimal part far past 2^53 is exact in symbolic and in its TeX', () => {
+  const shown = calculate('1e25+0.5', {})
+  assert.equal(shown.symbolic, '10000000000000000000000000.5')
+  assert.equal(shown.symbolicTex, '10\\,000\\,000\\,000\\,000\\,000\\,000\\,000\\,000.5')
+})
+
+test('a sum with a long decimal part is exact in symbolic and in its TeX', () => {
+  const shown = calculate('1e20+0.123456789', {})
+  assert.equal(shown.symbolic, '100000000000000000000.123456789')
+  assert.equal(shown.symbolicTex, '100\\,000\\,000\\,000\\,000\\,000\\,000.123\\,456\\,789')
+})
+
+test('a whole sum past 2^53 shows its exact digits in its TeX', () => {
+  assert.equal(calculate('9007199254740993+0', {}).symbolicTex, '9\\,007\\,199\\,254\\,740\\,993')
+})
+
+test('a numeric value that is already exact keeps its text', () => {
+  assert.equal(calculate('2.5*1e20', {}).numeric, '250000000000000000000')
+})
+
+test('a non-integer quotient of a big value keeps master output', () => {
+  const shown = calculate('6.674e-11*5.972e24/6371000^2', {})
+  assert.equal(shown.symbolic, '9.81953203281595912612')
+  assert.equal(shown.numeric, '9.819532032816')
+})
+
+test('a numeric value past 2^53 is its exact value, rounded as numbers are', () => {
+  assert.equal(calculate('(2^60+1)-2^60+0.5', {}).numeric, '1.5')
+})
+
+test('a result that is already exact keeps its text, as 6.022e23 does', () => {
+  assert.equal(calculate('6.022e23', {}).symbolic, '6.022e+23')
+  assert.equal(calculate('6.022e23', {}).numeric, '6.022e+23')
+})
+
+test('ans of a whole sum past 2^53 keeps the text master gives it', () => {
+  assert.equal(calculate('9007199254740993 + 0', {}).ans, '9.007199254740992e+15 + 0')
+})
+
+test('a definition of a whole sum past 2^53 is exact in its result and keeps its stored text', () => {
+  const defined = calculate('x = 9007199254740993 + 0', {})
+  assert.equal(defined.symbolic, '9007199254740993')
+  assert.equal(defined.define?.expr, '9.007199254740992e+15 + 0')
+})
+
+test('a power of two past 2^53 keeps its numeric approximation', () => {
+  assert.equal(calculate('2^100', {}).numeric, '1.2676506002282e+30')
+})
+
+test('a power of ten past the digit cap keeps its symbolic form', () => {
+  assert.equal(calculate('10^400', {}).symbolic, '1e+400')
+  assert.equal(calculate('10^400', {}).numeric, '1e+400')
+})
+
+test('a power past the digit cap has no exact value, so its numeric overflow stays', () => {
+  assert.equal(calculate('2^100000', {}).numeric, 'Infinity')
+})
+
+test('a name in the input is not exact, so its result stays as before', () => {
+  assert.equal(calculate('9007199254740993 * pi', {}).numeric, '2.8296951008114e+16')
+})
+
+test('a user function named fraction is not the built-in, so its result stays as before', () => {
+  const vars = { fraction: 'fraction(t) = 2 * t' }
+  assert.equal(calculate('fraction(9007199254740993) + 0', vars).symbolic, '18014398509481984')
+})
+
+test('a whole sum past 2^53 with a unit keeps its unit', () => {
+  assert.equal(calculate('100000000000000000001 @m', {}).symbolic, '100 Em')
+})
 
 // a decimal is m * 10^e with m up to 9999; the exponent runs from 10^-60 to 10^60, far past the 10^-12
 // where math.js equal's relative tolerance would hide a difference
@@ -210,6 +270,45 @@ test('two decimals multiply the same either way round', () => {
     fc.property(decimal, decimal, (a, b) => {
       const text = `(${textOf(a)})*(${textOf(b)}) = (${textOf(b)})*(${textOf(a)})`
       assert.equal(calculate(text, {}).symbolic, 'true', text)
+    }),
+    { seed: SEED, numRuns: RUNS },
+  )
+})
+
+// a whole number past 2^53 in either sign, and one within the safe range, to mix with it
+const bigWhole = fc.oneof(
+  bigInteger,
+  bigInteger.map((value) => -value),
+)
+const wholeNumber = fc.oneof(bigWhole, fc.bigInt({ min: -(2n ** 53n) + 1n, max: 2n ** 53n - 1n }))
+
+// a whole sum or difference with a literal past 2^53 is exact, whichever side the big one is on
+test('a sum of whole numbers with one past 2^53 is their exact sum', () => {
+  fc.assert(
+    fc.property(wholeNumber, bigWhole, (a, b) => {
+      const text = `(${a}) + (${b})`
+      assert.equal(calculate(text, {}).symbolic, (a + b).toString(), text)
+    }),
+    { seed: SEED, numRuns: RUNS },
+  )
+})
+
+test('a difference of whole numbers with one past 2^53 is their exact difference', () => {
+  fc.assert(
+    fc.property(bigWhole, wholeNumber, (a, b) => {
+      const text = `(${a}) - (${b})`
+      assert.equal(calculate(text, {}).symbolic, (a - b).toString(), text)
+    }),
+    { seed: SEED, numRuns: RUNS },
+  )
+})
+
+// a definition shows the exact value of its sum in its result, so the value is not rounded on the way
+test('a definition of a whole sum past 2^53 shows its exact value in its result', () => {
+  fc.assert(
+    fc.property(bigWhole, bigWhole, (a, b) => {
+      const sum = `(${a}) + (${b})`
+      assert.equal(calculate(`x = ${sum}`, {}).symbolic, (a + b).toString(), sum)
     }),
     { seed: SEED, numRuns: RUNS },
   )
