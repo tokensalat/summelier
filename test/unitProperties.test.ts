@@ -121,3 +121,64 @@ test('a bare unit in a sum or difference counts as one of it, on either side', (
     { seed: SEED, numRuns: RUNS },
   )
 })
+
+// a bare unit with a sign or brackets around it, and the sign of its value once they are read
+const WRITTEN_BARE: ReadonlyArray<readonly [(bare: string) => string, number]> = [
+  [(bare) => bare, 1],
+  [(bare) => `-${bare}`, -1],
+  [(bare) => `+${bare}`, 1],
+  [(bare) => `--${bare}`, 1],
+  [(bare) => `(${bare})`, 1],
+  [(bare) => `(-${bare})`, -1],
+]
+const writtenBare = fc.constantFrom(...WRITTEN_BARE)
+
+test('a bare unit with signs or brackets around it in a sum counts as one of it', () => {
+  fc.assert(
+    fc.property(
+      amount,
+      length,
+      bareLength,
+      writtenBare,
+      fc.boolean(),
+      (n, [name, size], [bare, bareSize], [wrap, sign], bareFirst) => {
+        const written = wrap(bare)
+        const expected = sign * bareSize + n * size
+        const text = bareFirst ? `${written} + ${n} ${name}` : `${n} ${name} + ${written}`
+        const { numeric } = calculate(text, {})
+        assert.ok(agrees(metresOf(numeric), expected), `${text} -> ${numeric}`)
+      },
+    ),
+    { seed: SEED, numRuns: RUNS },
+  )
+})
+
+// compound bare units, such as m^2 or km/hour, count as one of themselves in a sum
+const COMPOUND_BARE: ReadonlyArray<readonly [string, string]> = [
+  ['@m^2', 'm^2'],
+  ['km/hour', 'km/hour'],
+  ['@m*@s', 'm*s'],
+]
+const compoundBare = fc.constantFrom(...COMPOUND_BARE)
+
+test('a bare compound unit in a sum counts as one of it', () => {
+  fc.assert(
+    fc.property(amount, compoundBare, fc.boolean(), (n, [bare, readable], bareFirst) => {
+      const text = bareFirst ? `${bare} + ${n} ${bare}` : `${n} ${bare} + ${bare}`
+      const { numeric } = calculate(text, {})
+      const value = (evaluate(numeric, {}) as MathUnit).toNumber(readable)
+      assert.ok(agrees(value, n + 1), `${text} -> ${numeric}`)
+    }),
+    { seed: SEED, numRuns: RUNS },
+  )
+})
+
+test('a sum with a bare unit on one side equals the same sum written in another order', () => {
+  fc.assert(
+    fc.property(amount, length, bareLength, (n, [name], [bare]) => {
+      const left = calculate(`${bare} + ${n} ${name} = ${n} ${name} + ${bare}`, {}).symbolic
+      assert.equal(left, 'true', `${bare} + ${n} ${name}`)
+    }),
+    { seed: SEED, numRuns: RUNS },
+  )
+})
