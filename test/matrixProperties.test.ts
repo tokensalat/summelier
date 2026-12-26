@@ -1,0 +1,93 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import fc from 'fast-check'
+import { calculate } from '../src/engine.ts'
+
+// one fixed seed, so every run generates the same matrices
+const SEED = 20261225
+const RUNS = 60
+const TOLERANCE = 1e-9
+
+const squareOf = (size: number) =>
+  fc.array(fc.array(fc.integer({ min: -9, max: 9 }), { minLength: size, maxLength: size }), {
+    minLength: size,
+    maxLength: size,
+  })
+
+/** A matrix as typed: rows separated by `;`. */
+const typed = (rows: readonly (readonly number[])[]) =>
+  `[${rows.map((row) => row.join(',')).join(';')}]`
+
+const numericOf = (input: string): string => calculate(input, {}, false, 'rad').numeric
+
+/** The shown matrix as rows of numbers. */
+const rowsOf = (input: string): number[][] => JSON.parse(numericOf(input))
+
+const determinantOf = (rows: readonly (readonly number[])[]): number =>
+  Number(numericOf(`det(${typed(rows)})`))
+
+const identityOf = (size: number): number[][] =>
+  Array.from({ length: size }, (_, row) =>
+    Array.from({ length: size }, (_, column) => (row === column ? 1 : 0)),
+  )
+
+const close = (rows: number[][], want: number[][]): boolean =>
+  rows.every((row, i) => row.every((cell, j) => Math.abs(cell - want[i][j]) <= TOLERANCE))
+
+for (const size of [2, 3]) {
+  const pair = fc.tuple(squareOf(size), squareOf(size))
+
+  test(`a ${size}x${size} matrix times its inverse is the identity`, () => {
+    fc.assert(
+      fc.property(squareOf(size), (rows) => {
+        fc.pre(determinantOf(rows) !== 0)
+        const product = rowsOf(`${typed(rows)}*inv(${typed(rows)})`)
+        assert.ok(close(product, identityOf(size)), JSON.stringify(rows))
+      }),
+      { seed: SEED, numRuns: RUNS },
+    )
+  })
+
+  test(`the determinant of a ${size}x${size} product is the product of determinants`, () => {
+    fc.assert(
+      fc.property(pair, ([a, b]) => {
+        const product = Number(numericOf(`det(${typed(a)}*${typed(b)})`))
+        const want = determinantOf(a) * determinantOf(b)
+        assert.ok(
+          Math.abs(product - want) <= TOLERANCE * (1 + Math.abs(want)),
+          `${product} ${want}`,
+        )
+      }),
+      { seed: SEED, numRuns: RUNS },
+    )
+  })
+
+  test(`the transpose of a ${size}x${size} product reverses its factors`, () => {
+    fc.assert(
+      fc.property(pair, ([a, b]) => {
+        const left = numericOf(`transpose(${typed(a)}*${typed(b)})`)
+        const right = numericOf(`transpose(${typed(b)})*transpose(${typed(a)})`)
+        assert.equal(left, right)
+      }),
+      { seed: SEED, numRuns: RUNS },
+    )
+  })
+
+  test(`transposing a ${size}x${size} matrix twice gives it back`, () => {
+    fc.assert(
+      fc.property(squareOf(size), (rows) => {
+        assert.equal(numericOf(`transpose(transpose(${typed(rows)}))`), numericOf(typed(rows)))
+      }),
+      { seed: SEED, numRuns: RUNS },
+    )
+  })
+
+  test(`adding two ${size}x${size} matrices does not depend on their order`, () => {
+    fc.assert(
+      fc.property(pair, ([a, b]) => {
+        assert.equal(numericOf(`${typed(a)}+${typed(b)}`), numericOf(`${typed(b)}+${typed(a)}`))
+      }),
+      { seed: SEED, numRuns: RUNS },
+    )
+  })
+}
