@@ -1,4 +1,4 @@
-## ln has a numeric value (#TBD)
+## ln has a numeric value (#80)
 
 - `ln(2)`, `ln(e)` and `e^(ln(3))` show their numeric value, `0.69314718055995`, `1` and `3`, where they showed no numeric value. `ln(2)` now matches `log(2)` in calculate, preview, plot, stored functions and degree mode.
 - `ln` takes a base as `log` does: `ln(8, 2)` shows 3, where it showed no numeric value, and a plot of `ln(x, 2)` draws its curve.
