@@ -1,0 +1,96 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import fc from 'fast-check'
+import { calculate } from '../src/engine.ts'
+import { evaluate } from '../src/math.ts'
+
+// one fixed seed, so every run generates the same polynomials
+const SEED = 20261229
+const RUNS = 120
+const RELATIVE_TOLERANCE = 1e-8
+// points where the input and the rewritten form are compared, each with values for the parameters
+const SAMPLES = [
+  { x: 0.37, a: 0.7 },
+  { x: -0.62, a: -1.9 },
+  { x: 1.21, a: 2.2 },
+  { x: 2.05, a: 0.5 },
+]
+
+const valueOf = (text: string, scope: Record<string, number>): number | undefined => {
+  try {
+    const value: unknown = evaluate(text, scope)
+    return typeof value === 'number' && Number.isFinite(value) ? value : undefined
+  } catch {
+    return undefined
+  }
+}
+
+const agrees = (actual: number, expected: number) =>
+  Math.abs(actual - expected) <= RELATIVE_TOLERANCE * (1 + Math.abs(expected))
+
+// the rewritten form has the same value as the input at every sample
+const sameValueEverywhere = (input: string, rewritten: string) =>
+  SAMPLES.every((scope) => {
+    const want = valueOf(input, scope)
+    const got = valueOf(rewritten, scope)
+    return want === undefined || (got !== undefined && agrees(got, want))
+  })
+
+// c * base^power, with a base that is x, a, or a bracketed sum
+const term = fc
+  .tuple(
+    fc.constantFrom(1, -1, 2, -3, 4, 6),
+    fc.constantFrom('x', 'a', '(x + a)', '(x - 1)', '(2x + 1)'),
+    fc.integer({ min: 1, max: 3 }),
+  )
+  .map(([coefficient, base, power]) => `${coefficient}*${base}^${power}`)
+
+const polynomial = fc
+  .tuple(term, term, fc.option(fc.integer({ min: -4, max: 4 }), { nil: undefined }))
+  .map(([first, second, constant]) =>
+    constant === undefined ? `${first} + ${second}` : `${first} + ${second} + ${constant}`,
+  )
+
+const product = fc.tuple(polynomial, polynomial).map(([left, right]) => `(${left})*(${right})`)
+
+test('expand keeps the value of a product of polynomials at every sample', () => {
+  fc.assert(
+    fc.property(product, (input) => {
+      const { symbolic } = calculate(`expand(${input})`, {})
+      assert.ok(sameValueEverywhere(input, symbolic), `expand(${input}) = ${symbolic}`)
+    }),
+    { seed: SEED, numRuns: RUNS },
+  )
+})
+
+test('factor keeps the value of a product of polynomials at every sample', () => {
+  fc.assert(
+    fc.property(product, (input) => {
+      const { symbolic } = calculate(`factor(${input})`, {})
+      assert.ok(sameValueEverywhere(input, symbolic), `factor(${input}) = ${symbolic}`)
+    }),
+    { seed: SEED, numRuns: RUNS },
+  )
+})
+
+// The bugs below are minimal inputs that fail today; each is a todo test until it is fixed.
+
+test(
+  'factor splits x^2+(a+1)x+a into two factors',
+  { todo: 'factor leaves a quadratic with a parameter in its x coefficient unfactored' },
+  () => {
+    const { symbolic } = calculate('factor(x^2+(a+1)*x+a)', {})
+    assert.ok(sameValueEverywhere('x^2+(a+1)*x+a', symbolic), symbolic)
+    assert.match(symbolic, /^\(.*\)\s*\*\s*\(.*\)$/, symbolic)
+  },
+)
+
+test(
+  'simplify of a number is that number, not the function name around it',
+  {
+    todo: 'simplify is not a command here, so simplify(2+3) shows simplify(5) with no numeric value',
+  },
+  () => {
+    assert.equal(calculate('simplify(2+3)', {}).numeric, '5')
+  },
+)
