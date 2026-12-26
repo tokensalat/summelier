@@ -1,3 +1,7 @@
+## Fractions round correctly in the last digit (#88)
+
+- The numeric value of plain fraction arithmetic is rounded from the exact value: `371989872616/634` shows 586734814.85174, where it showed 586734814.85173. `mod(4.35*100, 1)` shows 0, where it showed -5.6843418860808e-14.
+
 ## Broken binary, hex and octal numbers explain themselves (#87)
 
 - `0b`, `0x`, `0o`, a digit outside the base as in `0b2`, and a bit size that does not fit as in `0b1i` show a message naming the number, with a hint, where they showed an internal error. So does `number("abc")`.
