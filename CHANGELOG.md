@@ -1,4 +1,4 @@
-## Whole numbers past 2^53 stay exact in mod, gcd, lcm and combinations (#TBD)
+## Whole numbers past 2^53 stay exact in mod, gcd, lcm and combinations (#86)
 
 - `mod`, `gcd`, `lcm` and `combinations` of whole numbers past 2^53 are computed exactly: `9007199254740993 mod 2` is 1 and `gcd(9007199254740993, 3)` is 3, where they gave 0 and 1. `10^30 mod 7` is 1 and `combinations(60, 30) mod 1000` is 424, where it gave 0 and 464.
 - A quotient past 2^53 that does not end is shown as a fraction: `10^20/3` is 100000000000000000000/3, where it showed an approximation, and `gcd(9007199254740993, 3)/7` is 3/7, where it showed 1/7.
