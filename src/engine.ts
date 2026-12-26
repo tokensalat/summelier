@@ -336,6 +336,24 @@ function unitNamesAsCalls(node: MathNode): MathNode {
   )
 }
 
+const isBareUnit = (node: MathNode, bound: Bound): boolean => {
+  const bare = withoutParentheses(node)
+  return isSymbolNode(bare) && isUnitName(bare.name, bound)
+}
+
+/** A bare unit in a sum counts as one of it: math.js has no number to add for it, so it is written `1 * unit`. */
+function bareUnitsCountOne(node: MathNode, bound: Bound): MathNode {
+  const countedAsOne = (unit: MathNode) =>
+    new OperatorNode('*', 'multiply', [new ConstantNode(1), unit])
+  return node.transform((n, _path, parent) => {
+    if (parent === null || !isSum(parent)) return n
+    if (isBareUnit(n, bound)) return countedAsOne(n)
+    if (isOperatorNode(n) && n.fn === 'unaryMinus' && isBareUnit(n.args[0], bound))
+      return new OperatorNode('-', 'unaryMinus', [countedAsOne(n.args[0])])
+    return n
+  })
+}
+
 /** The structure a tree leaves once its brackets and implicit-product flag are dropped: only its grouping. */
 function groupingOf(node: MathNode): unknown {
   if (isParenthesisNode(node)) return groupingOf(node.content)
@@ -436,7 +454,7 @@ const forMathJs = (node: MathNode): MathNode => {
 function describeWithMathJs(node: MathNode, inputTex: string, bound: Bound): Result {
   let value: unknown
   try {
-    value = unitNamesAsCalls(forMathJs(node)).evaluate()
+    value = unitNamesAsCalls(bareUnitsCountOne(forMathJs(node), bound)).evaluate()
   } catch (e) {
     // a free variable or unknown function has no value yet; the input stands in for it
     if (!/^Undefined (symbol|function)/.test((e as Error).message)) throw e

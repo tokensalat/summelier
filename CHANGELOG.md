@@ -1,3 +1,9 @@
+## A bare unit in a sum counts as one (#TBD)
+
+- A unit with no count in a sum or difference counts as one of it, for `@m` and the longer names alike: `@m + 1 km` and `1 km + @m` show 1.001 km, where they showed an internal error text. `@m - 1 km` shows -999 @m, `-@m + 1 km` shows 999 @m, and `(@m) + 1 km` works too.
+- A sum of two bare units works: `@m + @m` shows 2 @m, and `mile + 1 km` shows 1.6213711922373 mile, where they showed the same error text.
+- Unchanged: a sum of different kinds, such as `@m + 1 kg`, still errors, now with "Units do not match", and `5 cm to m` and `x to km` keep their results.
+
 ## Whole numbers keep every digit (#78)
 
 - Typed number arithmetic whose value or a step passes 2^53 shows its exact value in the symbolic result and its TeX: `9007199254740993 + 0` shows 9007199254740993, where it showed 9007199254740992, and `1000000000000000000001 - 1000000000000000000000` shows 1.

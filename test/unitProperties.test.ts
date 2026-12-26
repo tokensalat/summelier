@@ -85,3 +85,39 @@ test('a length in metres has the same value symbolic and numeric', () => {
     { seed: SEED, numRuns: RUNS },
   )
 })
+
+// a bare unit has no count of its own, so in a sum it counts as one of it, for @m and the longer names alike
+const BARE_LENGTHS: ReadonlyArray<readonly [string, number]> = [['@m', 1], ...LENGTHS]
+const bareLength = fc.constantFrom(...BARE_LENGTHS)
+
+test('a bare unit in a sum or difference counts as one of it, on either side', () => {
+  fc.assert(
+    fc.property(
+      amount,
+      length,
+      bareLength,
+      fc.constantFrom('+', '-'),
+      fc.boolean(),
+      fc.boolean(),
+      fc.boolean(),
+      (n, [name, size], [bare, bareSize], operator, bareFirst, bracketed, negated) => {
+        const counted = n * size
+        const bareValue = negated ? -bareSize : bareSize
+        const expected =
+          operator === '+'
+            ? bareValue + counted
+            : bareFirst
+              ? bareValue - counted
+              : counted - bareValue
+        const sign = negated ? '-' : ''
+        const written = `${sign}${bracketed ? `(${bare})` : bare}`
+        const text = bareFirst
+          ? `${written} ${operator} ${n} ${name}`
+          : `${n} ${name} ${operator} ${written}`
+        const { numeric } = calculate(text, {})
+        assert.ok(agrees(metresOf(numeric), expected), `${text} -> ${numeric}`)
+      },
+    ),
+    { seed: SEED, numRuns: RUNS },
+  )
+})

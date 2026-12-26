@@ -164,11 +164,9 @@ test(
   },
 )
 
-test(
-  'a bare metre added to kilometres is 1001 metres',
-  { todo: '@m + 1 km throws the math.js text "Parameter x contains a unit with undefined value"' },
-  () => {
-    const value: unknown = evaluate(calculate('@m + 1 km', VARS).numeric, {})
-    assert.equal((value as { toNumber: (unit: string) => number }).toNumber('m'), 1001)
-  },
-)
+// 1.001 km reads back as 1000.9999999999999 m in floating point, so the value is checked within a tolerance
+test('a bare metre added to kilometres is 1001 metres', () => {
+  const value: unknown = evaluate(calculate('@m + 1 km', VARS).numeric, {})
+  const metres = (value as { toNumber: (unit: string) => number }).toNumber('m')
+  assert.ok(Math.abs(metres - 1001) <= 1e-9, `${metres}`)
+})
