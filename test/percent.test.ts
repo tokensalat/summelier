@@ -24,12 +24,23 @@ test('a plain modulo is left as it is', () => {
 test('a percent after an exponent binds to its number, so 2^10% is 2^(10/100)', () => {
   assert.equal(typedText('2^10%', {}).text, '2^(10/100)')
   assert.equal(typedText('2^-10%', {}).text, '2^-(10/100)')
+  assert.equal(typedText('2^10.%', {}).text, '2^(10.0/100)')
+})
+
+test('a percent after an exponent binds to a name, bracket, call or factorial', () => {
+  assert.equal(typedText('2^x%', {}).text, '2^(x/100)')
+  assert.equal(typedText('2^(10)%', {}).text, '2^((10)/100)')
+  assert.equal(typedText('2^f(3)%', {}).text, '2^(f(3)/100)')
+  assert.equal(typedText('2^5!%', {}).text, '2^(5!/100)')
 })
 
 test('a percent after an exponent is a modulo when an operand follows it', () => {
   assert.equal(typedText('2^10 % 3', {}).text, '2^10 % 3')
   assert.equal(typedText('2^10 % -3', {}).text, '2^10 % -3')
   assert.equal(typedText('2^10%+1', {}).text, '2^10%+1')
+  assert.equal(typedText('2^x % 3', {}).text, '2^x % 3')
+  assert.equal(typedText('2^(10) % 3', {}).text, '2^(10) % 3')
+  assert.equal(typedText('2^f(3) % 2', {}).text, '2^f(3) % 2')
 })
 
 test('a percent word with no operand after it is refused with a hint', () => {

@@ -9,6 +9,8 @@ const RUNS = 120
 const RELATIVE_TOLERANCE = 1e-12
 const NO_VARS = {}
 
+const factorial = (k: number): number => (k <= 1 ? 1 : k * factorial(k - 1))
+
 const numericOf = (input: string) => calculate(input, NO_VARS).numeric
 
 const agrees = (actual: number, expected: number) =>
@@ -71,6 +73,38 @@ test('a percent after an exponent is a percent of the exponent: 2^n% is 2^(n/100
   fc.assert(
     fc.property(fc.integer({ min: 1, max: 20 }), (n) => {
       assert.ok(agrees(Number(numericOf(`2^${n}%`)), 2 ** (n / 100)), `2^${n}%`)
+    }),
+    { seed: SEED, numRuns: RUNS },
+  )
+})
+
+test('a percent after any exponent atom binds to that atom', () => {
+  fc.assert(
+    fc.property(fc.integer({ min: 1, max: 20 }), (n) => {
+      const small = ((n - 1) % 5) + 1
+      const cases: readonly [string, number][] = [
+        [`2^${n}.%`, 2 ** (n / 100)],
+        [`2^(${n})%`, 2 ** (n / 100)],
+        [`2^-${n}%`, 2 ** (-n / 100)],
+        [`2^x%`, 2 ** (n / 100)],
+        [`2^sqrt(${n * n})%`, 2 ** (n / 100)],
+        [`2^${small}!%`, 2 ** (factorial(small) / 100)],
+      ]
+      for (const [input, expected] of cases) {
+        const vars = { x: String(n) }
+        assert.ok(agrees(Number(calculate(input, vars).numeric), expected), input)
+      }
+    }),
+    { seed: SEED, numRuns: RUNS },
+  )
+})
+
+test('a modulo after an exponent atom is still a modulo: 2^x % 3 is 2^x mod 3', () => {
+  fc.assert(
+    fc.property(fc.integer({ min: 1, max: 20 }), (n) => {
+      const vars = { x: String(n) }
+      assert.ok(agrees(Number(calculate(`2^x % 3`, vars).numeric), 2 ** n % 3), `2^x % 3`)
+      assert.ok(agrees(Number(calculate(`2^(${n}) % 3`, NO_VARS).numeric), 2 ** n % 3))
     }),
     { seed: SEED, numRuns: RUNS },
   )

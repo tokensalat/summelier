@@ -28,11 +28,12 @@ interface Placed {
 const PERCENT_WORDS =
   /(?<![\w.])(?<!\d[eE][+-])((?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?)\s*%\s*off\b\s*(?=[\w@.[(+-])|(?<!\s)\s*%\s*of\b\s*(?=[\w@.[(+-])|(?<!\s)\s*%\s*(of|off)\b(?!\s*[\w@.[(+-])/g
 
-// A bare percent right after `^`: mathjs reads `2^10%` as (2^10)%, so the number is wrapped here instead.
-// The sign stays outside the wrap, so `2^-10%` is 2^-(10/100). Written as one run of `\s*`, not two, so a
-// long run of spaces stays linear.
-const EXPONENT_PERCENT =
-  /(\^\s*(?:[+-]\s*)?)((?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?)\s*%(?!\s*[\w@.[(+-])/g
+// The start of an exponent: `^` with an optional sign. The sign stays outside the wrap, so `2^-10%` is 2^-(10/100).
+// Written as one run of `\s*`, not two, so a long run of spaces stays linear.
+const EXPONENT_START = /\^\s*(?:[+-]\s*)?/g
+const NUMBER_ATOM = /(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/y
+const NAME_ATOM = /[A-Za-z_]\w*/y
+const BARE_PERCENT = /\s*%(?!\s*[\w@.[(+-])/y
 
 // A unary sign starts an operand: at the start of the input, or after one of these with optional spaces.
 const OPERAND_START = /(?:^|[([,;{<>:=^*/+-]|\b(?:of|off|mod))\s*$/
@@ -106,14 +107,66 @@ export function typedText(input: string, vars: Vars): TypedText {
   )
 }
 
+/** The text of a match of a sticky pattern at `pos`, or undefined when it does not match there. */
+function stickyAt(pattern: RegExp, text: string, pos: number): string | undefined {
+  pattern.lastIndex = pos
+  return pattern.exec(text)?.[0]
+}
+
+/** The position after the bracket that closes the one at `open`, or undefined when it never closes. */
+function closingEnd(text: string, open: number): number | undefined {
+  let depth = 0
+  for (let pos = open; pos < text.length; pos++) {
+    if (text[pos] === '(') depth++
+    else if (text[pos] === ')') depth--
+    if (depth === 0) return pos + 1
+  }
+  return undefined
+}
+
+/** The position after the operand that starts at `pos`: a number, a name, a name's call or a bracket, then factorials. */
+function exponentOperandEnd(text: string, pos: number): number | undefined {
+  const end = bareOperandEnd(text, pos)
+  if (end === undefined) return undefined
+  let factorialEnd = end
+  while (text[factorialEnd] === '!') factorialEnd++
+  return factorialEnd
+}
+
+function bareOperandEnd(text: string, pos: number): number | undefined {
+  if (text[pos] === '(') return closingEnd(text, pos)
+  const number = stickyAt(NUMBER_ATOM, text, pos)
+  if (number !== undefined) return pos + number.length
+  const name = stickyAt(NAME_ATOM, text, pos)
+  if (name === undefined) return undefined
+  const nameEnd = pos + name.length
+  return text[nameEnd] === '(' ? closingEnd(text, nameEnd) : nameEnd
+}
+
+/** An operand as text that can be divided: `1.` is read as `1.0` before a `/`, which the engine refuses otherwise. */
+function dividableText(operand: string): string {
+  return operand.endsWith('.') ? `${operand}0` : operand
+}
+
+/**
+ * A bare percent after an exponent binds to the operand it follows: mathjs reads `2^10%` as (2^10)%, so the
+ * operand is wrapped here. A modulo keeps its meaning because an operand after the sign means a modulo.
+ */
 function exponentPercentEdits(input: string): Edit[] {
-  return [...maskOperands(input).matchAll(EXPONENT_PERCENT)].map((match) => {
-    const [whole, prefix, literal] = match
-    return {
-      start: match.index + prefix.length,
-      end: match.index + whole.length,
-      text: `(${literal}/100)`,
-    }
+  const masked = maskOperands(input)
+  return [...masked.matchAll(EXPONENT_START)].flatMap((match) => {
+    const operandStart = match.index + match[0].length
+    const operandEnd = exponentOperandEnd(masked, operandStart)
+    if (operandEnd === undefined) return []
+    const percent = stickyAt(BARE_PERCENT, masked, operandEnd)
+    if (percent === undefined) return []
+    return [
+      {
+        start: operandStart,
+        end: operandEnd + percent.length,
+        text: `(${dividableText(input.slice(operandStart, operandEnd))}/100)`,
+      },
+    ]
   })
 }
 
