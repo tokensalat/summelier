@@ -10,15 +10,6 @@
 - `integrate(1/sqrt(x^2-1), x)` shows `acosh(x)` and `integrate(1/sqrt(x^2+1), x)` shows `asinh(x)`, which math.js reads back.
 - Not changed: `cbrt` and `sign` work as they did before, and `integrate(sec(x)^2, x)` and `diff` of `hypot` are still refused.
 
-## Hyperbolic, reciprocal and root functions work in every command (#TBD)
-
-- `sinh`, `cosh`, `tanh`, `sec`, `csc`, `cot`, `asinh`, `sign`, `cbrt` and `hypot` now work in `diff`, `integrate`, `limit`, `solve`, `expand`, `factor`, `simplify` and plots, where `diff` and `integrate` refused them and `solve` showed "sinh is not a function".
-- `diff(sinh(x), x)` shows `cosh(x)`, and `solve(sinh(x) = 1, x)` shows `x = asinh(1)`.
-- `sec`, `csc` and `cot` are read as 1/cos, 1/sin and 1/tan, so `solve(sec(x) = 2, x)` finds its roots in radians, as it did in degrees.
-- `cbrt(x)` is a real cube root: `cbrt(-8)` shows -2, `simplify(cbrt(8))` shows 2, and results of a `cbrt` input read back as real at negative x: `diff(cbrt(x), x)` shows `1/(3cbrt(x)^2)` and `integrate(cbrt(x), x)` shows `3/4 * cbrt(x)^4`. A plain `x^(1/3)` still shows as a power.
-- `hypot` takes two or more numbers: `hypot(3, 4, 12)` shows 13.
-- Degree mode is unchanged: `sinh` and `asinh` stay radian there, as they were.
-
 ## Invalid calls are errors, not echoes (#83)
 
 - A call the calculator's math.js refuses shows its error, where it echoed the call back as a result with no value: `ones(-1)`, `identity(0)`, `factorial(-1)`, `combinations(2,3)` and `nthRoot(-8,0)` now show their error and do not become `ans`. The same goes for `x + ones(-1)`, where the free `x` used to hide the refusal.
