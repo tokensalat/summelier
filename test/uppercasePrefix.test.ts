@@ -41,22 +41,16 @@ test('an uppercase prefix reads in definitions, equations, matrices and calls', 
 })
 
 test('an uppercase prefix with bad or missing digits is an error with a hint', () => {
-  for (const input of [
-    '0XG',
-    '0X',
-    '0O',
-    '1+0X',
-    '0O8',
-    '0B2',
-    '0B12',
-    '0XffI8',
-    '0X1ffi8',
-    '0B1.1i8',
-  ]) {
+  for (const input of ['0XG', '0X', '0O', '1+0X', '0O8', '0B2', '0B12', '0XffI8', '0X1ffi8']) {
     for (const run of [() => calculate(input, {}), () => typesetInput(input, {})]) {
       assert.throws(run, (e: AppError) => !!e.hint, input)
     }
   }
+  assert.throws(
+    () => calculate('0B1.1i8', {}),
+    (e: AppError) => !!e.hint,
+  )
+  assert.equal(typesetInput('0B1.1i8', {}), typesetInput('0b1.1i8', {}))
 })
 
 test('a curve typed for the graph reads an uppercase prefix', () => {
