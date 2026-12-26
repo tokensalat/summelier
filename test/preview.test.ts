@@ -383,3 +383,11 @@ test('a preview in radian mode reads a trigonometric name in radians', () => {
   assert.equal(preview('sin(30)', {}, 'rad')?.numeric, numberText(Math.sin(30), 14))
   assert.equal(preview('sin(30)', {})?.numeric, numberText(Math.sin(30), 14))
 })
+
+test('preview of simplify shows the plain value of a number with its unit', () => {
+  assert.equal(preview('simplify(3 cm)', {})?.symbolic, '3 cm')
+})
+
+test('preview of simplify shows the value of a matrix name', () => {
+  assert.equal(preview('simplify(M)', { M: '[1,2;3,4]' })?.symbolic, '[[1, 2], [3, 4]]')
+})

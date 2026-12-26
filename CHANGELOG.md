@@ -1,3 +1,12 @@
+## Invalid calls are errors, not echoes (#83)
+
+- A call the calculator's math.js refuses shows its error, where it echoed the call back as a result with no value: `ones(-1)`, `identity(0)`, `factorial(-1)`, `combinations(2,3)` and `nthRoot(-8,0)` now show their error and do not become `ans`. The same goes for `x + ones(-1)`, where the free `x` used to hide the refusal.
+- Free names still stay symbolic: `x+1`, `sqrt(x)` and `foo(x)` show as before, and so do units and user functions.
+- `simplify(expr)` is a calculus command. With no name in it, it gives the plain result the input gives as typed: `simplify(2+3)` shows 5, `simplify((-8)^(1/3))` shows its principal value 1 + 1.73i, `simplify(combinations(5,2))` shows 10 and `simplify(ones(-1))` is refused. With a name it simplifies as Compute Engine does, so `simplify(x+x)` shows 2x, and a call Compute Engine does not know, such as `simplify(sinh(x)+sinh(x))`, stays a term. A number-only call beside a name is still refused, as `simplify(x+ones(-1))` is. `simplify` shows its value as you type, as `simplify(3 cm)` and `simplify(M)` do.
+- `3 mod i`, `sqrt()`, `sin()` and `e()` show a readable error, where they showed Error(...) text as their result. `e()` and `pi()` say a constant takes no brackets.
+- `20% of "abc" + 80` keeps its message about text, where math.js's own text showed.
+- `fraction(pi,2)`, `sin(fraction(1,3))` and `bignumber(2)*pi` keep their value, and their numeric value now shows as `(pi)/(2)` does, where it showed none for pi.
+
 ## A percent after a power binds to its exponent (#82)
 
 - A percent right after `^` applies to the exponent, not to the whole power: `2^10%` is 2^(10%) = 1.0717734625363, where it gave 10.24 as (2^10)%.

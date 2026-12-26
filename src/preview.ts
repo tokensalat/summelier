@@ -62,7 +62,12 @@ export function preview(input: string, vars: Vars, angle: Angle = 'rad'): Previe
   // KaTeX draws what it cannot parse in red, so only tex it parses is shown
   if (completion === null || !parsesTex(completion.tex)) return null
   const { tex: inputTex, completed } = completion
-  if (completed || isEquationOrSet(input) || RANDOM_CALL.test(code) || commandIn(input, vars))
+  if (
+    completed ||
+    isEquationOrSet(input) ||
+    RANDOM_CALL.test(code) ||
+    isWaitingCommand(input, vars)
+  )
     return { inputTex, ...NO_RESULT }
   return { inputTex, ...valueOf(input, vars, angle) }
 }
@@ -146,6 +151,12 @@ function padRow(text: string, missing: number, box: string): string | null {
   if (missing <= 0) return null
   const close = text.lastIndexOf(']')
   return text.slice(0, close) + `, ${box}`.repeat(missing) + text.slice(close)
+}
+
+// a calculus command waits for Enter, since its work can be slow; simplify is quick enough to show as typed
+const isWaitingCommand = (input: string, vars: Vars): boolean => {
+  const command = commandIn(input, vars)
+  return command !== undefined && command !== 'simplify'
 }
 
 /** The value of a complete input, or nothing when it has no value of its own to show beside its typeset input. */

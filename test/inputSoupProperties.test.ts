@@ -75,12 +75,9 @@ const piece = fc.constantFrom(
   'f(x) = ',
   'lim',
 )
-// known leaks, each with a todo test below; the soup leaves these inputs out until they are fixed:
-// an empty call such as sqrt() or e() shows the internal Error(missing) or Error(ErrorCode) text;
-// mod or % with a name that may be complex (any input with an i) shows the Error(ErrorCode) text;
+// a known leak, with a todo test below; the soup leaves these inputs out until it is fixed:
 // a bar | shows NaN, as in km|to
-const isKnownLeak = (input: string) =>
-  input.includes('()') || input.includes('|') || (/mod|%/.test(input) && input.includes('i'))
+const isKnownLeak = (input: string) => input.includes('|')
 const soup = fc
   .array(piece, { minLength: 1, maxLength: 12 })
   .map((pieces) => pieces.join(''))
@@ -129,31 +126,20 @@ test('preview of any token soup throws only an Error and shows no internal text'
   )
 })
 
-test(
-  '3 mod i shows an error, not the internal Error object',
-  {
-    todo: 'mod with a complex operand shows the Error(ErrorCode("incompatible-type"...)) text as its result',
-  },
-  () => {
-    assert.equal(leaked(calculate('3 mod i', VARS).symbolic), undefined)
-  },
-)
+test('3 mod i is refused with a readable error, not the internal Error object', () => {
+  assert.throws(
+    () => calculate('3 mod i', VARS),
+    (e: unknown) => e instanceof Error && leaked(e.message) === undefined && e.message.length > 0,
+  )
+})
 
-test(
-  'the empty call sqrt() shows an error, not the internal Error(missing) text',
-  { todo: 'a call with no argument keeps its Error object in the symbolic result' },
-  () => {
-    assert.equal(leaked(calculate('sqrt()', VARS).symbolic), undefined)
-  },
-)
+test('the empty call sqrt() is refused with a readable error', () => {
+  assert.throws(() => calculate('sqrt()', VARS), /is missing an argument/)
+})
 
-test(
-  'the constant e called as a function shows an error, not the internal Error object',
-  { todo: 'e() shows an Error(ErrorCode("expected-function"...)) text as its result' },
-  () => {
-    assert.equal(leaked(calculate('e()', VARS).symbolic), undefined)
-  },
-)
+test('the constant e called as a function is refused with a readable error', () => {
+  assert.throws(() => calculate('e()', VARS), /constant takes no brackets/)
+})
 
 test(
   'km|to shows no NaN',
