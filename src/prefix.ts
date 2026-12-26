@@ -1,8 +1,40 @@
 import { maskCode } from './cas.ts'
+import { parse } from './math.ts'
 import { applyEdits, type Edit, type TypedText } from './percent.ts'
 
-// A name character as math.js reads one: letters, marks, digits, _, $, symbols, and the letter-like block U+2100-U+214F.
-const NAME_CHARACTER = String.raw`[\p{L}\p{M}\p{N}_$\p{So}\u2100-\u214F]`
+const LAST_CODE_POINT = 0x10ffff
+
+// math.js reads a surrogate pair as one character, so a code point is tested as the pair its parser would see
+const isNameCodePoint = (codePoint: number): boolean => {
+  if (codePoint >= 0xd800 && codePoint <= 0xdfff) return false
+  const character = String.fromCodePoint(codePoint)
+  return character.length === 1
+    ? parse.isAlpha(character, '', '')
+    : parse.isAlpha(character[0], '', character[1])
+}
+
+const hex = (codePoint: number): string => `\\u{${codePoint.toString(16)}}`
+
+// the name characters as a character class, grouped into runs, so the class is exactly what the parser accepts
+const nameCharacterClass = (): string => {
+  const runs: string[] = []
+  let start = -1
+  let end = -1
+  for (let codePoint = 0; codePoint <= LAST_CODE_POINT + 1; codePoint++) {
+    if (codePoint <= LAST_CODE_POINT && isNameCodePoint(codePoint)) {
+      if (start < 0) start = codePoint
+      end = codePoint
+      continue
+    }
+    if (start < 0) continue
+    runs.push(start === end ? hex(start) : `${hex(start)}-${hex(end)}`)
+    start = -1
+  }
+  return runs.join('')
+}
+
+// a name character, and a digit, which math.js also reads inside a name
+const NAME_CHARACTER = `[${nameCharacterClass()}0-9]`
 
 // Read left to right, each token is either a base literal that starts with a prefix (0X and 0O always, 0B only
 // before a digit; 0B alone is zero bytes), a decimal number with its exponent (1e-0X), or a name (a$0XF, x0XF, a1e).

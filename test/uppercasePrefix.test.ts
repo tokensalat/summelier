@@ -4,6 +4,8 @@ import fc from 'fast-check'
 import { propertyRuns, propertySeed } from './propertyOptions.ts'
 import { calculate, typesetInput } from '../src/engine.ts'
 import { effectiveSource, plan } from '../src/graph.ts'
+import { parse } from '../src/math.ts'
+import { readPrefixes } from '../src/prefix.ts'
 
 // one fixed seed, so every run generates the same inputs
 const SEED = propertySeed(20261228)
@@ -113,6 +115,29 @@ test('a base literal with a radix point reads its fraction in its own base', () 
 test('a name with a letter-like math symbol keeps an uppercase prefix inside the name', () => {
   assert.equal(calculate('\u21180XF', { '\u21180XF': '3', '\u21180xF': '100' }).numeric, '3')
   assert.equal(calculate('\u21400XF', { '\u21400XF': '3', '\u21400xF': '100' }).numeric, '3')
+})
+
+test('a name made of math.js name characters keeps an uppercase prefix inside it', () => {
+  assert.equal(
+    calculate('\u{1D715}0XF', { '\u{1D715}0XF': '3', '\u{1D715}0xF': '100' }).numeric,
+    '3',
+  )
+  assert.throws(() => calculate('2 @0XF', {}), { message: '@0XF is not a unit' })
+  assert.equal(calculate('\u00D70XF', { '\u00D70XF': '3', '\u00D70xF': '100' }).numeric, '3')
+})
+
+test('no code point math.js reads as a name character is rewritten before 0XF', () => {
+  for (let codePoint = 0; codePoint <= 0x1ffff; codePoint++) {
+    if (codePoint >= 0xd800 && codePoint <= 0xdfff) continue
+    const character = String.fromCodePoint(codePoint)
+    const isNameCharacter =
+      character.length === 1
+        ? parse.isAlpha(character, '', '')
+        : parse.isAlpha(character[0], '', character[1])
+    if (!isNameCharacter) continue
+    const typed = `${character}0XF`
+    assert.equal(readPrefixes(typed).text, typed, codePoint.toString(16))
+  }
 })
 
 const DIGITS = {
