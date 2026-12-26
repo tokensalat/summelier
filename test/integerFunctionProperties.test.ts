@@ -11,6 +11,7 @@ const RELATIVE_TOLERANCE = 1e-12
 const NO_VARS = {}
 
 const numericOf = (input: string) => calculate(input, NO_VARS).numeric
+const symbolicOf = (input: string) => calculate(input, NO_VARS).symbolic
 
 const agrees = (actual: number, expected: number) =>
   Math.abs(actual - expected) <= RELATIVE_TOLERANCE * Math.max(1, Math.abs(expected))
@@ -97,55 +98,104 @@ test('isPrime agrees with trial division for a whole number up to 5000', () => {
   )
 })
 
-test(
-  'isPrime of a number that is not whole is not true',
-  {
-    todo: 'isPrime reads 2.5 as prime; a number with a fraction is not prime',
-  },
-  () => {
-    assert.notEqual(numericOf('isPrime(2.5)'), 'true')
-  },
-)
+// a whole number past 2^53, as its digits: a double cannot hold it, so only the exact path gets it right
+const bigWhole = fc.bigInt({ min: 2n ** 53n, max: 10n ** 30n })
+const divisorUpToBillion = fc.bigInt({ min: 1n, max: 10n ** 9n })
 
-test(
-  'mod of a whole number past 2^53 keeps its last digit',
-  {
-    todo: 'a whole number past 2^53 is rounded to a double before mod, so 9007199254740993 becomes ...992',
-  },
-  () => {
-    assert.equal(numericOf('9007199254740993 mod 2'), '1')
-  },
-)
+const bigGreatestCommonDivisor = (a: bigint, b: bigint): bigint =>
+  b === 0n ? a : bigGreatestCommonDivisor(b, a % b)
 
-test(
-  'gcd of a whole number past 2^53 with 3 is 3',
-  {
-    todo: 'gcd reads 9007199254740993 rounded to a double, so its common factor 3 is lost',
-  },
-  () => {
-    assert.equal(numericOf('gcd(9007199254740993, 3)'), '3')
-  },
-)
+const binomialOf = (n: number, k: number): bigint => {
+  let value = 1n
+  for (let i = 1; i <= k; i++) value = (value * BigInt(n - k + i)) / BigInt(i)
+  return value
+}
 
-test(
-  'a power of 10 mod 7 is 1, as 10 mod 7 is 3 and 3^6 is 1 mod 7',
-  {
-    todo: 'mod of an integer past 2^53 computes on doubles: 10^30 mod 7 shows 0',
-  },
-  () => {
-    assert.equal(numericOf('10^30 mod 7'), '1')
-  },
-)
+test('isPrime of a number with a fraction is false', () => {
+  fc.assert(
+    fc.property(integer(0, 5000), (n) => {
+      assert.equal(numericOf(`isPrime(${n}.5)`), 'false', `${n}.5`)
+    }),
+    { seed: SEED, numRuns: RUNS },
+  )
+})
 
-test(
-  'combinations of 60 taken 30 mod 1000 is 424',
-  {
-    todo: 'combinations past 2^53 is a double before mod, so the last digits are wrong',
-  },
-  () => {
-    assert.equal(numericOf('combinations(60, 30) mod 1000'), '424')
-  },
-)
+test('isPrime refuses a whole number past 2^53, rather than testing its rounded double', () => {
+  assert.throws(() => numericOf('isPrime(9007199254740993)'), /below 2\^53/)
+})
+
+test('mod of a whole number past 2^53 by a whole number is its exact remainder', () => {
+  fc.assert(
+    fc.property(bigWhole, divisorUpToBillion, (a, b) => {
+      assert.equal(numericOf(`${a} mod ${b}`), (a % b).toString(), `${a} mod ${b}`)
+    }),
+    { seed: SEED, numRuns: RUNS },
+  )
+})
+
+test('mod of a whole number past 2^53 keeps its last digit', () => {
+  assert.equal(numericOf('9007199254740993 mod 2'), '1')
+})
+
+test('mod of a whole number past 2^53 by a negative whole number has the divisor sign', () => {
+  assert.equal(numericOf('9007199254740993 mod -2'), '-1')
+})
+
+test('gcd of a whole number past 2^53 with 3 is 3', () => {
+  assert.equal(numericOf('gcd(9007199254740993, 3)'), '3')
+})
+
+test('gcd of two whole numbers past 2^53 is their exact greatest common divisor', () => {
+  const sharedFactor = fc.bigInt({ min: 1n, max: 10n ** 12n })
+  const cofactor = fc.bigInt({ min: 2n ** 53n, max: 2n ** 60n })
+  fc.assert(
+    fc.property(sharedFactor, cofactor, cofactor, (g, x, y) => {
+      const expected = bigGreatestCommonDivisor(g * x, g * y)
+      assert.equal(symbolicOf(`gcd(${g * x}, ${g * y})`), expected.toString(), `${g * x}, ${g * y}`)
+    }),
+    { seed: SEED, numRuns: RUNS },
+  )
+})
+
+test('lcm of two whole numbers past 2^53 is their exact least common multiple', () => {
+  const factor = fc.bigInt({ min: 2n ** 53n, max: 2n ** 60n })
+  fc.assert(
+    fc.property(factor, factor, (a, b) => {
+      const expected = (a * b) / bigGreatestCommonDivisor(a, b)
+      assert.equal(symbolicOf(`lcm(${a}, ${b})`), expected.toString(), `${a}, ${b}`)
+    }),
+    { seed: SEED, numRuns: RUNS },
+  )
+})
+
+test('a power of 10 mod 7 is 1, as 10 mod 7 is 3 and 3^6 is 1 mod 7', () => {
+  assert.equal(numericOf('10^30 mod 7'), '1')
+})
+
+test('a power of 10 mod a whole number is its exact remainder', () => {
+  fc.assert(
+    fc.property(integer(0, 60), divisorUpToBillion, (exponent, divisor) => {
+      const expected = 10n ** BigInt(exponent) % divisor
+      assert.equal(numericOf(`10^${exponent} mod ${divisor}`), expected.toString())
+    }),
+    { seed: SEED, numRuns: RUNS },
+  )
+})
+
+test('combinations of 60 taken 30 mod 1000 is 424', () => {
+  assert.equal(numericOf('combinations(60, 30) mod 1000'), '424')
+})
+
+test('combinations of n taken k mod a whole number is its exact remainder', () => {
+  fc.assert(
+    fc.property(integer(0, 200), divisorUpToBillion, (n, divisor) => {
+      const k = Math.floor(n / 2)
+      const expected = binomialOf(n, k) % divisor
+      assert.equal(numericOf(`combinations(${n}, ${k}) mod ${divisor}`), expected.toString())
+    }),
+    { seed: SEED, numRuns: RUNS },
+  )
+})
 
 test(
   'a percent sign after a whole number has no value, as its symbolic Indeterminate says',

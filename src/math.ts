@@ -4,6 +4,7 @@ import {
   parseDependencies,
   type BigNumber,
   type Fraction,
+  type MathCollection,
   type MathType,
   type Unit as MathUnit,
 } from 'mathjs'
@@ -127,6 +128,33 @@ math.import(
     }),
   },
   { override: false },
+)
+
+// math.js calls 2.5 prime, and tests a whole number past 2^53 as the double it rounds to; a number with a fraction is
+// not prime, and a whole number that large is refused rather than answered from its rounded value
+const isPrimeOriginal = widen(math.isPrime)
+const isIntegerOf = widen(math.isInteger)
+// math.map types its callback to return a math value, which a boolean is at run time but not in the types
+const mapFlagsOf = math.map as unknown as (
+  values: MathCollection,
+  callback: (value: MathType) => boolean,
+) => MathCollection
+const primeTest = (value: MathType): boolean => {
+  const integer: unknown = isIntegerOf(value)
+  if (integer !== true) return false
+  if (Math.abs(Number(value)) > Number.MAX_SAFE_INTEGER)
+    throw new Error('isPrime needs a whole number below 2^53')
+  const prime: unknown = isPrimeOriginal(value)
+  return prime === true
+}
+math.import(
+  {
+    isPrime: typed('isPrime', {
+      'number | BigNumber': primeTest,
+      'Array | Matrix': (values: MathCollection) => mapFlagsOf(values, primeTest),
+    }),
+  },
+  { override: true },
 )
 
 /** A generator of numbers in [0, 1) from a seed (mulberry32): the same seed always gives the same sequence. */

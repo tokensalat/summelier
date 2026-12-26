@@ -1,4 +1,4 @@
-import type { BigNumber, Fraction, MathNode } from 'mathjs'
+import type { BigNumber, Fraction, FunctionNode, MathNode } from 'mathjs'
 import {
   fraction,
   isBigNumber,
@@ -29,25 +29,36 @@ const PLAIN_OPERATORS: ReadonlySet<string> = new Set([
   'multiply',
   'divide',
   'pow',
+  'mod',
   'unaryMinus',
   'unaryPlus',
 ])
+
+/** Whole-number functions of two whole numbers that are computed exactly, as `a mod b` is. */
+export const INTEGER_FUNCTIONS: ReadonlySet<string> = new Set(['mod', 'gcd', 'lcm', 'combinations'])
+
+/** The built-in functions whose calls are computed exactly; a user function of one of these names shadows it. */
+export const EXACT_FUNCTIONS: readonly string[] = ['fraction', ...INTEGER_FUNCTIONS]
 
 /** A number literal that is finite and within the digit cap, so its exact value can be held. */
 const isPlainLiteral = (value: unknown): value is BigNumber =>
   isBigNumber(value) && value.isFinite() && Math.abs(value.e) <= MAX_DIGITS
 
-/** Number literals with +, -, *, /, unary minus, brackets, fraction() and a power: no names, so the value is exact. */
+/** A call of fraction with one or two arguments, or of a whole-number function with two. */
+function isPlainCall(node: FunctionNode): boolean {
+  if (!isSymbolNode(node.fn)) return false
+  const { name } = node.fn
+  const arity = node.args.length
+  const accepted =
+    name === 'fraction' ? arity === 1 || arity === 2 : INTEGER_FUNCTIONS.has(name) && arity === 2
+  return accepted && node.args.every(isPlainRational)
+}
+
+/** Number literals with +, -, *, /, mod, unary minus, brackets and calls of fraction, mod, gcd, lcm, combinations: no names, so the value is exact. */
 function isPlainRational(node: MathNode): boolean {
   if (isConstantNode(node)) return isPlainLiteral(node.value)
   if (isParenthesisNode(node)) return isPlainRational(node.content)
-  if (isFunctionNode(node))
-    return (
-      isSymbolNode(node.fn) &&
-      node.fn.name === 'fraction' &&
-      (node.args.length === 1 || node.args.length === 2) &&
-      node.args.every(isPlainRational)
-    )
+  if (isFunctionNode(node)) return isPlainCall(node)
   if (isOperatorNode(node)) return PLAIN_OPERATORS.has(node.fn) && node.args.every(isPlainRational)
   return false
 }
@@ -95,6 +106,63 @@ function binaryValue(
       return second.equals(0) ? undefined : charged(first.div(second), budget)
     case 'pow':
       return powerValue(first, second, budget)
+    case 'mod':
+      return integerValue('mod', [first, second], budget)
+    default:
+      return undefined
+  }
+}
+
+const magnitude = (whole: bigint): bigint => (whole < 0n ? -whole : whole)
+
+/** The whole number a value is, or undefined when it has a fraction. */
+const wholeOf = (value: Fraction): bigint | undefined =>
+  BigInt(value.d) === 1n ? BigInt(value.s) * BigInt(value.n) : undefined
+
+/** The remainder with the sign of the divisor, as math.js's mod gives it. */
+const remainderOf = (dividend: bigint, divisor: bigint): bigint => {
+  const remainder = dividend % divisor
+  return remainder !== 0n && remainder < 0n !== divisor < 0n ? remainder + divisor : remainder
+}
+
+function greatestCommonDivisor(first: bigint, second: bigint): bigint {
+  let [x, y] = [magnitude(first), magnitude(second)]
+  while (y !== 0n) [x, y] = [y, x % y]
+  return x
+}
+
+/** n taken k, built up one factor at a time; n is within the digit cap, so the loop is short. */
+function combinationsOf(n: bigint, k: bigint): bigint | undefined {
+  if (k < 0n || k > n || n > BigInt(MAX_DIGITS)) return undefined
+  const taken = k < n - k ? k : n - k
+  let count = 1n
+  for (let step = 1n; step <= taken; step++) count = (count * (n - taken + step)) / step
+  return count
+}
+
+/** The value of a whole-number function of two whole numbers, or undefined where math.js is left to answer. */
+function integerValue(
+  fn: string,
+  [first, second]: readonly Fraction[],
+  budget: Budget,
+): Fraction | undefined {
+  const a = wholeOf(first)
+  const b = wholeOf(second)
+  if (a === undefined || b === undefined) return undefined
+  const result = integerResult(fn, a, b)
+  return result === undefined ? undefined : charged(fraction(result.toString()), budget)
+}
+
+function integerResult(fn: string, a: bigint, b: bigint): bigint | undefined {
+  switch (fn) {
+    case 'mod':
+      return b === 0n ? undefined : remainderOf(a, b)
+    case 'gcd':
+      return greatestCommonDivisor(a, b)
+    case 'lcm':
+      return a === 0n || b === 0n ? 0n : (magnitude(a) / greatestCommonDivisor(a, b)) * magnitude(b)
+    case 'combinations':
+      return combinationsOf(a, b)
     default:
       return undefined
   }
@@ -123,6 +191,16 @@ function fractionValue(
   return values.length === 1 ? values[0] : binaryValue('divide', values, budget)
 }
 
+/** A call of fraction, or of a whole-number function, on values that are each held. */
+function callValue(
+  name: string,
+  values: readonly (Fraction | undefined)[],
+  budget: Budget,
+): Fraction | undefined {
+  if (name === 'fraction') return fractionValue(values, budget)
+  return allKnown(values) ? integerValue(name, values, budget) : undefined
+}
+
 /**
  * The exact value of a plain node, or undefined where it has none held: a division by zero, a power whose exponent
  * is not a whole number, or a value past the digit cap or the budget. Those keep the tolerant comparison.
@@ -132,10 +210,13 @@ function valueOf(node: MathNode, budget: Budget): Fraction | undefined {
     return isPlainLiteral(node.value) ? charged(fraction(node.value.toFixed()), budget) : undefined
   if (isParenthesisNode(node)) return valueOf(node.content, budget)
   if (isFunctionNode(node))
-    return fractionValue(
-      node.args.map((arg) => valueOf(arg, budget)),
-      budget,
-    )
+    return isSymbolNode(node.fn)
+      ? callValue(
+          node.fn.name,
+          node.args.map((arg) => valueOf(arg, budget)),
+          budget,
+        )
+      : undefined
   if (isOperatorNode(node))
     return operatorValue(
       node.fn,

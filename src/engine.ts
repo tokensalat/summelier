@@ -8,9 +8,9 @@ import {
   exactNumericText,
   exactSymbolicText,
   exactTex,
-  terminatesAsDecimal,
   FunctionNode,
   formatValue,
+  fraction,
   isAccessorNode,
   isArrayNode,
   isComplex,
@@ -26,6 +26,7 @@ import {
   parse,
   parseExactly,
   SymbolNode,
+  terminatesAsDecimal,
   subtract,
   Unit,
   UNIT_MARK,
@@ -78,7 +79,7 @@ import {
   type Problem,
   type Roles,
 } from './cas.ts'
-import { equalExactly, exactValueOf } from './exactEquality.ts'
+import { EXACT_FUNCTIONS, INTEGER_FUNCTIONS, equalExactly, exactValueOf } from './exactEquality.ts'
 import { lowerExactCalls } from './exactCalls.ts'
 import { isEvaluable } from './mathtext.ts'
 import { parsesTex } from './tex.ts'
@@ -1050,17 +1051,27 @@ function checkedEquation(
   return { inputTex, kind: 'eq', numeric: '', symbolic: ok, symbolicTex: `\\text{${ok}}` }
 }
 
-/** A call to fraction, which a user function of that name would shadow. */
-const callsFraction = (node: MathNode): boolean =>
-  node.filter((n) => isFunctionNode(n) && isSymbolNode(n.fn) && n.fn.name === 'fraction').length > 0
+/** A call to one of the exact functions by its built-in name. */
+const callsExactFunction = (node: MathNode): boolean =>
+  node.filter((n) => isFunctionNode(n) && isSymbolNode(n.fn) && EXACT_FUNCTIONS.includes(n.fn.name))
+    .length > 0
+
+/** A call of a name a user function of their own has taken from the exact functions: that call is not the built-in. */
+const callsShadowedFunction = (node: MathNode, vars: Vars): boolean => {
+  const shadowed = EXACT_FUNCTIONS.filter((name) => funcOf(vars, name) !== undefined)
+  return (
+    node.filter((n) => isFunctionNode(n) && isSymbolNode(n.fn) && shadowed.includes(n.fn.name))
+      .length > 0
+  )
+}
 
 /**
- * Equal by their typed digits when both sides are number literals in plain arithmetic; undefined otherwise. A user
- * function named fraction is not the built-in, so its sides keep the comparison of the function's values.
+ * Equal by their typed digits when both sides are number literals in plain arithmetic; undefined otherwise. A call of
+ * a name a user function has taken is not the built-in, so its sides keep the comparison of the user function's values.
  */
 function exactVerdict([lhs, rhs]: readonly [string, string], vars: Vars): boolean | undefined {
   const sides: readonly [MathNode, MathNode] = [parseExactly(lhs), parseExactly(rhs)]
-  if (funcOf(vars, 'fraction') && sides.some(callsFraction)) return undefined
+  if (sides.some((side) => callsShadowedFunction(side, vars))) return undefined
   return equalExactly(sides)
 }
 
@@ -2053,21 +2064,112 @@ function plainSimplifyOf(call: Call, vars: Vars): Result | undefined {
 
 /**
  * The exact value of `text`, when the whole text is plain rational arithmetic on number literals and a literal or a
- * step in it passes 2^53. A name, a function other than fraction, or a user function named fraction has none.
+ * step in it passes 2^53. A name, a function other than the exact ones, or a call of a name a user function has taken
+ * from them has none.
  */
 function wideValueOf(text: string, vars: Vars): Fraction | undefined {
   const parsed = parseExactly(text)
-  if (funcOf(vars, 'fraction') && callsFraction(parsed)) return undefined
+  if (callsShadowedFunction(parsed, vars)) return undefined
   const exact = exactValueOf(parsed)
   return exact?.wide ? exact.value : undefined
 }
 
-/** Digits written out whole, with no point or exponent: how master writes a whole number it rounded. */
-const PLAIN_WHOLE = /^-?\d+$/
+/** An exponent the typed text has of its own, as in 6.022e23. */
+const TYPED_EXPONENT = /\de[-+]?\d/i
+
+/**
+ * Whether master wrote a whole value as the double it rounds to, such as -1e+30 for -10^30. The text reads back as the
+ * value, so it looks exact, but its digits are not shown; a typed exponent is the user's own form and is kept.
+ */
+const isRoundedDouble = (text: string, symbolic: string, value: Fraction): boolean =>
+  BigInt(value.d) === 1n &&
+  symbolic.includes('e') &&
+  !TYPED_EXPONENT.test(text) &&
+  symbolic === String(value.valueOf())
 
 /** The exact value a text reads as, when it is plain rational arithmetic; undefined for empty or other text. */
 const exactOfText = (text: string): Fraction | undefined =>
   text === '' ? undefined : exactValueOf(parseExactly(text))?.value
+
+/** One unit in the last digit a number text writes: 10^-20 for 9.81953203281595912612, 10^9 for 1.42857142857142857143e+29. */
+function lastDigitUnit(symbolic: string): Fraction {
+  const [mantissa, exponent = '0'] = symbolic.split('e')
+  const places = (mantissa.split('.')[1] ?? '').length
+  const power = Number(exponent) - places
+  const scale = fraction((10n ** BigInt(Math.abs(power))).toString())
+  return power >= 0 ? scale : fraction(1).div(scale)
+}
+
+/**
+ * Whether master's symbolic is the exact value. It must read as that value exactly, unless it is a decimal that does
+ * not end, which may be master's approximation to within one unit of the last digit it writes. A call, such as an
+ * unevaluated gcd, and a double-rounded text are never the value as written.
+ */
+function keepsSymbolic(text: string, symbolic: string, value: Fraction): boolean {
+  if (symbolic === '' || isRoundedDouble(text, symbolic, value)) return false
+  if (callsExactFunction(parseExactly(symbolic))) return false
+  const shown = exactOfText(symbolic)
+  if (shown === undefined) return false
+  if (terminatesAsDecimal(value) || !/[.e]/.test(symbolic)) return shown.equals(value)
+  return NUMBER_TEXT.test(symbolic) && shown.sub(value).abs().compare(lastDigitUnit(symbolic)) <= 0
+}
+
+/** A call of a whole-number function, or the mod operator, anywhere in a parsed text. */
+const usesIntegerFunction = (node: MathNode): boolean =>
+  node.filter((n) => {
+    const name =
+      isFunctionNode(n) && isSymbolNode(n.fn) ? n.fn.name : isOperatorNode(n) ? n.fn : undefined
+    return name !== undefined && INTEGER_FUNCTIONS.has(name)
+  }).length > 0
+
+/** The digits a double holds the whole range of: a number this long or longer reads as Infinity. */
+const DOUBLE_DIGITS = 308
+
+/**
+ * The quotient to about 20 significant digits, as a decimal with an exponent. It is for a value whose numerator or
+ * denominator is past the double range, which would read back as Infinity / Infinity; the decimal reads as a number.
+ */
+function significantDecimalText(value: Fraction): string {
+  const sign = value.s < 0 ? '-' : ''
+  const numerator = BigInt(value.n)
+  const denominator = BigInt(value.d)
+  const shift = 20 - (numerator.toString().length - denominator.toString().length)
+  const scaled =
+    shift >= 0
+      ? (numerator * 10n ** BigInt(shift)) / denominator
+      : numerator / (denominator * 10n ** BigInt(-shift))
+  const digits = scaled.toString()
+  const mantissa = digits.length === 1 ? digits : `${digits[0]}.${digits.slice(1)}`
+  return `${sign}${mantissa}e${digits.length - 1 - shift}`
+}
+
+/**
+ * The text ans and a definition hold for an exact value: its digits when it is whole, and n/d when it is not. Unless
+ * `unbounded`, the numerator and denominator must be within 2^53 for the text to read back as the value; undefined
+ * otherwise. Past the double range the quotient is a decimal instead. A whole-number function's result is unbounded,
+ * since its digits read back exactly at any size.
+ */
+function storedTextOf(value: Fraction, unbounded: boolean): string | undefined {
+  const limit = 2n ** 53n
+  const numerator = BigInt(value.n)
+  const denominator = BigInt(value.d)
+  if (numerator.toString().length > DOUBLE_DIGITS || denominator.toString().length > DOUBLE_DIGITS)
+    return significantDecimalText(value)
+  if (!unbounded && (numerator > limit || denominator > limit)) return undefined
+  const sign = value.s < 0 ? '-' : ''
+  return denominator === 1n ? `${sign}${numerator}` : `${sign}${numerator}/${denominator}`
+}
+
+/** ans and a definition take the stored text of the exact value; a value with none keeps master's text. */
+function withStoredDigits(result: Result, value: Fraction, unbounded: boolean): Result {
+  const stored = storedTextOf(value, unbounded)
+  if (stored === undefined) return result
+  return {
+    ...result,
+    ...(result.ans === undefined ? {} : { ans: stored }),
+    ...(result.define === undefined ? {} : { define: { ...result.define, expr: stored } }),
+  }
+}
 
 /** `result` with its numeric the exact value, unless master's numeric already reads back as that value. */
 function withExactNumeric(result: Result, value: Fraction): Result {
@@ -2077,22 +2179,18 @@ function withExactNumeric(result: Result, value: Fraction): Result {
 }
 
 /**
- * `result` with the exact value of `text` where `wideValueOf` has one. A symbolic that already reads back as that
- * value is kept, and only numeric is corrected. Otherwise the symbolic and its TeX show the exact value, but only when
- * it ends as a decimal, or master's symbolic was written out as whole digits and is not the value; a value that does
- * not end, such as a quotient, is left as master has it. ans and a definition are never changed.
+ * `result` with the exact value of `text` where `wideValueOf` has one. Master's symbolic is kept only where it reads as
+ * that value (see keepsSymbolic); otherwise the symbolic and its TeX show the exact value, as n/d when it does not end.
+ * ans and a definition take its stored text (see withStoredDigits).
  */
 function exactResult(text: string, result: Result, vars: Vars): Result {
   const value = wideValueOf(text, vars)
   if (value === undefined) return result
-  const shown = exactOfText(result.symbolic)
-  if (shown?.equals(value) === true) return withExactNumeric(result, value)
-  const wrongWhole = PLAIN_WHOLE.test(result.symbolic)
-  if (!terminatesAsDecimal(value) && !wrongWhole) return result
-  return withExactNumeric(
-    { ...result, symbolic: exactSymbolicText(value), symbolicTex: exactTex(value) },
-    value,
-  )
+  const shown = keepsSymbolic(text, result.symbolic, value)
+    ? result
+    : { ...result, symbolic: exactSymbolicText(value), symbolicTex: exactTex(value) }
+  const unbounded = usesIntegerFunction(parseExactly(text))
+  return withStoredDigits(withExactNumeric(shown, value), value, unbounded)
 }
 
 function dispatch(input: string, vars: Vars, storeSolutions: boolean): Result {
