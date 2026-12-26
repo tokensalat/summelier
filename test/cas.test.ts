@@ -470,8 +470,8 @@ test('a derivative with a negative constant is written with a minus', () => {
   assert.deepEqual(plotOf('diff(x^3 - 2*x)'), ['x ^ 3 - 2 * x', '3 * x ^ 2 - 2'])
 })
 
-test('ln is plotted as the natural log that math.js reads', () => {
-  assert.deepEqual(plotOf('diff(ln(x))'), ['log(x)', '1 / x'])
+test('ln is plotted as ln, which math.js reads as the natural log', () => {
+  assert.deepEqual(plotOf('diff(ln(x))'), ['ln(x)', '1 / x'])
 })
 
 test('a diff whose expression cannot be plotted is not plotted, even if its derivative can', () => {

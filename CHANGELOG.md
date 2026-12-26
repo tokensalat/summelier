@@ -10,6 +10,14 @@
 - `0/0` shows `NaN`, where it showed `Indeterminate`, and its TeX is `\operatorname{NaN}`.
 - An equation with one complex root, such as `x*2 = sqrt(3)*i`, now stores `x` for later input, where it did not before.
 
+## ln has a numeric value (#80)
+
+- `ln(2)`, `ln(e)` and `e^(ln(3))` show their numeric value, `0.69314718055995`, `1` and `3`, where they showed no numeric value. `ln(2)` now matches `log(2)` in calculate, preview, plot, stored functions and degree mode.
+- `ln` takes a base as `log` does: `ln(8, 2)` shows 3, where it showed no numeric value, and a plot of `ln(x, 2)` draws its curve.
+- `ln([1,2])` and `ln(5 cm)` say that ln does not take a list or a unit, where they named log.
+- A stored root such as `x+2 = log(3)` now stores `x = -2 + log(3)`, where it stored nothing.
+- A function you saved as `ln(x) = 2x` still works, and `ln(x) = 1` solves as `log(x) = 1` does.
+
 ## Whole numbers keep every digit (#78)
 
 - Typed number arithmetic whose value or a step passes 2^53 shows its exact value in the symbolic result and its TeX: `9007199254740993 + 0` shows 9007199254740993, where it showed 9007199254740992, and `1000000000000000000001 - 1000000000000000000000` shows 1.

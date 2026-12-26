@@ -1,8 +1,6 @@
 import { ComputeEngine, type Expression, type MathJsonExpression } from '@cortex-js/compute-engine'
 import {
-  FunctionNode,
   isConstantNode,
-  isFunctionNode,
   isOperatorNode,
   isSymbolNode,
   numberText,
@@ -390,17 +388,9 @@ function boundJson(node: MathNode, variable: string): MathJsonExpression {
 
 type Evaluator = (values: Record<string, number>) => number | undefined
 
-/** math.js has no ln; its natural logarithm is log, which is how the check reads ln. */
-export const naturalLogAsLog = (node: MathNode): MathNode =>
-  node.transform((n) =>
-    isFunctionNode(n) && isSymbolNode(n.fn) && n.fn.name === 'ln'
-      ? new FunctionNode('log', n.args)
-      : n,
-  )
-
 /** `node` as a function of its names; undefined where math.js gives no real number. */
 function evaluatorOf(node: MathNode): Evaluator {
-  const compiled = naturalLogAsLog(node).compile()
+  const compiled = node.compile()
   return (values) => {
     try {
       const value: unknown = compiled.evaluate(values)
