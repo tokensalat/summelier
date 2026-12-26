@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import fc from 'fast-check'
+import { propertySeed, propertyRuns } from '../propertyOptions.ts'
 import { disposePinia, createPinia, setActivePinia, type Pinia } from 'pinia'
 import { nextTick } from 'vue'
 import { useCalcStore, type Entry } from '../../src/stores/calc.ts'
 
 // one fixed seed, so every run generates the same programs
-const SEED = 20261225
-const RUNS = 40
+const SEED = propertySeed(20261225)
+const RUNS = propertyRuns(40)
 // results past this are left out: the model and math.js agree on whole numbers only within it
 const LIMIT = 1e12
 const PARAMETER = 'x'

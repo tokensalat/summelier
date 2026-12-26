@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import fc from 'fast-check'
+import { propertySeed, propertyRuns } from './propertyOptions.ts'
 import { MIN_SCALE, viewIncluding, type View } from '../src/graph.ts'
 
 // one fixed seed for every property, so CI generates the same values on every run
-const SEED = 20261229
-const RUNS = 300
+const SEED = propertySeed(20261229)
+const RUNS = propertyRuns(300)
 const FRAME = { width: 360, height: 240, margin: 12 }
 
 const coordinate = fc.double({ min: -50, max: 50, noNaN: true, noDefaultInfinity: true })

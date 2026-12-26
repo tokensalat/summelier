@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import fc from 'fast-check'
+import { propertySeed, propertyRuns } from './propertyOptions.ts'
 import { calculate } from '../src/engine.ts'
 import { evaluate } from '../src/math.ts'
 
 // one fixed seed, so every run generates the same polynomials
-const SEED = 20261229
-const RUNS = 120
+const SEED = propertySeed(20261229)
+const RUNS = propertyRuns(120)
 const RELATIVE_TOLERANCE = 1e-8
 // points where the input and the rewritten form are compared, each with values for the parameters
 const SAMPLES = [

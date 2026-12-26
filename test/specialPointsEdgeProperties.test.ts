@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import fc from 'fast-check'
+import { propertySeed, propertyRuns } from './propertyOptions.ts'
 import { findSpecialPoints, type SpecialView } from '../src/specialPoints.ts'
 
 // one fixed seed for every property, so CI generates the same values on every run
-const SEED = 20261229
-const RUNS = 100
+const SEED = propertySeed(20261229)
+const RUNS = propertyRuns(100)
 const COLUMNS = 600
 
 // a view of the zoom's width, with the height of the curve's own values plus a margin

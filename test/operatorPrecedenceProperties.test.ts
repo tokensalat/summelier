@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import fc from 'fast-check'
+import { propertySeed, propertyRuns } from './propertyOptions.ts'
 import { calculate } from '../src/engine.ts'
 
 // one fixed seed, so every run generates the same operands
-const SEED = 20261235
-const RUNS = 120
+const SEED = propertySeed(20261235)
+const RUNS = propertyRuns(120)
 const RELATIVE_TOLERANCE = 1e-12
 const NO_VARS = {}
 

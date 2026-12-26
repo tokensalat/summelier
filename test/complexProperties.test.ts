@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import fc from 'fast-check'
+import { propertySeed, propertyRuns } from './propertyOptions.ts'
 import { calculate } from '../src/engine.ts'
 import { evaluate } from '../src/math.ts'
 
 // one fixed seed, so every run generates the same inputs
-const SEED = 20261230
-const RUNS = 150
+const SEED = propertySeed(20261230)
+const RUNS = propertyRuns(150)
 const RELATIVE_TOLERANCE = 1e-11
 
 interface Complex {
