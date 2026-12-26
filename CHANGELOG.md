@@ -1,3 +1,10 @@
+## Invalid calls are errors, not echoes (#TBD)
+
+- A call the calculator's math.js refuses shows its error, where it echoed the call back as a result with no value: `ones(-1)`, `identity(0)`, `factorial(-1)`, `combinations(2,3)` and `nthRoot(-8,0)` now show their error and do not become `ans`. The same goes for `x + ones(-1)`, where the free `x` used to hide the refusal.
+- Free names still stay symbolic: `x+1`, `sqrt(x)` and `foo(x)` show as before, and so do units and user functions. `simplify(expr)` is a calculus command: `simplify(2+3)` shows 5, where it showed `simplify(5)`, and `simplify(x+x)` shows 2x.
+- `3 mod i`, `sqrt()`, `sin()` and `e()` show a readable error, where they showed Error(...) text as their result. `e()` and `pi()` say a constant takes no brackets.
+- `20% of "abc" + 80` keeps its message about text, where math.js's own text showed.
+
 ## Whole numbers keep every digit (#78)
 
 - Typed number arithmetic whose value or a step passes 2^53 shows its exact value in the symbolic result and its TeX: `9007199254740993 + 0` shows 9007199254740993, where it showed 9007199254740992, and `1000000000000000000001 - 1000000000000000000000` shows 1.

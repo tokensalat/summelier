@@ -85,12 +85,22 @@ test(
   },
 )
 
-test(
-  'simplify of a number is that number, not the function name around it',
-  {
-    todo: 'simplify is not a command here, so simplify(2+3) shows simplify(5) with no numeric value',
-  },
-  () => {
-    assert.equal(calculate('simplify(2+3)', {}).numeric, '5')
-  },
-)
+test('simplify of a number is that number, with its value', () => {
+  const { symbolic, numeric } = calculate('simplify(2+3)', {})
+  assert.equal(symbolic, '5')
+  assert.equal(numeric, '5')
+})
+
+test('simplify of a sum of a name with itself is 2x', () => {
+  assert.equal(calculate('simplify(x+x)', {}).symbolic, '2x')
+})
+
+test('simplify keeps the value of a product of polynomials at every sample', () => {
+  fc.assert(
+    fc.property(product, (input) => {
+      const { symbolic } = calculate(`simplify(${input})`, {})
+      assert.ok(sameValueEverywhere(input, symbolic), `simplify(${input}) = ${symbolic}`)
+    }),
+    { seed: SEED, numRuns: RUNS },
+  )
+})

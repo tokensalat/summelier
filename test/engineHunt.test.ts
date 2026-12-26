@@ -2,15 +2,17 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { calculate } from '../src/engine.ts'
 
-test(
-  'a call math.js refuses is an error, not an unevaluated echo',
-  {
-    todo: 'describe swallows every evaluation error, so ones(-1) shows its own text with no value and no error',
-  },
-  () => {
-    assert.throws(() => calculate('ones(-1)', {}))
-  },
-)
+for (const input of [
+  'ones(-1)',
+  'identity(0)',
+  'factorial(-1)',
+  'combinations(2,3)',
+  'nthRoot(-8,0)',
+]) {
+  test(`${input}, a call math.js refuses, is an error and not an unevaluated echo`, () => {
+    assert.throws(() => calculate(input, {}), Error)
+  })
+}
 
 test(
   'a function that calls one defined in terms of it is refused',
@@ -35,3 +37,19 @@ test(
     assert.equal(calculate('size(5)', {}).numeric, '[]')
   },
 )
+
+test('text in a percent calculation is refused with the calculator message, not math.js text', () => {
+  assert.throws(() => calculate('20% of "abc" + 80', {}), {
+    message: 'Text and true or false are not values here',
+  })
+})
+
+test('a refused call beside a free name is an error, not an echo', () => {
+  assert.throws(() => calculate('x + ones(-1)', {}), /must be positive integers/)
+})
+
+test('a name math.js will not read, such as __proto__, stays a symbolic free name', () => {
+  const { symbolic, numeric } = calculate('__proto__', {})
+  assert.equal(numeric, '')
+  assert.notEqual(symbolic, '')
+})

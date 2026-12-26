@@ -56,6 +56,7 @@ import {
   differentiate,
   expandAll,
   factorize,
+  simplifyAll,
   foldedExpression,
   roundedRoot,
   symbolicText,
@@ -432,6 +433,30 @@ const forMathJs = (node: MathNode): MathNode => {
   return someNode(lowered, (n) => isComplexPower(n)) ? lowered : node
 }
 
+/**
+ * math.js has no value for a free variable, an unknown function or a name it will not read (`__proto__`); any
+ * other evaluation error is a real one.
+ */
+const isUnboundName = (e: unknown): boolean =>
+  /^(Undefined (symbol|function)|No access to property|Cannot access method)/.test(
+    (e as Error).message,
+  )
+
+/**
+ * A free name hides the value of the whole input, so each call of numbers alone is still evaluated: a refusal
+ * in one is a real error, not a symbolic result. A call with a name in it is left to the symbolic form.
+ */
+function refuseNumberCalls(node: MathNode) {
+  node.traverse((n) => {
+    if (!isFunctionNode(n) || n.args.some((arg) => someNode(arg, (m) => isSymbolNode(m)))) return
+    try {
+      n.evaluate()
+    } catch (e) {
+      if (!isUnboundName(e)) throw e
+    }
+  })
+}
+
 /** Evaluated by math.js alone, so units, list shapes and complex values survive. */
 function describeWithMathJs(node: MathNode, inputTex: string, bound: Bound): Result {
   let value: unknown
@@ -439,7 +464,8 @@ function describeWithMathJs(node: MathNode, inputTex: string, bound: Bound): Res
     value = unitNamesAsCalls(forMathJs(node)).evaluate()
   } catch (e) {
     // a free variable or unknown function has no value yet; the input stands in for it
-    if (!/^Undefined (symbol|function)/.test((e as Error).message)) throw e
+    if (!isUnboundName(e)) throw e
+    refuseNumberCalls(node)
     return echo(node, inputTex, bound)
   }
   const numeric = formatValue(value)
@@ -660,8 +686,10 @@ function describe(node: MathNode, inputTex: string, bound: Bound = NO_BOUND): Re
   let numeric = ''
   try {
     numeric = formatValue(node.evaluate())
-  } catch {
-    // free variables: no numeric value, symbolic result still useful
+  } catch (e) {
+    // a free variable has no numeric value yet; the symbolic result still stands in for it
+    if (!isUnboundName(e)) throw e
+    refuseNumberCalls(node)
   }
   return { inputTex, numeric, ...symbolicOf(node, bound) }
 }
@@ -1242,7 +1270,7 @@ interface Written {
 
 /** diff, integrate, limit, factor or expand, read and ready to evaluate in `variable`. */
 interface Calculus {
-  readonly name: 'diff' | 'expand' | 'factor' | 'integrate' | 'limit'
+  readonly name: 'diff' | 'expand' | 'factor' | 'integrate' | 'limit' | 'simplify'
   readonly variable: string
   readonly problem: Problem
   readonly inputTex: string
@@ -1407,9 +1435,9 @@ function unknownBesideX(written: readonly string[], vars: Vars): string | undefi
   return undefinedNames.length === 1 ? undefinedNames[0] : undefined
 }
 
-/** factor and expand need no variable: their names stay free, so several are no trouble. */
-const isFreeForm = (name: CommandName): name is 'expand' | 'factor' =>
-  name === 'expand' || name === 'factor'
+/** factor, expand and simplify need no variable: their names stay free, so several are no trouble. */
+const isFreeForm = (name: CommandName): name is 'expand' | 'factor' | 'simplify' =>
+  name === 'expand' || name === 'factor' || name === 'simplify'
 
 /** The only candidate for the variable, judged after expansion, else as written; undefined when there is none. */
 function variableFor(
@@ -1443,13 +1471,18 @@ const holdsListOrText = (nodes: readonly MathNode[]) =>
     someNode(node, (n) => isArrayNode(n) || (isConstantNode(n) && typeof n.value === 'string')),
   )
 
-/** factor and expand work on one expression with a variable: a list or text, or none, is refused with an example. */
-function checkRewritable(name: CommandName, expr: MathNode) {
+/** A list or text is refused for every rewrite, with an example of the command. */
+function checkNoListOrText(name: CommandName, expr: MathNode) {
   if (holdsListOrText([expr]))
     throw fail(
       `Can't ${name} a list or text`,
       `Give an expression, e.g. ${COMMANDS[name].example}.`,
     )
+}
+
+/** factor and expand work on one expression with a variable: a number alone is refused with an example. */
+function checkRewritable(name: CommandName, expr: MathNode) {
+  checkNoListOrText(name, expr)
   if (candidatesIn([expr]).length === 0)
     throw fail(
       `${name} needs a variable`,
@@ -1514,6 +1547,7 @@ function typesetCalculus(
       return `\\frac{\\mathrm{d}}{\\mathrm{d}${variable}}\\left(${typeset(withoutParentheses(written.expr), names)}\\right)`
     case 'factor':
     case 'expand':
+    case 'simplify':
       return `\\operatorname{${name}}\\left(${typeset(withoutParentheses(written.expr), names)}\\right)`
     case 'integrate':
       return written.after.length === 2
@@ -1537,7 +1571,8 @@ function calculusPlan(
   const after = [first, second].filter((node) => node !== undefined)
   checkNotFunctions([expr, ...after], scope, commandHint(name))
   checkUnits(name, [expr, ...after])
-  if (isFreeForm(name)) checkRewritable(name, expr)
+  if (name === 'simplify') checkNoListOrText(name, expr)
+  if (name === 'expand' || name === 'factor') checkRewritable(name, expr)
   const parameters = candidatesIn([expr, ...after]).filter((n) => n !== variable)
   const problem: Problem = {
     variable,
@@ -1618,6 +1653,10 @@ const UNSOLVED: Readonly<Record<Calculus['name'], { message: string; hint: strin
     message: "Can't expand this",
     hint: 'Try a smaller power, e.g. expand((x+1)^3).',
   },
+  simplify: {
+    message: "Can't simplify this",
+    hint: 'Try a simpler form, e.g. simplify(x+x) or simplify(2+3).',
+  },
   integrate: {
     message: "Can't find the integral",
     hint: 'Try a simpler form, e.g. integrate(x^2, x) or integrate(x^2, x, 0, 1).',
@@ -1636,6 +1675,8 @@ function evaluateCalculus(plan: Calculus): Exact | undefined {
       return factorize(plan.problem)
     case 'expand':
       return expandAll(plan.problem)
+    case 'simplify':
+      return simplifyAll(plan.problem)
     case 'integrate':
       return integrate(plan.problem)
     case 'limit':
@@ -2121,7 +2162,8 @@ const REJECTIONS: readonly {
   readonly hint: string
 }[] = [
   {
-    pattern: /^Unsupported math\.js constant of type (string|boolean)/,
+    pattern:
+      /^Unsupported math\.js constant of type (string|boolean)|^Cannot convert ".*" to a number/,
     message: 'Text and true or false are not values here',
     hint: 'Write a number, name or unit, e.g. 3 cm.',
   },
@@ -2151,6 +2193,21 @@ const REJECTIONS: readonly {
   {
     pattern: /^Unit in function \w+ is no angle/,
     hint: 'A trig function takes a number, not a unit, e.g. sin(2).',
+  },
+  {
+    pattern: /^Unexpected type of argument in function \w+ .*Complex/,
+    message: 'This function takes real numbers, not complex ones',
+    hint: 'Use a real number, e.g. 3 mod 2.',
+  },
+  {
+    pattern: /^Too few arguments in function /,
+    message: 'A function call needs a value in its brackets',
+    hint: 'Put a value in the brackets, e.g. sqrt(4).',
+  },
+  {
+    pattern: /^'\w+' is not a function/,
+    message: 'A constant takes no brackets',
+    hint: 'Write the constant alone, e.g. 2e.',
   },
   {
     pattern: /dimension|must be \d+ dimensional|must be square/i,
