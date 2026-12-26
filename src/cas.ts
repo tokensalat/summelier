@@ -301,6 +301,8 @@ const SLOPE_TOLERANCE = 1e-7
 const VALUE_TOLERANCE = 1e-6
 // a computation that runs longer than this is refused, rather than left to block the page
 const TIME_LIMIT_MS = 2000
+// a limit at infinity takes 0.8 to 4 s in Compute Engine 0.237 on a loaded machine, where master took under 0.1 s
+const LIMIT_TIME_LIMIT_MS = 6000
 
 export function parameterSamples(names: readonly string[]): Record<string, number> {
   return Object.fromEntries(
@@ -333,12 +335,12 @@ const INFINITY_TEXT: Readonly<Record<string, string>> = {
 const engine = new ComputeEngine()
 
 /** `work` in its own scope under the time limit; a refusal by the limit or the engine gives undefined. */
-function guarded<T>(work: () => T | undefined): T | undefined {
+function guarded<T>(work: () => T | undefined, timeLimitMs = TIME_LIMIT_MS): T | undefined {
   engine.pushScope()
   try {
     // the limit's signature is not generic over a result type, so the result is typed here
     const run = (): T | undefined => work()
-    return engine.withTimeLimit({ ms: TIME_LIMIT_MS, label: 'cas' }, run as never) as T | undefined
+    return engine.withTimeLimit({ ms: timeLimitMs, label: 'cas' }, run as never) as T | undefined
   } catch (e) {
     if (e instanceof ReservedNameError) throw e
     return undefined
@@ -537,7 +539,19 @@ export function symbolicText(value: Expression): string {
   const json = shown.json
   if (typeof json === 'string' && Object.hasOwn(INFINITY_TEXT, json)) return INFINITY_TEXT[json]
   const text = mathText(json)
-  return text !== undefined && isEvaluable(text) ? text : unquoteNames(shown.toString())
+  if (text !== undefined && isEvaluable(text)) return text
+  const based = withBaseTenLogs(json)
+  const written = based === json ? shown : engine.expr(based, { form: 'raw' })
+  return unquoteNames(written.toString())
+}
+
+/** Compute Engine's Log of one argument is base 10: it is written with 10 as its base, so the text reads back as base 10. */
+function withBaseTenLogs(json: MathJsonExpression): MathJsonExpression {
+  if (!Array.isArray(json)) return json
+  const [head, ...args] = json as [string, ...MathJsonExpression[]]
+  const mapped = args.map(withBaseTenLogs)
+  if (head === 'Log' && mapped.length === 1) return ['Log', mapped[0], 10]
+  return mapped.every((arg, i) => arg === args[i]) ? json : [head, ...mapped]
 }
 
 /** The expression with its inverse-in-degrees products folded, so its text and its TeX agree. */
@@ -698,5 +712,5 @@ export function limit(problem: Problem): Exact | undefined {
     ]
     const value = evaluated(json)
     return value && exactOf(value)
-  })
+  }, LIMIT_TIME_LIMIT_MS)
 }

@@ -192,6 +192,10 @@ test('an ans that cannot be used says so', () => {
   assert.throws(() => calculate('ans*2', { ans: '' }), /can't be used as ans/)
 })
 
+test('a limit at infinity gets the time it takes, so sqrt(x^2+x)-x gives 1/2', () => {
+  assert.equal(calculate('limit(sqrt(x^2+x)-x, x, Infinity)', {}).symbolic, '1/2')
+})
+
 test('a limit gives its value at the point', () => {
   assert.equal(calculate('limit(sin(x)/x, x, 0)', {}).symbolic, '1')
   assert.equal(calculate('limit(x^2, x, 2)', {}).numeric, '4')

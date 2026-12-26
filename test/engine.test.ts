@@ -2439,3 +2439,26 @@ test('20*log10(P/P0) keeps base 10 in its symbolic text and its TeX', () => {
   assert.equal(evaluate(symbolic, { P: 100, P0: 1 }), 40)
   assert.ok(symbolicTex.includes('\\log_{10}'), symbolicTex)
 })
+
+test('20*log10(V/0.775) keeps base 10 in its symbolic text', () => {
+  const { symbolic, symbolicTex } = calculate('20*log10(V/0.775)', {})
+  assert.ok(Math.abs(evaluate(symbolic, { V: 7.75 }) - 20) < 1e-9, symbolic)
+  assert.ok(symbolicTex.includes('\\log_{10}'), symbolicTex)
+})
+
+test('10*log10(P/0.001) keeps base 10 in its symbolic text', () => {
+  const { symbolic } = calculate('10*log10(P/0.001)', {})
+  assert.ok(Math.abs(evaluate(symbolic, { P: 0.1 }) - 20) < 1e-9, symbolic)
+})
+
+test('a log10 beside an unknown function keeps base 10 in its symbolic text and TeX', () => {
+  const { symbolic, symbolicTex } = calculate('foo(x)+log10(x)', {})
+  assert.ok(symbolic.includes('log(x, 10)'), symbolic)
+  assert.ok(symbolicTex.includes('\\log_{10}'), symbolicTex)
+})
+
+test('the antiderivative of 2.5*4*x*log10(x) keeps base 10 in its symbolic text', () => {
+  const { symbolic } = calculate('integrate(2.5*4*x*log10(x),x)', {})
+  const slope = (evaluate(symbolic, { x: 2.0001 }) - evaluate(symbolic, { x: 1.9999 })) / 0.0002
+  assert.ok(Math.abs(slope - 10 * 2 * Math.log10(2)) < 1e-6, symbolic)
+})
