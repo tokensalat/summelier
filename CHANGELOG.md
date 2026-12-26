@@ -1,3 +1,9 @@
+## ln has a numeric value (#TBD)
+
+- `ln(2)`, `ln(e)` and `e^(ln(3))` show their numeric value, `0.69314718055995`, `1` and `3`, where they showed no numeric value. `ln(2)` now matches `log(2)` in calculate, preview, plot, stored functions and degree mode.
+- `ln` is a function math.js knows, so a stored root such as `x+2 = log(3)` now stores `x = -2 + log(3)`, where it stored nothing.
+- A variable or a function you name `ln` is still yours: `ln = 3` and `ln(x) = 2x` keep their values.
+
 ## Whole numbers keep every digit (#78)
 
 - Typed number arithmetic whose value or a step passes 2^53 shows its exact value in the symbolic result and its TeX: `9007199254740993 + 0` shows 9007199254740993, where it showed 9007199254740992, and `1000000000000000000001 - 1000000000000000000000` shows 1.

@@ -65,7 +65,6 @@ import {
   maskCode,
   maskForSplitting,
   maskComments,
-  naturalLogAsLog,
   numericBound,
   rolesOf,
   PARAMETER_VALUES,
@@ -1786,7 +1785,7 @@ function frozenName(name: string): MathNode {
  */
 function curveOf(node: MathNode, variable: string): string | undefined {
   if (variable !== PLOT_VARIABLE && unknowns(node).includes(PLOT_VARIABLE)) return undefined
-  const renamed = subtractNegatives(naturalLogAsLog(node)).transform((n, path) => {
+  const renamed = subtractNegatives(node).transform((n, path) => {
     if (!isSymbolNode(n) || path === 'fn') return n
     return n.name === variable ? new SymbolNode(PLOT_VARIABLE) : frozenName(n.name)
   })

@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import fc from 'fast-check'
 import { calculate } from '../src/engine.ts'
+import { plan } from '../src/graph.ts'
+import { preview } from '../src/preview.ts'
 
 // one fixed seed, so every run generates the same inputs
 const SEED = 20261231
@@ -63,15 +65,54 @@ test('the principal cube root of -8 is 1 plus i times the square root of 3', () 
   assert.ok(agrees(Number(imaginary.replace('i', '')), Math.sqrt(3)), imaginary)
 })
 
-test(
-  'the natural log of 2 has its decimal value, as log(2) does',
-  {
-    todo: 'ln(x) has no numeric value, though log(x) is the same natural log',
-  },
-  () => {
-    assert.ok(agrees(Number(numericOf('ln(2)')), Math.LN2))
-  },
-)
+test('the natural log of a positive decimal is the same number as log of it', () => {
+  fc.assert(
+    fc.property(positive, (x) => {
+      assert.equal(numericOf(`ln(${x})`), numericOf(`log(${x})`), `${x}`)
+    }),
+    { seed: SEED, numRuns: RUNS },
+  )
+})
+
+test('the natural log of 2 has its decimal value, as log(2) does', () => {
+  assert.equal(numericOf('ln(2)'), numericOf('log(2)'))
+})
+
+test('the natural log of e is the whole number 1', () => {
+  assert.equal(numericOf('ln(e)'), '1')
+})
+
+test('e to the natural log of 3 is the whole number 3', () => {
+  assert.equal(numericOf('e^(ln(3))'), '3')
+})
+
+test('the natural log of a variable shows the number its value gives', () => {
+  assert.equal(calculate('ln(x)', { x: '2' }).numeric, numericOf('log(2)'))
+})
+
+test('the natural log in degree mode has the same number as in radians', () => {
+  assert.equal(calculate('ln(2)', NO_VARS, false, 'deg').numeric, numericOf('log(2)'))
+})
+
+test('the preview of the natural log shows its number', () => {
+  assert.equal(preview('ln(2)', NO_VARS)?.numeric, numericOf('log(2)'))
+})
+
+test('a stored function of the natural log gives its number when called', () => {
+  assert.equal(calculate('f(2)', { f: 'f(x) = ln(x)' }).numeric, numericOf('log(2)'))
+})
+
+test('a plotted natural log has the natural log at each point', () => {
+  assert.ok(agrees(plan('ln(x)', NO_VARS).at(2, {}), Math.LN2))
+})
+
+test('a variable named ln keeps its value and is not the natural log', () => {
+  assert.equal(calculate('ln + 1', { ln: '3' }).numeric, '4')
+})
+
+test('a function named ln keeps the definition the user gave it', () => {
+  assert.equal(calculate('ln(3)', { ln: 'ln(x) = 2x' }).numeric, '6')
+})
 
 test(
   'the real root of -16 with an even index has the value 4i, as sqrt(-16) does',
