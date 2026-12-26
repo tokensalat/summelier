@@ -120,7 +120,7 @@ test('isPrime of a number with a fraction is false', () => {
 })
 
 test('isPrime refuses a whole number past 2^53, rather than testing its rounded double', () => {
-  assert.throws(() => numericOf('isPrime(9007199254740993)'), /2\^53/)
+  assert.throws(() => numericOf('isPrime(9007199254740993)'), /below 2\^53/)
 })
 
 test('mod of a whole number past 2^53 by a whole number is its exact remainder', () => {

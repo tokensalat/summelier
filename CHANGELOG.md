@@ -1,9 +1,11 @@
 ## Whole numbers past 2^53 stay exact in mod, gcd, lcm and combinations (#TBD)
 
-- `mod`, `gcd`, `lcm` and `combinations` of whole numbers past 2^53 show their exact result: `9007199254740993 mod 2` is 1 and `gcd(9007199254740993, 3)` is 3, where they gave 0 and 1. `10^30 mod 7` is 1 and `combinations(60, 30) mod 1000` is 424, where it gave 0 and 464.
+- `mod`, `gcd`, `lcm` and `combinations` of whole numbers past 2^53 are computed exactly: `9007199254740993 mod 2` is 1 and `gcd(9007199254740993, 3)` is 3, where they gave 0 and 1. `10^30 mod 7` is 1 and `combinations(60, 30) mod 1000` is 424, where it gave 0 and 464.
+- A result of such a call that does not end is shown as a fraction: `gcd(9007199254740993, 3)/7` is 3/7, where it showed 1/7.
+- `ans` and a definition take the digits of a whole result up to 2^53, so `9007199254740993 mod 2` leaves `ans` as 1, where it left 0. A fraction whose numerator and denominator are up to 2^53 is stored as n/d, so `ans` after `gcd(9007199254740993, 3)/7` is 3/7, where it read 1/7. Other results keep the text they had.
 - `mod` keeps the sign of its divisor, so `9007199254740993 mod -2` is -1.
 - A difference that is exactly a power of ten past 2^53 shows all its digits: `-999999999999999999999999999991 - 9` is -1000000000000000000000000000000, where it showed -1e+30. A typed exponent, as in `6.022e23`, is kept as typed.
-- `isPrime(2.5)` is false, where it was true. `isPrime` of a whole number past 2^53 is refused with an error, where it answered from a rounded number.
+- `isPrime(2.5)` is false, where it was true. `isPrime` of a whole number at or above 2^53 is refused with an error, where it answered from a rounded number.
 
 ## Invalid calls are errors, not echoes (#83)
 

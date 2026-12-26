@@ -8,9 +8,9 @@ import {
   exactNumericText,
   exactSymbolicText,
   exactTex,
-  terminatesAsDecimal,
   FunctionNode,
   formatValue,
+  fraction,
   isAccessorNode,
   isArrayNode,
   isComplex,
@@ -26,6 +26,7 @@ import {
   parse,
   parseExactly,
   SymbolNode,
+  terminatesAsDecimal,
   subtract,
   Unit,
   UNIT_MARK,
@@ -1050,22 +1051,27 @@ function checkedEquation(
   return { inputTex, kind: 'eq', numeric: '', symbolic: ok, symbolicTex: `\\text{${ok}}` }
 }
 
-/** A call to one of the exact functions, which a user function of that name would shadow. */
+/** A call to one of the exact functions by its built-in name. */
 const callsExactFunction = (node: MathNode): boolean =>
   node.filter((n) => isFunctionNode(n) && isSymbolNode(n.fn) && EXACT_FUNCTIONS.includes(n.fn.name))
     .length > 0
 
-/** Whether a user function has one of the exact functions' names, so that call is not the built-in. */
-const shadowsExactFunction = (vars: Vars): boolean =>
-  EXACT_FUNCTIONS.some((name) => funcOf(vars, name) !== undefined)
+/** A call of a name a user function of their own has taken from the exact functions: that call is not the built-in. */
+const callsShadowedFunction = (node: MathNode, vars: Vars): boolean => {
+  const shadowed = EXACT_FUNCTIONS.filter((name) => funcOf(vars, name) !== undefined)
+  return (
+    node.filter((n) => isFunctionNode(n) && isSymbolNode(n.fn) && shadowed.includes(n.fn.name))
+      .length > 0
+  )
+}
 
 /**
- * Equal by their typed digits when both sides are number literals in plain arithmetic; undefined otherwise. A user
- * function named like a built-in exact function is not the built-in, so its sides keep the comparison of its values.
+ * Equal by their typed digits when both sides are number literals in plain arithmetic; undefined otherwise. A call of
+ * a name a user function has taken is not the built-in, so its sides keep the comparison of the user function's values.
  */
 function exactVerdict([lhs, rhs]: readonly [string, string], vars: Vars): boolean | undefined {
   const sides: readonly [MathNode, MathNode] = [parseExactly(lhs), parseExactly(rhs)]
-  if (shadowsExactFunction(vars) && sides.some(callsExactFunction)) return undefined
+  if (sides.some((side) => callsShadowedFunction(side, vars))) return undefined
   return equalExactly(sides)
 }
 
@@ -2058,17 +2064,15 @@ function plainSimplifyOf(call: Call, vars: Vars): Result | undefined {
 
 /**
  * The exact value of `text`, when the whole text is plain rational arithmetic on number literals and a literal or a
- * step in it passes 2^53. A name, a function other than fraction, or a user function named fraction has none.
+ * step in it passes 2^53. A name, a function other than the exact ones, or a call of a name a user function has taken
+ * from them has none.
  */
 function wideValueOf(text: string, vars: Vars): Fraction | undefined {
   const parsed = parseExactly(text)
-  if (shadowsExactFunction(vars) && callsExactFunction(parsed)) return undefined
+  if (callsShadowedFunction(parsed, vars)) return undefined
   const exact = exactValueOf(parsed)
   return exact?.wide ? exact.value : undefined
 }
-
-/** Digits written out whole, with no point or exponent: how master writes a whole number it rounded. */
-const PLAIN_WHOLE = /^-?\d+$/
 
 /** An exponent the typed text has of its own, as in 6.022e23. */
 const TYPED_EXPONENT = /\de[-+]?\d/i
@@ -2087,9 +2091,52 @@ const isRoundedDouble = (text: string, symbolic: string, value: Fraction): boole
 const exactOfText = (text: string): Fraction | undefined =>
   text === '' ? undefined : exactValueOf(parseExactly(text))?.value
 
-/** The exact value master's symbolic reads as, unless it is an unevaluated call of an exact function, such as gcd. */
-const shownValueOf = (symbolic: string): Fraction | undefined =>
-  symbolic !== '' && callsExactFunction(parseExactly(symbolic)) ? undefined : exactOfText(symbolic)
+/** One unit in the last digit a number text writes: 10^-20 for 9.81953203281595912612, 10^9 for 1.42857142857142857143e+29. */
+function lastDigitUnit(symbolic: string): Fraction {
+  const [mantissa, exponent = '0'] = symbolic.split('e')
+  const places = (mantissa.split('.')[1] ?? '').length
+  const power = Number(exponent) - places
+  const scale = fraction((10n ** BigInt(Math.abs(power))).toString())
+  return power >= 0 ? scale : fraction(1).div(scale)
+}
+
+/**
+ * Whether master's symbolic is the exact value. It must read as that value exactly, unless it is a decimal that does
+ * not end, which may be master's approximation to within one unit of the last digit it writes. A call, such as an
+ * unevaluated gcd, and a double-rounded text are never the value as written.
+ */
+function keepsSymbolic(text: string, symbolic: string, value: Fraction): boolean {
+  if (symbolic === '' || isRoundedDouble(text, symbolic, value)) return false
+  if (callsExactFunction(parseExactly(symbolic))) return false
+  const shown = exactOfText(symbolic)
+  if (shown === undefined) return false
+  if (terminatesAsDecimal(value) || !/[.e]/.test(symbolic)) return shown.equals(value)
+  return NUMBER_TEXT.test(symbolic) && shown.sub(value).abs().compare(lastDigitUnit(symbolic)) <= 0
+}
+
+/**
+ * The text ans and a definition hold for an exact value: its digits when it is whole, and n/d when it is not, provided
+ * the numerator and denominator are within 2^53, so the text reads back as the same value. Undefined otherwise.
+ */
+function storedTextOf(value: Fraction): string | undefined {
+  const limit = 2n ** 53n
+  const numerator = BigInt(value.n)
+  const denominator = BigInt(value.d)
+  if (numerator > limit || denominator > limit) return undefined
+  const sign = value.s < 0 ? '-' : ''
+  return denominator === 1n ? `${sign}${numerator}` : `${sign}${numerator}/${denominator}`
+}
+
+/** ans and a definition take the stored text of an exact value; other values keep master's text. */
+function withStoredDigits(result: Result, value: Fraction): Result {
+  const stored = storedTextOf(value)
+  if (stored === undefined) return result
+  return {
+    ...result,
+    ...(result.ans === undefined ? {} : { ans: stored }),
+    ...(result.define === undefined ? {} : { define: { ...result.define, expr: stored } }),
+  }
+}
 
 /** `result` with its numeric the exact value, unless master's numeric already reads back as that value. */
 function withExactNumeric(result: Result, value: Fraction): Result {
@@ -2099,23 +2146,17 @@ function withExactNumeric(result: Result, value: Fraction): Result {
 }
 
 /**
- * `result` with the exact value of `text` where `wideValueOf` has one. A symbolic that already reads back as that
- * value is kept, and only numeric is corrected. Otherwise the symbolic and its TeX show the exact value, but only when
- * it ends as a decimal, or master's symbolic was written out as whole digits and is not the value; a value that does
- * not end, such as a quotient, is left as master has it. ans and a definition are never changed.
+ * `result` with the exact value of `text` where `wideValueOf` has one. Master's symbolic is kept only where it is that
+ * value; otherwise the symbolic and its TeX show the exact value, as n/d when it does not end. A safe whole value also
+ * sets ans and a definition to its digits. Other results keep master's ans and definition text.
  */
 function exactResult(text: string, result: Result, vars: Vars): Result {
   const value = wideValueOf(text, vars)
   if (value === undefined) return result
-  const rounded = isRoundedDouble(text, result.symbolic, value)
-  const shown = shownValueOf(result.symbolic)
-  if (shown?.equals(value) === true && !rounded) return withExactNumeric(result, value)
-  const wrongWhole = PLAIN_WHOLE.test(result.symbolic) || rounded
-  if (!terminatesAsDecimal(value) && !wrongWhole) return result
-  return withExactNumeric(
-    { ...result, symbolic: exactSymbolicText(value), symbolicTex: exactTex(value) },
-    value,
-  )
+  const shown = keepsSymbolic(text, result.symbolic, value)
+    ? result
+    : { ...result, symbolic: exactSymbolicText(value), symbolicTex: exactTex(value) }
+  return withStoredDigits(withExactNumeric(shown, value), value)
 }
 
 function dispatch(input: string, vars: Vars, storeSolutions: boolean): Result {

@@ -143,7 +143,7 @@ const primeTest = (value: MathType): boolean => {
   const integer: unknown = isIntegerOf(value)
   if (integer !== true) return false
   if (Math.abs(Number(value)) > Number.MAX_SAFE_INTEGER)
-    throw new Error('isPrime needs a whole number up to 2^53')
+    throw new Error('isPrime needs a whole number below 2^53')
   const prime: unknown = isPrimeOriginal(value)
   return prime === true
 }

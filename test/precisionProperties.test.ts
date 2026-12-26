@@ -72,8 +72,8 @@ test('a sum with a decimal past 2^53 is exact, as a decimal', () => {
   assert.equal(calculate('9007199254740993 + 0.5', {}).symbolic, '9007199254740993.5')
 })
 
-test('a quotient past 2^53 that does not end keeps the approximation it had', () => {
-  assert.equal(calculate('9007199254740993/7 + 0', {}).symbolic, '1286742750677284.57143')
+test('a quotient past 2^53 that does not end is exact, as a fraction', () => {
+  assert.equal(calculate('9007199254740993/7 + 0', {}).symbolic, '9007199254740993/7')
 })
 
 test('a sum with a decimal part far past 2^53 is exact in symbolic and in its TeX', () => {
@@ -169,6 +169,86 @@ test('a user function named fraction is not the built-in, so its result stays as
 test('a user function named gcd is not the built-in, so its call keeps the user result', () => {
   const vars = { gcd: 'gcd(t) = 2 * t' }
   assert.equal(calculate('gcd(9007199254740993) + 0', vars).symbolic, '18014398509481984')
+})
+
+test('a user function named gcd leaves mod exact, since only its own name is shadowed', () => {
+  const vars = { gcd: 'gcd(a, b) = a + b' }
+  assert.equal(calculate('9007199254740993 mod 2', vars).symbolic, '1')
+  assert.equal(calculate('mod(9007199254740993, 2) + 0', vars).numeric, '1')
+})
+
+test('ans of a whole number past 2^53 with a safe integer value keeps its digits', () => {
+  assert.equal(calculate('9007199254740993 mod 2', {}).ans, '1')
+  assert.equal(calculate('gcd(9007199254740993, 3)', {}).ans, '3')
+})
+
+test('a definition with a safe integer value stores its digits', () => {
+  assert.equal(calculate('x = 9007199254740993 mod 2', {}).define?.expr, '1')
+})
+
+test('ans of a fraction past 2^53 with a safe numerator and denominator is that fraction', () => {
+  assert.equal(calculate('gcd(9007199254740993, 3)/7', {}).ans, '3/7')
+  assert.equal(calculate('1/gcd(9007199254740993, 3)', {}).ans, '1/3')
+})
+
+test('a definition of a fraction past 2^53 with a safe numerator stores that fraction', () => {
+  assert.equal(calculate('x = gcd(9007199254740993, 3)/7', {}).define?.expr, '3/7')
+})
+
+test('ans of a gcd over a denominator reads back as the same value', () => {
+  fc.assert(
+    fc.property(sharedGcdFactor, gcdCofactor, gcdCofactor, smallDenominator, (g, x, y, d) => {
+      const { ans } = calculate(`gcd(${g * x}, ${g * y})/${d}`, {})
+      assert.ok(ans !== undefined)
+      const readBack = calculate(ans, {})
+      assert.equal(readBack.numeric, calculate(`${gcdOf(g * x, g * y)}/${d}`, {}).numeric, ans)
+    }),
+    { seed: SEED, numRuns: RUNS },
+  )
+})
+
+const wholeMod = fc.bigInt({ min: 2n ** 53n, max: 10n ** 30n })
+const divisorUpToBillion = fc.bigInt({ min: 1n, max: 10n ** 9n })
+test('ans of a whole number past 2^53 mod a small divisor reads back as the remainder', () => {
+  fc.assert(
+    fc.property(wholeMod, divisorUpToBillion, (a, d) => {
+      assert.equal(calculate(`${a} mod ${d}`, {}).ans, (a % d).toString(), `${a} mod ${d}`)
+    }),
+    { seed: SEED, numRuns: RUNS },
+  )
+})
+
+test('a gcd past 2^53 over 7 is 3/7, as the typed 3/7 is', () => {
+  const typed = calculate('3/7', {})
+  const shown = calculate('gcd(9007199254740993, 3)/7', {})
+  assert.equal(shown.symbolic, typed.symbolic)
+  assert.equal(shown.symbolicTex, typed.symbolicTex)
+  assert.equal(shown.numeric, typed.numeric)
+})
+
+test('one over a gcd past 2^53 is 1/3, as the typed 1/3 is', () => {
+  const typed = calculate('1/3', {})
+  const shown = calculate('1/gcd(9007199254740993, 3)', {})
+  assert.equal(shown.symbolic, typed.symbolic)
+  assert.equal(shown.numeric, typed.numeric)
+})
+
+const gcdOf = (a: bigint, b: bigint): bigint => (b === 0n ? a : gcdOf(b, a % b))
+const sharedGcdFactor = fc.bigInt({ min: 1n, max: 10n ** 12n })
+const gcdCofactor = fc.bigInt({ min: 2n ** 53n, max: 2n ** 60n })
+const smallDenominator = fc.integer({ min: 2, max: 1000 })
+test('a gcd past 2^53 over a denominator reads as the same value typed over that denominator', () => {
+  fc.assert(
+    fc.property(sharedGcdFactor, gcdCofactor, gcdCofactor, smallDenominator, (g, x, y, d) => {
+      const gcd = gcdOf(g * x, g * y)
+      const shown = calculate(`gcd(${g * x}, ${g * y})/${d}`, {})
+      const typed = calculate(`${gcd}/${d}`, {})
+      // the symbolic may be written in another form, such as 0.5 for 1/2, so it is compared as a value
+      assert.equal(calculate(`${shown.symbolic} = ${gcd}/${d}`, {}).symbolic, 'true', `gcd/${d}`)
+      assert.equal(shown.numeric, typed.numeric, `gcd/${d}`)
+    }),
+    { seed: SEED, numRuns: RUNS },
+  )
 })
 
 test('a whole sum past 2^53 with a unit keeps its unit', () => {
