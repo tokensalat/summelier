@@ -304,7 +304,8 @@ const SLOPE_TOLERANCE = 1e-7
 const VALUE_TOLERANCE = 1e-6
 // a computation that runs longer than this is refused, rather than left to block the page
 const TIME_LIMIT_MS = 2000
-// a limit at infinity takes 0.8 to 4 s in Compute Engine 0.237 on a loaded machine, where master took under 0.1 s
+// a limit at infinity that Compute Engine cannot find runs for about half a second before it is refused, and
+// a slow machine can take longer, so it gets more time than a plain computation
 const LIMIT_TIME_LIMIT_MS = 6000
 
 export function parameterSamples(names: readonly string[]): Record<string, number> {
@@ -543,9 +544,49 @@ export function symbolicText(value: Expression): string {
   if (typeof json === 'string' && Object.hasOwn(INFINITY_TEXT, json)) return INFINITY_TEXT[json]
   const text = mathText(json)
   if (text !== undefined && isEvaluable(text)) return text
-  const based = withBaseTenLogs(json)
-  const written = based === json ? shown : engine.expr(based, { form: 'raw' })
-  return unquoteNames(written.toString())
+  return unquoteNames(conditionalWriting(withBaseTenLogs(json), false))
+}
+
+/** Names that stand in for each If of a condition and a value while Compute Engine writes the rest. */
+const CONDITION_PREFIX = 'SumeralCondition'
+const CONDITION_PLACEHOLDER = new RegExp(`(?:\\\\mathrm\\{)?"?${CONDITION_PREFIX}(\\d+)"?\\}?`, 'g')
+
+/**
+ * `json` as text, or as TeX, with each `If(condition, value)` written the way the conditional roots were before
+ * Compute Engine 0.237, where it wrote its own If head: `value {condition}` in text, `(value)\left\{condition\right\}` in TeX.
+ */
+function conditionalWriting(json: MathJsonExpression, tex: boolean): string {
+  const parts: string[] = []
+  const hidden = hideConditions(json, (value, condition) => {
+    const shownValue = conditionalWriting(value, tex)
+    const shownCondition = conditionalWriting(condition, tex)
+    parts.push(
+      tex
+        ? `(${shownValue})\\left\\{${shownCondition}\\right\\}`
+        : `${shownValue} {${shownCondition}}`,
+    )
+    return `${CONDITION_PREFIX}${parts.length - 1}`
+  })
+  const written = tex
+    ? engine.expr(hidden).toLatex({ digitGroupSeparator: '' })
+    : engine.expr(hidden).toString()
+  return written.replace(CONDITION_PLACEHOLDER, (_, index: string) => parts[Number(index)])
+}
+
+/** `json` with each If of a condition and a value replaced by a placeholder name, written by `write`. */
+function hideConditions(
+  json: MathJsonExpression,
+  write: (value: MathJsonExpression, condition: MathJsonExpression) => string,
+): MathJsonExpression {
+  if (!Array.isArray(json)) return json
+  const [head, ...args] = json as [string, ...MathJsonExpression[]]
+  if (head === 'If' && args.length === 2) return write(args[1], args[0])
+  return [head, ...args.map((arg) => hideConditions(arg, write))]
+}
+
+/** The LaTeX of a result, with each conditional root written as its value and its condition. */
+export function conditionalLatex(value: Expression): string {
+  return conditionalWriting(value.json, true)
 }
 
 /** Compute Engine's Log of one argument is base 10: it is written with 10 as its base, so the text reads back as base 10. */
@@ -609,7 +650,7 @@ function exactOf(value: Expression): Exact {
   const shown = foldedExpression(value)
   return {
     symbolic: symbolicText(shown),
-    latex: shown.toLatex({ digitGroupSeparator: '' }),
+    latex: conditionalLatex(shown),
     numeric: numericText(value),
   }
 }

@@ -62,6 +62,7 @@ import {
   simplifyAll,
   foldedExpression,
   roundedRoot,
+  conditionalLatex,
   symbolicText,
   findCalls,
   integrate,
@@ -1119,7 +1120,7 @@ function solutionFor(
   const shown = roots.map((root) => foldedExpression(roundedRoot(root)))
   const texts = shown.map(symbolicText)
   const tex = shown.map((root, i) =>
-    symbolicTexOf({ symbolic: texts[i], latex: root.latex, numeric: '' }),
+    symbolicTexOf({ symbolic: texts[i], latex: conditionalLatex(root), numeric: '' }),
   )
   if (texts.length === 1)
     return {
