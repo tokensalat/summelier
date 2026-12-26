@@ -2418,3 +2418,52 @@ test('an equation with no unknown compares fractions exactly', () => {
 test('a text argument to fraction is refused and stores nothing', () => {
   assert.ok(resultOf('x+fraction("1/3")=1', true).error)
 })
+
+test('a base prefix with no digits after it is an error with a hint', () => {
+  for (const input of ['0b', '0x', '0o', '1+0b']) {
+    assert.throws(
+      () => calculate(input, {}),
+      (e: Error & { hint?: string }) =>
+        /needs digits after its prefix/.test(e.message) && /0b101, 0xff or 0o17/.test(e.hint ?? ''),
+      input,
+    )
+  }
+})
+
+test('a digit outside its base is an error that quotes the number', () => {
+  assert.throws(
+    () => calculate('0b2', {}),
+    (e: Error & { hint?: string }) =>
+      e.message === '"0b2" is not a valid binary number' && !!e.hint,
+  )
+})
+
+test('a bit size the value does not fit is an error with a hint that works', () => {
+  for (const input of ['0b1i', '0x1ffi8']) {
+    assert.throws(
+      () => calculate(input, {}),
+      (e: Error & { hint?: string }) =>
+        /does not fit its bit size/.test(e.message) && /0xffi16/.test(e.hint ?? ''),
+      input,
+    )
+  }
+  assert.doesNotThrow(() => calculate('0xffi16', {}))
+  assert.doesNotThrow(() => calculate('0b1 * i', {}))
+})
+
+test('a decimal point with a bit size is an error with a hint that works', () => {
+  assert.throws(
+    () => calculate('0b1.1i8', {}),
+    (e: Error & { hint?: string }) => /can't be read as a number/.test(e.message) && !!e.hint,
+  )
+  assert.doesNotThrow(() => calculate('0b1.1', {}))
+  assert.doesNotThrow(() => calculate('0b11i8', {}))
+})
+
+test('number of text is an error that quotes the text, with a hint', () => {
+  assert.throws(
+    () => calculate('number("abc")', {}),
+    (e: Error & { hint?: string }) =>
+      e.message === '"abc" is not a number' && /number\(0xff\)/.test(e.hint ?? ''),
+  )
+})
