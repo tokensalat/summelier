@@ -99,6 +99,44 @@ test('a percent after any exponent atom binds to that atom', () => {
   )
 })
 
+test('a percent nested in the brackets of an exponent binds inside them', () => {
+  fc.assert(
+    fc.property(fc.integer({ min: 1, max: 20 }), (n) => {
+      const vars = { x: String(n) }
+      const cases: readonly [string, number][] = [
+        [`2^(2^${n}%)%`, 2 ** (2 ** (n / 100) / 100)],
+        [`2^(${n}%)%`, 2 ** (n / 100 / 100)],
+        [`2^(${n}% of 50)%`, 2 ** (((n / 100) * 50) / 100)],
+        [`2^(20% off ${n})%`, 2 ** (((1 - 0.2) * n) / 100)],
+        [`2^sqrt(2^x%)%`, 2 ** (Math.sqrt(2 ** (n / 100)) / 100)],
+        [`2^(x(x+1))%`, 2 ** ((n * (n + 1)) / 100)],
+        [`2^sqrt(x(10))%`, 2 ** (Math.sqrt(n * 10) / 100)],
+      ]
+      for (const [input, expected] of cases) {
+        assert.ok(agrees(Number(calculate(input, vars).numeric), expected), input)
+      }
+    }),
+    { seed: SEED, numRuns: RUNS },
+  )
+})
+
+test('a percent after a factorial or call written with spaces binds to that operand', () => {
+  fc.assert(
+    fc.property(fc.integer({ min: 1, max: 20 }), (n) => {
+      const small = ((n - 1) % 5) + 1
+      assert.ok(
+        agrees(Number(numericOf(`2^${small} !%`)), 2 ** (factorial(small) / 100)),
+        `2^${small} !%`,
+      )
+      assert.ok(
+        agrees(Number(numericOf(`2^sqrt (${n * n})%`)), 2 ** (n / 100)),
+        `2^sqrt (${n * n})%`,
+      )
+    }),
+    { seed: SEED, numRuns: RUNS },
+  )
+})
+
 test('a modulo after an exponent atom is still a modulo: 2^x % 3 is 2^x mod 3', () => {
   fc.assert(
     fc.property(fc.integer({ min: 1, max: 20 }), (n) => {

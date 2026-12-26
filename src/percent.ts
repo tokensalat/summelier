@@ -33,6 +33,8 @@ const PERCENT_WORDS =
 const EXPONENT_START = /\^\s*(?:[+-]\s*)?/g
 const NUMBER_ATOM = /(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/y
 const NAME_ATOM = /[A-Za-z_]\w*/y
+const CALL_OPEN = /\s*\(/y
+const FACTORIAL = /\s*!/y
 const BARE_PERCENT = /\s*%(?!\s*[\w@.[(+-])/y
 
 // A unary sign starts an operand: at the start of the input, or after one of these with optional spaces.
@@ -96,10 +98,11 @@ function editFor(match: RegExpExecArray, vars: Vars): Edit | undefined {
  */
 export function typedText(input: string, vars: Vars): TypedText {
   // a product's `*` never lands in a percent word: only of and off end one, and neither is a product name
+  const products = impliedProductEdits(input, vars)
   const edits = [
     ...percentEdits(input, vars),
-    ...exponentPercentEdits(input),
-    ...impliedProductEdits(input, vars),
+    ...exponentPercentEdits(input, products),
+    ...products,
   ]
   return applyEdits(
     input,
@@ -124,50 +127,82 @@ function closingEnd(text: string, open: number): number | undefined {
   return undefined
 }
 
-/** The position after the operand that starts at `pos`: a number, a name, a name's call or a bracket, then factorials. */
-function exponentOperandEnd(text: string, pos: number): number | undefined {
-  const end = bareOperandEnd(text, pos)
-  if (end === undefined) return undefined
-  let factorialEnd = end
-  while (text[factorialEnd] === '!') factorialEnd++
-  return factorialEnd
+/** The position after the name's call bracket, or after the name when no call follows it. */
+function nameEndOf(
+  text: string,
+  nameEnd: number,
+  productOpens: ReadonlySet<number>,
+): number | undefined {
+  const call = stickyAt(CALL_OPEN, text, nameEnd)
+  if (call === undefined) return nameEnd
+  const open = nameEnd + call.length - 1
+  if (productOpens.has(open)) return nameEnd
+  return closingEnd(text, open)
 }
 
-function bareOperandEnd(text: string, pos: number): number | undefined {
+/** The position after the operand at `pos`: a number, a bracket, or a name with its call; factorials follow. */
+function exponentOperandEnd(
+  text: string,
+  pos: number,
+  productOpens: ReadonlySet<number>,
+): number | undefined {
+  const bareEnd = bareOperandEnd(text, pos, productOpens)
+  if (bareEnd === undefined) return undefined
+  return factorialsEnd(text, bareEnd)
+}
+
+function factorialsEnd(text: string, pos: number): number {
+  let end = pos
+  let factorial = stickyAt(FACTORIAL, text, end)
+  while (factorial !== undefined) {
+    end += factorial.length
+    factorial = stickyAt(FACTORIAL, text, end)
+  }
+  return end
+}
+
+function bareOperandEnd(
+  text: string,
+  pos: number,
+  productOpens: ReadonlySet<number>,
+): number | undefined {
   if (text[pos] === '(') return closingEnd(text, pos)
   const number = stickyAt(NUMBER_ATOM, text, pos)
   if (number !== undefined) return pos + number.length
   const name = stickyAt(NAME_ATOM, text, pos)
   if (name === undefined) return undefined
-  const nameEnd = pos + name.length
-  return text[nameEnd] === '(' ? closingEnd(text, nameEnd) : nameEnd
-}
-
-/** An operand as text that can be divided: `1.` is read as `1.0` before a `/`, which the engine refuses otherwise. */
-function dividableText(operand: string): string {
-  return operand.endsWith('.') ? `${operand}0` : operand
+  return nameEndOf(text, pos + name.length, productOpens)
 }
 
 /**
- * A bare percent after an exponent binds to the operand it follows: mathjs reads `2^10%` as (2^10)%, so the
- * operand is wrapped here. A modulo keeps its meaning because an operand after the sign means a modulo.
+ * A bare percent after an exponent binds to the operand it follows: mathjs reads `2^10%` as (2^10)%. The fix is
+ * two small edits, a `(` before the operand and `/100)` in place of the `%`, so an edit inside the operand, such
+ * as a nested percent or a product `*`, never overlaps them. A `%` followed by an operand is a modulo.
  */
-function exponentPercentEdits(input: string): Edit[] {
+function exponentPercentEdits(input: string, products: readonly Edit[]): Edit[] {
   const masked = maskOperands(input)
+  const productOpens = new Set(products.map((edit) => edit.start))
   return [...masked.matchAll(EXPONENT_START)].flatMap((match) => {
     const operandStart = match.index + match[0].length
-    const operandEnd = exponentOperandEnd(masked, operandStart)
+    const operandEnd = exponentOperandEnd(masked, operandStart, productOpens)
     if (operandEnd === undefined) return []
     const percent = stickyAt(BARE_PERCENT, masked, operandEnd)
     if (percent === undefined) return []
+    const percentAt = operandEnd + percent.indexOf('%')
     return [
+      { start: operandStart, end: operandStart, text: '(' },
       {
-        start: operandStart,
-        end: operandEnd + percent.length,
-        text: `(${dividableText(input.slice(operandStart, operandEnd))}/100)`,
+        start: percentAt,
+        end: percentAt + 1,
+        text: `${trailingZero(input.slice(operandStart, operandEnd))}/100)`,
       },
     ]
   })
+}
+
+/** A `0` for an operand ending in a point, so `10.` reads as `10.0` before the `/`, which the engine needs. */
+function trailingZero(operand: string): string {
+  return operand.endsWith('.') ? '0' : ''
 }
 
 function percentEdits(input: string, vars: Vars): Edit[] {

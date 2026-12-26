@@ -34,6 +34,20 @@ test('a percent after an exponent binds to a name, bracket, call or factorial', 
   assert.equal(typedText('2^5!%', {}).text, '2^(5!/100)')
 })
 
+test('nested percents keep the edits of each bracket apart', () => {
+  assert.equal(typedText('2^(2^10%)%', {}).text, '2^((2^(10/100))/100)')
+  assert.equal(typedText('2^(20% of 50)%', {}).text, '2^((20/100 * 50)/100)')
+})
+
+test('a percent after a product written in an exponent is left as the product', () => {
+  assert.equal(typedText('2^x(3)%', { x: '2' }).text, '2^x*(3)%')
+})
+
+test('a percent after a name and a space before its call bracket binds to the call', () => {
+  assert.equal(typedText('2^f (3)%', {}).text, '2^(f (3)/100)')
+  assert.equal(typedText('2^5 !%', {}).text, '2^(5 !/100)')
+})
+
 test('a percent after an exponent is a modulo when an operand follows it', () => {
   assert.equal(typedText('2^10 % 3', {}).text, '2^10 % 3')
   assert.equal(typedText('2^10 % -3', {}).text, '2^10 % -3')
