@@ -186,6 +186,36 @@ test('a definition with a safe integer value stores its digits', () => {
   assert.equal(calculate('x = 9007199254740993 mod 2', {}).define?.expr, '1')
 })
 
+test('ans of a mod past 2^53 keeps its digits, whatever their size', () => {
+  assert.equal(calculate('(-7) mod 10^20', {}).ans, '99999999999999999993')
+})
+
+test('a definition of a mod past 2^53 stores its digits, whatever their size', () => {
+  assert.equal(calculate('x = (-7) mod 10^20', {}).define?.expr, '99999999999999999993')
+})
+
+test('ans of an lcm past 2^53 reads back as the same value', () => {
+  const { ans } = calculate('lcm(9007199254740993, 2)', {})
+  assert.equal(calculate(`${ans} * 1`, {}).symbolic, '18014398509481986')
+})
+
+const wholeDividend = fc.bigInt({ min: 2n ** 53n, max: 10n ** 30n })
+const wideDivisor = fc.bigInt({ min: 2n, max: 10n ** 20n })
+test('ans of a whole number past 2^53 mod a divisor up to 10^20 reads back as the remainder', () => {
+  fc.assert(
+    fc.property(wholeDividend, wideDivisor, (a, d) => {
+      const { ans } = calculate(`${a} mod ${d}`, {})
+      assert.equal(ans, (a % d).toString(), `${a} mod ${d}`)
+      assert.equal(calculate(`${ans} * 1`, {}).symbolic, (a % d).toString(), `${a} mod ${d}`)
+    }),
+    { seed: SEED, numRuns: RUNS },
+  )
+})
+
+test('a quotient past 2^53 that does not end shows as a fraction, where it showed an approximation', () => {
+  assert.equal(calculate('10^20/3', {}).symbolic, '100000000000000000000/3')
+})
+
 test('ans of a fraction past 2^53 with a safe numerator and denominator is that fraction', () => {
   assert.equal(calculate('gcd(9007199254740993, 3)/7', {}).ans, '3/7')
   assert.equal(calculate('1/gcd(9007199254740993, 3)', {}).ans, '1/3')

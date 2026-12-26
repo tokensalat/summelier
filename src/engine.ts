@@ -79,7 +79,7 @@ import {
   type Problem,
   type Roles,
 } from './cas.ts'
-import { EXACT_FUNCTIONS, equalExactly, exactValueOf } from './exactEquality.ts'
+import { EXACT_FUNCTIONS, INTEGER_FUNCTIONS, equalExactly, exactValueOf } from './exactEquality.ts'
 import { lowerExactCalls } from './exactCalls.ts'
 import { isEvaluable } from './mathtext.ts'
 import { parsesTex } from './tex.ts'
@@ -2114,22 +2114,31 @@ function keepsSymbolic(text: string, symbolic: string, value: Fraction): boolean
   return NUMBER_TEXT.test(symbolic) && shown.sub(value).abs().compare(lastDigitUnit(symbolic)) <= 0
 }
 
+/** A call of a whole-number function, or the mod operator, anywhere in a parsed text. */
+const usesIntegerFunction = (node: MathNode): boolean =>
+  node.filter((n) => {
+    const name =
+      isFunctionNode(n) && isSymbolNode(n.fn) ? n.fn.name : isOperatorNode(n) ? n.fn : undefined
+    return name !== undefined && INTEGER_FUNCTIONS.has(name)
+  }).length > 0
+
 /**
- * The text ans and a definition hold for an exact value: its digits when it is whole, and n/d when it is not, provided
- * the numerator and denominator are within 2^53, so the text reads back as the same value. Undefined otherwise.
+ * The text ans and a definition hold for an exact value: its digits when it is whole, and n/d when it is not. Unless
+ * `unbounded`, the numerator and denominator must be within 2^53 for the text to read back as the value; undefined
+ * otherwise. A whole-number function's result is unbounded, since its digits read back exactly at any size.
  */
-function storedTextOf(value: Fraction): string | undefined {
+function storedTextOf(value: Fraction, unbounded: boolean): string | undefined {
   const limit = 2n ** 53n
   const numerator = BigInt(value.n)
   const denominator = BigInt(value.d)
-  if (numerator > limit || denominator > limit) return undefined
+  if (!unbounded && (numerator > limit || denominator > limit)) return undefined
   const sign = value.s < 0 ? '-' : ''
   return denominator === 1n ? `${sign}${numerator}` : `${sign}${numerator}/${denominator}`
 }
 
-/** ans and a definition take the stored text of an exact value; other values keep master's text. */
-function withStoredDigits(result: Result, value: Fraction): Result {
-  const stored = storedTextOf(value)
+/** ans and a definition take the stored text of the exact value; a value with none keeps master's text. */
+function withStoredDigits(result: Result, value: Fraction, unbounded: boolean): Result {
+  const stored = storedTextOf(value, unbounded)
   if (stored === undefined) return result
   return {
     ...result,
@@ -2146,9 +2155,9 @@ function withExactNumeric(result: Result, value: Fraction): Result {
 }
 
 /**
- * `result` with the exact value of `text` where `wideValueOf` has one. Master's symbolic is kept only where it is that
- * value; otherwise the symbolic and its TeX show the exact value, as n/d when it does not end. A safe whole value also
- * sets ans and a definition to its digits. Other results keep master's ans and definition text.
+ * `result` with the exact value of `text` where `wideValueOf` has one. Master's symbolic is kept only where it reads as
+ * that value (see keepsSymbolic); otherwise the symbolic and its TeX show the exact value, as n/d when it does not end.
+ * ans and a definition take its stored text (see withStoredDigits).
  */
 function exactResult(text: string, result: Result, vars: Vars): Result {
   const value = wideValueOf(text, vars)
@@ -2156,7 +2165,8 @@ function exactResult(text: string, result: Result, vars: Vars): Result {
   const shown = keepsSymbolic(text, result.symbolic, value)
     ? result
     : { ...result, symbolic: exactSymbolicText(value), symbolicTex: exactTex(value) }
-  return withStoredDigits(withExactNumeric(shown, value), value)
+  const unbounded = usesIntegerFunction(parseExactly(text))
+  return withStoredDigits(withExactNumeric(shown, value), value, unbounded)
 }
 
 function dispatch(input: string, vars: Vars, storeSolutions: boolean): Result {

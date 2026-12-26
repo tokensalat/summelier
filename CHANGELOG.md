@@ -1,8 +1,8 @@
 ## Whole numbers past 2^53 stay exact in mod, gcd, lcm and combinations (#TBD)
 
 - `mod`, `gcd`, `lcm` and `combinations` of whole numbers past 2^53 are computed exactly: `9007199254740993 mod 2` is 1 and `gcd(9007199254740993, 3)` is 3, where they gave 0 and 1. `10^30 mod 7` is 1 and `combinations(60, 30) mod 1000` is 424, where it gave 0 and 464.
-- A result of such a call that does not end is shown as a fraction: `gcd(9007199254740993, 3)/7` is 3/7, where it showed 1/7.
-- `ans` and a definition take the digits of a whole result up to 2^53, so `9007199254740993 mod 2` leaves `ans` as 1, where it left 0. A fraction whose numerator and denominator are up to 2^53 is stored as n/d, so `ans` after `gcd(9007199254740993, 3)/7` is 3/7, where it read 1/7. Other results keep the text they had.
+- A quotient past 2^53 that does not end is shown as a fraction: `10^20/3` is 100000000000000000000/3, where it showed an approximation, and `gcd(9007199254740993, 3)/7` is 3/7, where it showed 1/7.
+- `ans` and a definition of a call of mod, gcd, lcm or combinations hold its exact digits or n/d at any size: `(-7) mod 10^20` leaves `ans` as 99999999999999999993, and `ans * 1` after `lcm(9007199254740993, 2)` gives 18014398509481986, where it gave 9007199254740992. Other results hold their digits when whole and n/d when the numerator and denominator are within 2^53, so `ans` after `9007199254740993 mod 2` is 1. Past that they keep the text they had.
 - `mod` keeps the sign of its divisor, so `9007199254740993 mod -2` is -1.
 - A difference that is exactly a power of ten past 2^53 shows all its digits: `-999999999999999999999999999991 - 9` is -1000000000000000000000000000000, where it showed -1e+30. A typed exponent, as in `6.022e23`, is kept as typed.
 - `isPrime(2.5)` is false, where it was true. `isPrime` of a whole number at or above 2^53 is refused with an error, where it answered from a rounded number.

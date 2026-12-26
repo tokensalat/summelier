@@ -35,7 +35,7 @@ const PLAIN_OPERATORS: ReadonlySet<string> = new Set([
 ])
 
 /** Whole-number functions of two whole numbers that are computed exactly, as `a mod b` is. */
-const INTEGER_FUNCTIONS: ReadonlySet<string> = new Set(['mod', 'gcd', 'lcm', 'combinations'])
+export const INTEGER_FUNCTIONS: ReadonlySet<string> = new Set(['mod', 'gcd', 'lcm', 'combinations'])
 
 /** The built-in functions whose calls are computed exactly; a user function of one of these names shadows it. */
 export const EXACT_FUNCTIONS: readonly string[] = ['fraction', ...INTEGER_FUNCTIONS]
