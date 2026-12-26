@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import fc from 'fast-check'
+import { propertySeed, propertyRuns } from './propertyOptions.ts'
 import {
   calculate,
   commandIn,
@@ -18,9 +19,11 @@ import { maskComments } from '../src/cas.ts'
 import { owedClosers, preview } from '../src/preview.ts'
 
 // one fixed seed, so every run generates the same inputs
-const SEED = 20261225
+const SEED = propertySeed(20261225)
 const NO_VARS: Vars = {}
-const RUNS = 300
+// slow inputs (large exponents) make a high multiplier take over an hour, so it is capped
+const MAX_RUN_MULTIPLIER = 2
+const RUNS = propertyRuns(300, process.env, MAX_RUN_MULTIPLIER)
 
 const atom = fc.constantFrom(
   'x',
@@ -203,7 +206,7 @@ test('a comment never makes a statement an equation or a solution set', () => {
       assert.equal(hasEquation(commented), hasEquation(text), commented)
       assert.equal(isEquationOrSet(commented), isEquationOrSet(text), commented)
     }),
-    { seed: SEED, numRuns: 500 },
+    { seed: SEED, numRuns: propertyRuns(500, process.env, MAX_RUN_MULTIPLIER) },
   )
 })
 

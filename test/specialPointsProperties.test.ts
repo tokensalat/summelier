@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import fc from 'fast-check'
+import { propertySeed, propertyRuns } from './propertyOptions.ts'
 import type { Sampler } from '../src/graph.ts'
 import {
   findSpecialPoints,
@@ -10,8 +11,8 @@ import {
 } from '../src/specialPoints.ts'
 
 // one fixed seed for every property, so CI generates the same inputs on every run
-const SEED = 20261224
-const RUNS = 100
+const SEED = propertySeed(20261224)
+const RUNS = propertyRuns(100)
 const VIEW: SpecialView = { x0: -8, x1: 8, y0: -200, y1: 200, columns: 600 }
 
 const near = (actual: number, expected: number, tolerance = 1e-6) =>

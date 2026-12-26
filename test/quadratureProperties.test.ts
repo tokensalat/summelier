@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import fc from 'fast-check'
+import { propertySeed, propertyRuns } from './propertyOptions.ts'
 import { integral } from '../src/quadrature.ts'
 
 // one fixed seed for every property, so CI generates the same values on every run
-const SEED = 20261229
-const RUNS = 150
+const SEED = propertySeed(20261229)
+const RUNS = propertyRuns(150)
 
 const coefficient = fc.integer({ min: -3, max: 3 })
 const polynomial = fc.array(coefficient, { minLength: 1, maxLength: 5 })

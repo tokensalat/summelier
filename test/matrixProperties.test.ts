@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import fc from 'fast-check'
+import { propertySeed, propertyRuns } from './propertyOptions.ts'
 import { calculate } from '../src/engine.ts'
 
 // one fixed seed, so every run generates the same matrices
-const SEED = 20261225
-const RUNS = 60
+const SEED = propertySeed(20261225)
+const RUNS = propertyRuns(60)
 const TOLERANCE = 1e-9
 
 const squareOf = (size: number) =>

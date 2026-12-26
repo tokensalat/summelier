@@ -13,6 +13,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "node --test \"test/**/*.test.ts\" && npm run test:components",
+    "test:properties": "node --test \"test/**/*Properties.test.ts\"",
     "test:components": "vitest run",
     "coverage:components": "vitest run --coverage",
     "e2e": "playwright test",

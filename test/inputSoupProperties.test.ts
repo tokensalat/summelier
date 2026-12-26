@@ -1,14 +1,15 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import fc from 'fast-check'
+import { propertySeed, propertyRuns } from './propertyOptions.ts'
 import { calculate, type Vars } from '../src/engine.ts'
 import { preview } from '../src/preview.ts'
 import { evaluate } from '../src/math.ts'
 import type { Angle } from '../src/degrees.ts'
 
 // one fixed seed, so every run generates the same token soup
-const SEED = 20270101
-const RUNS = 300
+const SEED = propertySeed(20270101)
+const RUNS = propertyRuns(300)
 const VARS: Vars = { a: '3', b: '1/2' }
 
 // pieces of calculator input, valid or not, joined in any order: a parse of this soup is allowed to fail,

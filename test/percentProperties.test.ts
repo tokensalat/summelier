@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import fc from 'fast-check'
+import { propertySeed, propertyRuns } from './propertyOptions.ts'
 import { typedText } from '../src/percent.ts'
 
 // one fixed seed, so every run generates the same inputs
-const SEED = 20261225
+const SEED = propertySeed(20261225)
 
 const PERCENT_ERROR = /^A percent needs a number after/
 
@@ -63,6 +64,6 @@ test('every string and comment is kept unchanged when a percent is read', () => 
         `${JSON.stringify(input)} became ${JSON.stringify(output)}`,
       )
     }),
-    { seed: SEED, numRuns: 500 },
+    { seed: SEED, numRuns: propertyRuns(500) },
   )
 })
