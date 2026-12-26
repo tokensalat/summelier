@@ -215,6 +215,13 @@ test('a bracket is a valid operand of a percent off', () => {
   assert.equal(typedText('15% off [100, 50]', {}).text, '(1 - 15/100) * [100, 50]')
 })
 
+test('many unclosed exponent brackets are read in linear time', () => {
+  const input = '2^('.repeat(20000)
+  const started = performance.now()
+  assert.equal(typedText(input, {}).text, input)
+  assert.ok(performance.now() - started < 500)
+})
+
 test('a long run of spaces before a percent word is read in linear time', () => {
   const input = `1+${' '.repeat(50000)}2`
   const started = performance.now()

@@ -116,39 +116,51 @@ function stickyAt(pattern: RegExp, text: string, pos: number): string | undefine
   return pattern.exec(text)?.[0]
 }
 
-/** The position after the bracket that closes the one at `open`, or undefined when it never closes. */
-function closingEnd(text: string, open: number): number | undefined {
-  let depth = 0
-  for (let pos = open; pos < text.length; pos++) {
-    if (text[pos] === '(') depth++
-    else if (text[pos] === ')') depth--
-    if (depth === 0) return pos + 1
+/** The masked text of one input, with each bracket's closing position found once, in a single pass. */
+interface OperandScan {
+  readonly text: string
+  /** The positions of the `(` that a product `*` already marks, so a name before one is a value. */
+  readonly productOpens: ReadonlySet<number>
+  /** Each open bracket's position mapped to the position after the bracket that closes it. */
+  readonly closes: ReadonlyMap<number, number>
+}
+
+function closingPositions(text: string): ReadonlyMap<number, number> {
+  const closes = new Map<number, number>()
+  const opens: number[] = []
+  for (let pos = 0; pos < text.length; pos++) {
+    if (text[pos] === '(') opens.push(pos)
+    else if (text[pos] === ')') {
+      const open = opens.pop()
+      if (open !== undefined) closes.set(open, pos + 1)
+    }
   }
-  return undefined
+  return closes
 }
 
 /** The position after the name's call bracket, or after the name when no call follows it. */
-function nameEndOf(
-  text: string,
-  nameEnd: number,
-  productOpens: ReadonlySet<number>,
-): number | undefined {
-  const call = stickyAt(CALL_OPEN, text, nameEnd)
+function nameEndOf(scan: OperandScan, nameEnd: number): number | undefined {
+  const call = stickyAt(CALL_OPEN, scan.text, nameEnd)
   if (call === undefined) return nameEnd
   const open = nameEnd + call.length - 1
-  if (productOpens.has(open)) return nameEnd
-  return closingEnd(text, open)
+  if (scan.productOpens.has(open)) return nameEnd
+  return scan.closes.get(open)
+}
+
+function bareOperandEnd(scan: OperandScan, pos: number): number | undefined {
+  if (scan.text[pos] === '(') return scan.closes.get(pos)
+  const number = stickyAt(NUMBER_ATOM, scan.text, pos)
+  if (number !== undefined) return pos + number.length
+  const name = stickyAt(NAME_ATOM, scan.text, pos)
+  if (name === undefined) return undefined
+  return nameEndOf(scan, pos + name.length)
 }
 
 /** The position after the operand at `pos`: a number, a bracket, or a name with its call; factorials follow. */
-function exponentOperandEnd(
-  text: string,
-  pos: number,
-  productOpens: ReadonlySet<number>,
-): number | undefined {
-  const bareEnd = bareOperandEnd(text, pos, productOpens)
+function exponentOperandEnd(scan: OperandScan, pos: number): number | undefined {
+  const bareEnd = bareOperandEnd(scan, pos)
   if (bareEnd === undefined) return undefined
-  return factorialsEnd(text, bareEnd)
+  return factorialsEnd(scan.text, bareEnd)
 }
 
 function factorialsEnd(text: string, pos: number): number {
@@ -161,30 +173,22 @@ function factorialsEnd(text: string, pos: number): number {
   return end
 }
 
-function bareOperandEnd(
-  text: string,
-  pos: number,
-  productOpens: ReadonlySet<number>,
-): number | undefined {
-  if (text[pos] === '(') return closingEnd(text, pos)
-  const number = stickyAt(NUMBER_ATOM, text, pos)
-  if (number !== undefined) return pos + number.length
-  const name = stickyAt(NAME_ATOM, text, pos)
-  if (name === undefined) return undefined
-  return nameEndOf(text, pos + name.length, productOpens)
-}
-
 /**
  * A bare percent after an exponent binds to the operand it follows: mathjs reads `2^10%` as (2^10)%. The fix is
- * two small edits, a `(` before the operand and `/100)` in place of the spaces and `%` after it, so an edit inside the operand, such
- * as a nested percent or a product `*`, never overlaps them. A `%` followed by an operand is a modulo.
+ * two small edits, a `(` before the operand and `/100)` in place of the spaces and `%` after it, so an edit inside
+ * the operand, such as a nested percent or a product `*`, never overlaps them. A `%` followed by an operand is a
+ * modulo.
  */
 function exponentPercentEdits(input: string, products: readonly Edit[]): Edit[] {
   const masked = maskOperands(input)
-  const productOpens = new Set(products.map((edit) => edit.start))
+  const scan: OperandScan = {
+    text: masked,
+    productOpens: new Set(products.map((edit) => edit.start)),
+    closes: closingPositions(masked),
+  }
   return [...masked.matchAll(EXPONENT_START)].flatMap((match) => {
     const operandStart = match.index + match[0].length
-    const operandEnd = exponentOperandEnd(masked, operandStart, productOpens)
+    const operandEnd = exponentOperandEnd(scan, operandStart)
     if (operandEnd === undefined) return []
     const percent = stickyAt(BARE_PERCENT, masked, operandEnd)
     if (percent === undefined) return []
