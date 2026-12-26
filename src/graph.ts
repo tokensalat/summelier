@@ -23,6 +23,7 @@ import {
 } from './engine.ts'
 import { radianText, translate, type Angle } from './degrees.ts'
 import type { TypedText } from './percent.ts'
+import { readPrefixes } from './prefix.ts'
 
 export type Point = [number, number]
 
@@ -203,7 +204,9 @@ export function effectiveRead(
   vars: Vars = {},
 ): TypedText {
   if (curve.fixed) return { text: curve.src, inputPos: (pos) => pos }
-  return translate(curve.src, angle, ownedNames(curve.src, vars))
+  const prefixed = readPrefixes(curve.src)
+  const read = translate(prefixed.text, angle, ownedNames(curve.src, vars))
+  return { text: read.text, inputPos: (pos) => prefixed.inputPos(read.inputPos(pos)) }
 }
 
 /** A plan error as the user typed the curve: its names as typed, and its char position in the typed text. */
