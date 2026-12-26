@@ -2263,7 +2263,7 @@ export function typesetInput(input: string, vars: Vars = {}, angle: Angle = 'rad
   try {
     return typesetParts(typed.text, vars)
   } catch (e) {
-    throw withPos(e, typed.inputPos)
+    throw explained(withPos(e, typed.inputPos))
   }
 }
 
@@ -2402,10 +2402,17 @@ function withPos(e: unknown, inputPos: (pos: number) => number = (pos) => pos): 
   return typeof pos === 'number' ? Object.assign(e as Error, { pos: inputPos(pos) }) : e
 }
 
+// the base each prefix stands for, named in the message about a bad digit
+const BASE_NAMES = new Map([
+  ['0b', 'binary'],
+  ['0x', 'hexadecimal'],
+  ['0o', 'octal'],
+])
+
 /** What math.js or the symbolic engine rejected, in the calculator's words, and what to write instead. */
 const REJECTIONS: readonly {
   readonly pattern: RegExp
-  readonly message?: string
+  readonly message?: string | ((literal: string) => string)
   readonly hint: string
 }[] = [
   {
@@ -2467,6 +2474,32 @@ const REJECTIONS: readonly {
     hint: 'Check the sizes: matrix rows need equal length, a product needs its sizes to fit, and a power needs a square matrix.',
   },
   { pattern: /must be an integer/, hint: 'A matrix power takes a whole number, e.g. [1,2;3,4]^2.' },
+  {
+    pattern: /^String "(0[box])" is not a valid number$/,
+    message: (literal) => `"${literal}" needs digits after its prefix`,
+    hint: 'Write the digits after the prefix, e.g. 0b101, 0xff or 0o17.',
+  },
+  {
+    pattern: /^String "(0[box][^"]*)" is not a valid number$/,
+    message: (literal) =>
+      `"${literal}" is not a valid ${BASE_NAMES.get(literal.slice(0, 2))} number`,
+    hint: 'Use only the digits of that base, e.g. 0b101, 0xff or 0o17.',
+  },
+  {
+    pattern: /^String "(0[box][^"]*)" is out of range$/,
+    message: (literal) => `"${literal}" does not fit its bit size`,
+    hint: 'Give a bit size that fits, e.g. 0xffi16, or multiply by i, e.g. 0b1 * i.',
+  },
+  {
+    pattern: /^\[DecimalError\] Invalid argument: (\S+)$/,
+    message: (literal) => `"${literal}" can't be read as a number`,
+    hint: 'Drop the bit size to keep a decimal point, e.g. 0b1.1, or drop the point, e.g. 0b11i8.',
+  },
+  {
+    pattern: /^String "([^"]*)" is not a valid number$/,
+    message: (literal) => `"${literal}" is not a number`,
+    hint: 'Give number a number, e.g. number(0xff).',
+  },
 ]
 
 /**
@@ -2475,13 +2508,26 @@ const REJECTIONS: readonly {
  */
 function explained(e: unknown): unknown {
   if (!(e instanceof Error) || 'hint' in e) return e
-  const rejection = REJECTIONS.find(({ pattern }) => pattern.test(e.message))
-  if (!rejection) return e
-  const { pos } = e as { pos?: number }
-  return Object.assign(new Error(rejection.message ?? e.message, { cause: e }), {
-    hint: rejection.hint,
-    ...(pos === undefined ? {} : { pos }),
-  })
+  for (const { pattern, message, hint } of REJECTIONS) {
+    const match = pattern.exec(e.message)
+    if (match === null) continue
+    const { pos } = e as { pos?: number }
+    return Object.assign(new Error(messageOf(message, match[1] ?? '', e.message), { cause: e }), {
+      hint,
+      ...(pos === undefined ? {} : { pos }),
+    })
+  }
+  return e
+}
+
+/** The app's words for a rejection: the quoted literal from the match, or the original text when there is no message. */
+function messageOf(
+  message: string | ((literal: string) => string) | undefined,
+  literal: string,
+  original: string,
+): string {
+  if (message === undefined) return original
+  return typeof message === 'string' ? message : message(literal)
 }
 
 /** Cut `input` around the 0-based position `pos` of a syntax error. */
