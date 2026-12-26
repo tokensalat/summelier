@@ -237,3 +237,51 @@ test('diff, expand and factor keep the principal value of a power of a negative 
     { seed: SEED, numRuns: RUNS },
   )
 })
+
+// math.js names Compute Engine does not know, with the value each call has
+const mathjsCalls: ReadonlyArray<readonly [string, number]> = [
+  ['cbrt(2)', Math.cbrt(2)],
+  ['nthRoot(2)', Math.SQRT2],
+  ['nthRoot(2,3)', Math.cbrt(2)],
+  ['log2(5)', Math.log2(5)],
+  ['log2(2)', 1],
+  ['erf(2)', 0.9953222650189527],
+  ['gamma(2)', 1],
+  ['expm1(2)', Math.expm1(2)],
+  ['atan2(2,3)', Math.atan2(2, 3)],
+  ['cube(2)', 8],
+  ['zeta(2)', Math.PI ** 2 / 6],
+]
+
+// every way the negative right side is written around the call
+const around: ReadonlyArray<(call: string, value: number) => readonly [string, number]> = [
+  (f, v) => [`-${f}`, -v],
+  (f, v) => [`[-${f}]`, -v],
+  (f, v) => [`-${f}*pi`, -v * Math.PI],
+  (f, v) => [`-${f}/pi`, -v / Math.PI],
+]
+
+// the space is small, so every function, odd n and form is checked rather than sampled
+for (const [call, value] of mathjsCalls)
+  test(`x^n = -${call} shows n distinct nth roots for odd n`, () => {
+    for (const n of [3, 5, 7])
+      for (const form of around) {
+        const [text, c] = form(call, value)
+        assertAllRoots(`x^${n} = ${text}`, n, c)
+      }
+  })
+
+test('a negative difference with a math.js call shows every root', () => {
+  assertAllRoots('x^3 = 1-cbrt(5)', 3, 1 - Math.cbrt(5))
+})
+
+// these commands may refuse a name they do not know, but what they do show keeps the value
+test('diff, expand and factor keep the principal value with a math.js call', () => {
+  for (const command of commands)
+    for (const [call] of mathjsCalls)
+      try {
+        assertKeepsValue(...command(`(-${call})^(1/3)`))
+      } catch (error) {
+        assert.match((error as Error).message, /^Can't /)
+      }
+})
