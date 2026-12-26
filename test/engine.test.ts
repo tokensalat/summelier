@@ -2418,3 +2418,21 @@ test('an equation with no unknown compares fractions exactly', () => {
 test('a text argument to fraction is refused and stores nothing', () => {
   assert.ok(resultOf('x+fraction("1/3")=1', true).error)
 })
+
+test('a base prefix with no digits after it is an error with a hint', () => {
+  for (const input of ['0b', '0x', '0o', '1+0b']) {
+    assert.throws(
+      () => calculate(input, {}),
+      (e: Error & { hint?: string }) =>
+        /digits/.test(e.message) && /0b101, 0xff or 0o17/.test(e.hint ?? ''),
+      input,
+    )
+  }
+})
+
+test('a base prefix with a digit outside its base is an error with a hint', () => {
+  assert.throws(
+    () => calculate('0b2', {}),
+    (e: Error & { hint?: string }) => /digits/.test(e.message) && !!e.hint,
+  )
+})

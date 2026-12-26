@@ -2237,7 +2237,7 @@ export function typesetInput(input: string, vars: Vars = {}, angle: Angle = 'rad
   try {
     return typesetParts(typed.text, vars)
   } catch (e) {
-    throw withPos(e, typed.inputPos)
+    throw explained(withPos(e, typed.inputPos))
   }
 }
 
@@ -2441,6 +2441,11 @@ const REJECTIONS: readonly {
     hint: 'Check the sizes: matrix rows need equal length, a product needs its sizes to fit, and a power needs a square matrix.',
   },
   { pattern: /must be an integer/, hint: 'A matrix power takes a whole number, e.g. [1,2;3,4]^2.' },
+  {
+    pattern: /^String "0[bxo][^"]*" is not a valid number$/i,
+    message: 'A binary, hex or octal number needs digits its base allows',
+    hint: 'Write the digits after the prefix, e.g. 0b101, 0xff or 0o17.',
+  },
 ]
 
 /**
