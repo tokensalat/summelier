@@ -37,6 +37,13 @@ const CONSTANT_NAMES: ReadonlyMap<string, string> = new Map([
   ['i', 'ImaginaryUnit'],
 ])
 
+// Compute Engine cannot solve a secant, cosecant or cotangent, but solves the reciprocal of its cosine, sine or tangent
+const RECIPROCAL_FUNCTIONS: ReadonlyMap<string, string> = new Map([
+  ['sec', 'Cos'],
+  ['csc', 'Sin'],
+  ['cot', 'Tan'],
+])
+
 const FUNCTION_NAMES: ReadonlyMap<string, string> = new Map([
   ['sin', 'Sin'],
   ['ln', 'Ln'],
@@ -55,6 +62,10 @@ const FUNCTION_NAMES: ReadonlyMap<string, string> = new Map([
   ['max', 'Max'],
   ['floor', 'Floor'],
   ['ceil', 'Ceil'],
+  ['sinh', 'Sinh'],
+  ['cosh', 'Cosh'],
+  ['tanh', 'Tanh'],
+  ['asinh', 'Arsinh'],
 ])
 
 // a degree function is its radian function with the degrees converted, since Compute Engine works in radians
@@ -284,6 +295,11 @@ function convertFunction(node: FunctionNode, bound: Bound): MathJsonExpression {
   const plain = radianNameOf(name)
   if (plain === 'log') return args.length === 1 ? ['Ln', args[0]] : ['Log', ...args]
   if (plain === 'log10') return ['Log', args[0], 10]
+  const reciprocalOf = RECIPROCAL_FUNCTIONS.get(plain)
+  if (reciprocalOf && args.length === 1) return reciprocal([reciprocalOf, args[0]])
+  // Compute Engine's hypot takes two arguments
+  if (plain === 'hypot' && args.length >= 2)
+    return args.slice(1).reduce<MathJsonExpression>((sum, arg) => ['Hypot', sum, arg], args[0])
   const head = FUNCTION_NAMES.get(plain) ?? plain
   return [head, ...args]
 }
