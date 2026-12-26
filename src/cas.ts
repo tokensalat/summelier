@@ -1,6 +1,7 @@
 import { ComputeEngine, type Expression, type MathJsonExpression } from '@cortex-js/compute-engine'
 import {
   isConstantNode,
+  evaluate,
   isOperatorNode,
   isSymbolNode,
   numberText,
@@ -584,7 +585,20 @@ const isOddRational = (index: MathJsonExpression): boolean =>
 
 const isNegativeReal = (base: MathJsonExpression): boolean => {
   const { re, im } = engine.expr(base).N()
-  return im === 0 && re < 0
+  if (!Number.isNaN(re)) return im === 0 && re < 0
+  return isNegativeByMathJs(base)
+}
+
+/** The sign of a base Compute Engine cannot evaluate, read from its math.js text; false when math.js cannot either. */
+function isNegativeByMathJs(base: MathJsonExpression): boolean {
+  const text = mathText(base)
+  if (text === undefined) return false
+  try {
+    const value = evaluate(text)
+    return typeof value === 'number' && value < 0
+  } catch {
+    return false
+  }
 }
 
 /**
