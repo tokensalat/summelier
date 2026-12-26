@@ -26,6 +26,11 @@ test('Arsinh is written as asinh, which math.js reads back', () => {
   assert.equal(mathText(['Arsinh', 'x']), 'asinh(x)')
 })
 
+test('a one-argument Log is base 10, so it is written with base 10', () => {
+  assert.equal(mathText(['Log', 'x']), 'log(x, 10)')
+  assert.equal(mathText(['Log', 'x', 2]), 'log(x, 2)')
+})
+
 test('an absolute value is written as abs, which math.js reads back', () => {
   assert.equal(mathText(['Abs', 'foo']), 'abs(foo)')
 })
@@ -60,6 +65,7 @@ test('inverse hyperbolic names are written as math.js reads them', () => {
 
 test('an integral that is an inverse hyperbolic reads back at its point', () => {
   const { symbolic } = calculate('integrate(1/sqrt(x^2-1), x)', {})
-  assert.equal(symbolic, 'acosh(x)')
-  assert.ok(Math.abs((evaluate(symbolic, { x: 2 }) as number) - Math.acosh(2)) < 1e-12)
+  // Compute Engine may write it as acosh(x) or as a log, which differ by at most a constant
+  const offset = (x: number) => (evaluate(symbolic, { x }) as number) - Math.acosh(x)
+  for (const x of [1.5, 2, 10]) assert.ok(Math.abs(offset(x) - offset(3)) < 1e-12, symbolic)
 })
