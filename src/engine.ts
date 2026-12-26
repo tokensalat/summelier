@@ -62,7 +62,6 @@ import {
   factorize,
   simplifyAll,
   foldedExpression,
-  realRootWritten,
   roundedRoot,
   conditionalLatex,
   symbolicText,
@@ -1113,7 +1112,7 @@ function solutionFor(
   inputTex: string,
   store: boolean,
 ): { result: Result; roots: Expression[] } {
-  const roots = rootsOf(l, r, v)?.map(realRootWritten)
+  const roots = rootsOf(l, r, v)
   if (!roots)
     throw fail(
       `Can't solve for ${v}`,

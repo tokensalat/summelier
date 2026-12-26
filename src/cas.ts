@@ -535,25 +535,52 @@ export function roundedRoot(root: Expression): Expression {
 }
 
 /**
- * A real odd root of a negative number, as Compute Engine writes it, is written as the negated root of the magnitude:
- * math.js reads a negative base as the principal complex root, so the text would name another root.
+ * `json` with each real odd root or power of a negative number written with the magnitude of its base and its sign
+ * outside. math.js reads a negative base as the principal complex root, so the text would name another root. This
+ * works on the JSON only: Compute Engine folds such a sign back into the root when it canonicalizes again.
  */
-export function realRootWritten(root: Expression): Expression {
-  const json = negatedRealRoots(root.json)
-  return json === root.json ? root : engine.expr(json)
-}
-
-function negatedRealRoots(json: MathJsonExpression): MathJsonExpression {
+function realRootsWritten(json: MathJsonExpression): MathJsonExpression {
   if (!Array.isArray(json)) return json
   const [head, ...args] = json as [string, ...MathJsonExpression[]]
-  const mapped = args.map(negatedRealRoots)
-  if (head === 'Root' && mapped.length === 2 && isOddIndex(mapped[1]) && isNegativeReal(mapped[0]))
-    return ['Negate', ['Root', engine.expr(['Negate', mapped[0]]).json, mapped[1]]]
+  const mapped = args.map(realRootsWritten)
+  const real = realOddPower(head, mapped)
+  if (real !== undefined) return real
   return mapped.every((arg, i) => arg === args[i]) ? json : [head, ...mapped]
+}
+
+/** The magnitude of a negative base: a number or a sum is negated term by term, so the text reads as a plain value. */
+function negatedBase(base: MathJsonExpression): MathJsonExpression {
+  if (typeof base === 'number') return -base
+  if (!Array.isArray(base)) return ['Negate', base]
+  if (base[0] === 'Negate' && base.length === 2) return base[1]
+  if (base[0] === 'Add') return ['Add', ...base.slice(1).map(negatedBase)]
+  return ['Negate', base]
+}
+
+/** The real value of Root(b, n) or Power(b, p/q) for a negative b and odd n or q, with the magnitude of b written. */
+function realOddPower(head: string, args: MathJsonExpression[]): MathJsonExpression | undefined {
+  if (args.length !== 2) return undefined
+  const [base, index] = args
+  if (head === 'Root' && isOddIndex(index) && isNegativeReal(base))
+    return ['Negate', ['Root', negatedBase(base), index]]
+  if (head === 'Power' && isOddRational(index) && isNegativeReal(base)) {
+    const [, p, q] = index as ['Rational', number, number]
+    const power: MathJsonExpression = ['Power', negatedBase(base), ['Rational', p, q]]
+    // (b^(1/q))^p with b^(1/q) = -(-b)^(1/q): the sign is minus for an odd p
+    return p % 2 === 0 ? power : ['Negate', power]
+  }
+  return undefined
 }
 
 const isOddIndex = (index: MathJsonExpression): boolean =>
   typeof index === 'number' && Number.isInteger(index) && index > 0 && index % 2 === 1
+
+const isOddRational = (index: MathJsonExpression): boolean =>
+  Array.isArray(index) &&
+  index.length === 3 &&
+  index[0] === 'Rational' &&
+  Number.isInteger(index[1]) &&
+  isOddIndex(index[2])
 
 const isNegativeReal = (base: MathJsonExpression): boolean => {
   const { re, im } = engine.expr(base).N()
@@ -568,7 +595,7 @@ export function symbolicText(value: Expression): string {
   const shown = foldedExpression(value)
   const json = shown.json
   if (typeof json === 'string' && Object.hasOwn(INFINITY_TEXT, json)) return INFINITY_TEXT[json]
-  const text = mathText(json)
+  const text = mathText(realRootsWritten(json))
   if (text !== undefined && isEvaluable(text)) return text
   return unquoteNames(conditionalWriting(withBaseTenLogs(json), false))
 }

@@ -1,7 +1,7 @@
 ## Negative roots of odd powers are all shown
 
 - `solve(x^3=[-3],x)` shows the three cube roots of -3, `-3^(1/3)` and two complex roots, where it showed the real root twice and missed the third.
-- The same holds for a negative right side in a matrix or as a symbol, such as `x^5=[-3]` and `sqrt(1)=pi+aa^3`: every shown root typed back is a root, and no two are equal.
+- The same holds for a negative right side in a matrix or as a symbol, such as `x^5=[-3]` and `sqrt(1)=pi+aa^3`, and for a negative quotient or power such as `x^3=(2-pi)/pi` and `x^5=(1-pi)^3`: every shown root typed back is a root, and no two are equal.
 
 ## Uppercase base prefixes read as lowercase (#92)
 
