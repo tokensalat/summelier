@@ -207,6 +207,15 @@ test('a limit at Infinity or inf gives the infinite value', () => {
   assert.equal(calculate('limit(x^3, x, -Infinity)', {}).symbolic, '-Infinity')
 })
 
+test('x*(pi/2-atan(x)) has the limit 1 at Infinity and inf', () => {
+  assert.equal(calculate('limit(x*(pi/2-atan(x)),x,Infinity)', {}).symbolic, '1')
+  assert.equal(calculate('limit(x*(pi/2-atan(x)),x,inf)', {}).symbolic, '1')
+})
+
+test('atan(x)^x has the limit Infinity at Infinity', () => {
+  assert.equal(calculate('limit(atan(x)^x,x,Infinity)', {}).symbolic, 'Infinity')
+})
+
 test('a limit that does not exist is an error, not the value at a point it misses', () => {
   const error = failure('limit(1/x, x, 0)')
   assert.match(error.message, /Can't find the limit/)
