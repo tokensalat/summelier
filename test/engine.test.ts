@@ -204,6 +204,10 @@ test('math.js functions that take a function still take a user function', () => 
     assert.doesNotThrow(() => calculate(input, vars), input)
 })
 
+test('a unit name passed as the callback of map is the math.js function, not a unit', () => {
+  assert.equal(calculate('map([0, 0], sec)', {}).numeric, '[1, 1]')
+})
+
 test('a function is passed only in the callback position of map, filter, sort, forEach, mapSlices', () => {
   const vars = { f: 'f(x) = x^2', g: 'g(x) = x+1' }
   for (const input of ['sort(f)', 'map(f, g)', 'map(g, f)', 'sort(f, [1])'])
