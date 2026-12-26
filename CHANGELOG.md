@@ -1,3 +1,7 @@
+## Matrix solution sets read back exactly (#89)
+
+- A solution set of matrices or vectors typed back keeps its roots: `x^2 = [2, 3; 5, 7]` keeps `sqrt(2)`, where it showed 1.4142135623731.
+
 ## Whole numbers past 2^53 stay exact in mod, gcd, lcm and combinations (#86)
 
 - `mod`, `gcd`, `lcm` and `combinations` of whole numbers past 2^53 are computed exactly: `9007199254740993 mod 2` is 1 and `gcd(9007199254740993, 3)` is 3, where they gave 0 and 1. `10^30 mod 7` is 1 and `combinations(60, 30) mod 1000` is 424, where it gave 0 and 464.
