@@ -4,13 +4,13 @@
 - `factor` factors more: `factor(x^2+(a+1)*x+a)` shows `(a + x) * (x + 1)`, where it showed the input unchanged, and `factor(a*b+a+b+1)` shows `(a + 1) * (b + 1)`.
 - `solve(x^2+a*x=0,x)` gives both roots for every sign of `a`, written with a square root: `1/2 * (-a + sqrt(a^2))` and `1/2 * (-a - sqrt(a^2))`. For a negative `a` it gave only `-a` twice, so the root 0 was missing.
 - `solve((x^2-a^2)/(x-a)=0,x)` shows `x = -a`, where it said "Can't solve for x". `-a` is a solution for every `a` except 0, where the equation has no value.
-- `solve(x^(-1/3)=2,x)` shows `x = 1/8` and `solve(1/x^(1/5)=2,x)` shows `x = 1/32`, as on master.
+- `solve(x^(-1/3)=2,x)` shows `x = 1/8` and `solve(1/x^(1/5)=2,x)` shows `x = 1/32`, as they still do.
 - `solve(x*exp(x)=1,x)` shows `x = LambertW(1)`, where it said "Can't solve for x".
 - `limit((1+x)^(1/x),x,0)` shows `e`, where it said "Can't find the limit". `limit(tan(x)/x,x,Infinity)` now says "Can't find the limit", where it showed 0, since that limit does not exist.
 - `limit((1+a/x)^x,x,Infinity)` shows `e^a`, where it said "Can't find the limit".
 - `limit(sqrt(x+sqrt(x))-sqrt(x),x,Infinity)` shows `1/2`, where it showed 0.
 - `limit(sqrt(x^2+x)-x,x,Infinity)` still shows `1/2`.
-- Two limits are refused now, where they gave a value on master: `limit(x*(pi/2-atan(x)),x,Infinity)` says "Can't find the limit", where it gave 1, and `limit(atan(x)^x,x,Infinity)` says the same, where it gave Infinity.
+- Two limits are refused now, where they gave a value before: `limit(x*(pi/2-atan(x)),x,Infinity)` says "Can't find the limit", where it gave 1, and `limit(atan(x)^x,x,Infinity)` says the same, where it gave Infinity.
 - `sin(cos(2))` no longer fails with "Maximum call stack size exceeded". It shows `sin(cos(2))`, with the numeric value -0.40423915385227.
 - `sin(x)/cos(x)` shows `tan(x)`. `0^0` shows `1`, where it showed `Indeterminate`.
 - `simplify((a^2-b^2)/(a-b))` shows `a + b`.

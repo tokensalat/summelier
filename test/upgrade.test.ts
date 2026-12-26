@@ -100,3 +100,11 @@ test('the roots of sin(x)=a keep arcsin(a) and drop the If head', () => {
   assert.ok(!shown.symbolicTex.includes('\\mathrm{If}'), shown.symbolicTex)
   assert.ok(shown.symbolic.includes('arcsin(a)'), shown.symbolic)
 })
+
+test('a conditional root keeps base-10 logs in its TeX', () => {
+  for (const input of ['solve(sqrt(x)=log10(a),x)', 'solve(sin(x)=log10(a),x)']) {
+    const shown = calculate(input, {})
+    assert.ok(shown.symbolicTex.includes('\\log_{10}'), shown.symbolicTex)
+    assert.ok(!shown.symbolicTex.includes('\\log('), shown.symbolicTex)
+  }
+})

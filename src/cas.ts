@@ -586,7 +586,7 @@ function hideConditions(
 
 /** The LaTeX of a result, with each conditional root written as its value and its condition. */
 export function conditionalLatex(value: Expression): string {
-  return conditionalWriting(value.json, true)
+  return conditionalWriting(withBaseTenLogs(value.json), true)
 }
 
 /** Compute Engine's Log of one argument is base 10: it is written with 10 as its base, so the text reads back as base 10. */
