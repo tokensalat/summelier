@@ -837,6 +837,13 @@ function isUsable(root: Expression, value: MathType): boolean {
   return Number.isFinite(size) && (size !== 0 || root.isSame(0) === true)
 }
 
+/**
+ * An identity has every value as a root, which Compute Engine writes as a constant of integration;
+ * that name is not a value the user can read, so such a root is not kept.
+ */
+const isArbitraryRoot = (root: Expression): boolean =>
+  JSON.stringify(root.json).includes('ArbitraryConstant')
+
 /** Roots of `l = r` for `v` that are not refuted; undefined when none remain. The equation's other unknowns may stay in a root as parameters. */
 function rootsOf(l: MathNode, r: MathNode, v: string): Expression[] | undefined {
   try {
@@ -848,11 +855,13 @@ function rootsOf(l: MathNode, r: MathNode, v: string): Expression[] | undefined 
       isRootList(found) &&
       found.every((root) => root.unknowns.every((name) => parameters.includes(name)))
     ) {
-      // a parameter that makes a root a pole, or a non-solution, drops it for every value it takes
+      // a parameter that makes a root a pole, or a non-solution, drops it for every value it takes;
+      // 0 is tried too, as the root -a of (x^2-a^2)/(x-a) is a pole only at a = 0
       const kept = found.filter(
         (root) =>
+          !isArbitraryRoot(root) &&
           !refutedAt(l, r, v, root) &&
-          PARAMETER_VALUES.every((value) =>
+          [0, ...PARAMETER_VALUES].every((value) =>
             parameters.every((p) => !refutedAt(l, r, v, root, { [p]: value })),
           ),
       )
@@ -1683,6 +1692,7 @@ const KNOWN_NAMES: ReadonlySet<string> = new Set([
   'Infinity',
   'ComplexInfinity',
   'Indeterminate',
+  'NaN',
   'alpha',
   'beta',
   'gamma',

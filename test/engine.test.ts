@@ -786,8 +786,11 @@ test('complex roots that math.js would read as conjugates still solve', () => {
   assert.match(calculate('x/i = sqrt(2)/2', {}).symbolic, /^x = /)
 })
 
-test('a complex root is not stored when its text reads back as another value', () => {
-  assert.equal(calculate('x*2 = sqrt(3)*i', {}, true).define, undefined)
+test('a complex root is stored when its text reads back as its value', () => {
+  assert.deepEqual(calculate('x*2 = sqrt(3)*i', {}, true).define, {
+    name: 'x',
+    expr: '((sqrt(3)) / 2) * i',
+  })
 })
 
 test('every root of an equation with large or cancelling terms is kept', () => {
@@ -1586,7 +1589,7 @@ test('a root in a solution is written as a power, not as root(n)(x)', () => {
 })
 
 test('0/0 and 1/0 keep their Compute Engine typesetting', () => {
-  assert.equal(calculate('0/0', {}).symbolicTex, '\\operatorname{Indeterminate}')
+  assert.equal(calculate('0/0', {}).symbolicTex, '\\operatorname{NaN}')
   assert.equal(calculate('1/0', {}).symbolicTex, '\\tilde\\infty')
 })
 

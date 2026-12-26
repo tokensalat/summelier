@@ -20,7 +20,7 @@
     "coverage": "node --test --experimental-test-coverage --test-coverage-exclude=\"test/**\" \"test/**/*.test.ts\""
   },
   "dependencies": {
-    "@cortex-js/compute-engine": "^0.173.0",
+    "@cortex-js/compute-engine": "^0.237.0",
     "katex": "^0.19.1",
     "mathjs": "^15.3.0",
     "pinia": "^4.1.1",
