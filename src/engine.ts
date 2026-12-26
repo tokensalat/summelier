@@ -5,6 +5,8 @@ import {
   ConstantNode,
   equal,
   evaluate,
+  exactNumericText,
+  exactSymbolicText,
   FunctionNode,
   formatValue,
   isArrayNode,
@@ -37,6 +39,7 @@ import {
   type Owned,
 } from './degrees.ts'
 import type {
+  Fraction,
   FunctionAssignmentNode,
   MathNode,
   MathNumericType,
@@ -72,7 +75,7 @@ import {
   type Problem,
   type Roles,
 } from './cas.ts'
-import { equalExactly } from './exactEquality.ts'
+import { equalExactly, exactValueOf } from './exactEquality.ts'
 import { lowerExactCalls } from './exactCalls.ts'
 import { isEvaluable } from './mathtext.ts'
 import { parsesTex } from './tex.ts'
@@ -1888,6 +1891,39 @@ function runCommand(call: Call, vars: Vars, storeSolutions: boolean): Result {
   return withPlot(result, calculusCurves(plan, exact), shadeOf(plan))
 }
 
+/**
+ * The exact value of `text`, when the whole text is plain rational arithmetic on number literals and a literal or a
+ * step in it passes 2^53. A name, a function other than fraction, or a user function named fraction has none.
+ */
+function wideValueOf(text: string, vars: Vars): Fraction | undefined {
+  const parsed = parseExactly(text)
+  if (funcOf(vars, 'fraction') && callsFraction(parsed)) return undefined
+  const exact = exactValueOf(parsed)
+  return exact?.wide ? exact.value : undefined
+}
+
+/**
+ * `result` with the exact value of `text` where `wideValueOf` has one. A symbolic result that already reads back as
+ * that value keeps everything it had but numeric, so 6.022e23 stays 6.022e+23 and ans keeps its text. Otherwise the
+ * symbolic and TeX show the exact value, and ans and a definition take its exact text. Any other result is unchanged.
+ */
+function exactResult(text: string, result: Result, vars: Vars): Result {
+  const value = wideValueOf(text, vars)
+  if (value === undefined) return result
+  const numeric = exactNumericText(value)
+  if (exactValueOf(parseExactly(result.symbolic))?.value.equals(value) === true)
+    return { ...result, numeric }
+  const symbolic = exactSymbolicText(value)
+  return {
+    ...result,
+    symbolic,
+    symbolicTex: ce.parse(symbolic).latex,
+    numeric,
+    ans: symbolic,
+    ...(result.define === undefined ? {} : { define: { ...result.define, expr: symbolic } }),
+  }
+}
+
 function dispatch(input: string, vars: Vars, storeSolutions: boolean): Result {
   const command = commandOf(input, vars)
   if (command) return runCommand(command, vars, storeSolutions)
@@ -1902,20 +1938,24 @@ function dispatch(input: string, vars: Vars, storeSolutions: boolean): Result {
     if (!shown) checkValues([parsed, node], vars)
     const result = describe(node, typeset(parsed, namesOf(vars, [parsed])))
     const hint = hintOf(parsed, node)
-    return {
-      ...result,
-      kind: 'expr',
-      // a function has no value, so it leaves ans as the last result had it
-      ans: shown ? undefined : answerText(node, result),
-      ...(hint === undefined ? {} : { hint }),
-    }
+    return exactResult(
+      input,
+      {
+        ...result,
+        kind: 'expr',
+        // a function has no value, so it leaves ans as the last result had it
+        ans: shown ? undefined : answerText(node, result),
+        ...(hint === undefined ? {} : { hint }),
+      },
+      vars,
+    )
   }
   const [lhs, rhs] = sides
   const offset = lhs.length + 1 // position of rhs within the input
   const fn = functionHead(lhs)
   if (fn) return defineFunction(fn.name, fn.params, rhs, offset, vars)
   return NAME.test(lhs)
-    ? define(lhs.trim(), rhs, offset, vars)
+    ? exactResult(rhs, define(lhs.trim(), rhs, offset, vars), vars)
     : solve(lhs, rhs, offset, vars, storeSolutions)
 }
 

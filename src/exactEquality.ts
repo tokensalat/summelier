@@ -15,10 +15,13 @@ const MAX_DIGITS = 2000
 /** Digits all the numbers of one equation may have together, so a long sum stops early. */
 const BUDGET_DIGITS = 20000
 
-/** The digits an equation has left to spend on its exact values. */
+/** The digits an equation has left to spend on its exact values, and whether a value has passed 2^53. */
 interface Budget {
   digits: number
+  wide: boolean
 }
+
+const newBudget = (): Budget => ({ digits: BUDGET_DIGITS, wide: false })
 
 const PLAIN_OPERATORS: ReadonlySet<string> = new Set([
   'add',
@@ -57,6 +60,7 @@ function charged(value: Fraction, budget: Budget): Fraction | undefined {
   const digits = digitsOf(value)
   if (digits > MAX_DIGITS || digits > budget.digits) return undefined
   budget.digits -= digits
+  if (value.abs().compare(Number.MAX_SAFE_INTEGER) > 0) budget.wide = true
   return value
 }
 
@@ -147,8 +151,16 @@ function valueOf(node: MathNode, budget: Budget): Fraction | undefined {
  */
 export function equalExactly(sides: readonly [MathNode, MathNode]): boolean | undefined {
   if (!sides.every(isPlainRational)) return undefined
-  const budget: Budget = { digits: BUDGET_DIGITS }
+  const budget = newBudget()
   const [left, right] = sides.map((side) => valueOf(side, budget))
   if (left === undefined || right === undefined) return undefined
   return left.equals(right)
+}
+
+/** The exact value of a plain rational, and whether a literal or a step along the way passed 2^53. Undefined where none is held. */
+export function exactValueOf(node: MathNode): { value: Fraction; wide: boolean } | undefined {
+  if (!isPlainRational(node)) return undefined
+  const budget = newBudget()
+  const value = valueOf(node, budget)
+  return value === undefined ? undefined : { value, wide: budget.wide }
 }

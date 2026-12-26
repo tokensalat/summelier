@@ -1,3 +1,12 @@
+## Whole numbers keep every digit (#TBD)
+
+- Typed number arithmetic whose value or a step passes 2^53 shows its exact value: `9007199254740993 + 0` shows 9007199254740993, where it showed 9007199254740992; `1000000000000000000001 - 1000000000000000000000` shows 1, where it showed 0; and `(2^60+1)-2^60` shows 1 in numeric too, where numeric showed 0.
+- A decimal or a fraction in such arithmetic is exact as well: `9007199254740993 + 0.5` shows 9007199254740993.5, and `9007199254740993/7` shows 9007199254740993/7.
+- A definition such as `a = 9007199254740993 + 0` and `ans` keep the exact value. A variable or `ans` read back into later input is still rounded to a double, as before.
+- A result that is already exact keeps its text: `6.022e23` still shows 6.022e+23, and `2^100` keeps its exact integer with its numeric approximation 1.2676506002282e+30.
+- Unchanged: anything with a name, a function other than fraction or a unit, such as `sqrt`, `sin`, `pi` or `100000000000000000001 @m`, and anything over the digit limits, such as `2^100000`.
+- `10^400` and `1e400` show 1e+400 in numeric, where they showed Infinity.
+
 ## Exact true or false for number equations (#77)
 
 - An equation with no unknown whose sides are only number literals in plain arithmetic (decimals, exponent notation, `+ - * /`, brackets, integer powers, `fraction()`) is compared by the digits typed. `1e-20 = 2e-20`, `1000000000000000 = 1000000000000001` and `12345678901234567890 = 12345678901234567891` now show false, where before they showed true.

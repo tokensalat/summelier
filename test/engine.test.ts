@@ -1838,11 +1838,8 @@ const EXACT_MASTER: readonly [string, string, string][] = [
   ['10^400', '1e+400', '1\\cdot10^{400}'],
   ['0.1^400', '1e-400', '1.0\\cdot10^{-400}'],
   ['25!', '15511210043330985984e+6', '15\\,511\\,210\\,043\\,330\\,985\\,984\\,000\\,000'],
-  [
-    '1e30/7',
-    '1.42857142857142857143e+29',
-    '1.428\\,571\\,428\\,571\\,428\\,571\\,428\\,571\\,4\\cdot10^{29}',
-  ],
+  // 1e30 is a whole number past 2^53 in plain arithmetic, so the quotient is exact
+  ['1e30/7', '1000000000000000000000000000000/7', '\\frac{1\\cdot10^{30}}{7}'],
   ['100000000000000000+1', '100000000000000001', '100\\,000\\,000\\,000\\,000\\,001.0'],
   [
     '[1e14+0.3i, 2]',
@@ -1852,7 +1849,7 @@ const EXACT_MASTER: readonly [string, string, string][] = [
 ]
 
 for (const [input, symbolic, tex] of EXACT_MASTER) {
-  test(`the exact result of ${input} is written as master writes it`, () => {
+  test(`the exact result of ${input} is written as the calculator pins it`, () => {
     const shown = calculate(input, {})
     assert.equal(shown.symbolic, symbolic)
     assert.equal(shown.symbolicTex, tex)

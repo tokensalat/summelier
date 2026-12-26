@@ -3,6 +3,7 @@ import {
   create,
   parseDependencies,
   type BigNumber,
+  type Fraction,
   type MathType,
   type Unit as MathUnit,
 } from 'mathjs'
@@ -23,6 +24,7 @@ export const {
   asin,
   atan,
   atan2,
+  bignumber,
   ConstantNode,
   complex,
   cos,
@@ -195,13 +197,59 @@ export function numberText(value: number, digits: number): string {
 const complexText = (value: { readonly re: number; readonly im: number }): string =>
   complex(roundNumber(value.re, RESULT_DIGITS), roundNumber(value.im, RESULT_DIGITS)).toString()
 
-/** A BigNumber kept exact when whole, else rounded as a number is, so its cut digits are not hidden. */
-const bigNumberText = (value: BigNumber): string => {
-  if (value.isInteger()) return String(value)
+/** A BigNumber rounded to RESULT_DIGITS significant digits, in exponent form when its whole part is that long. */
+const roundedText = (value: BigNumber): string => {
   const rounded = value.toSignificantDigits(RESULT_DIGITS)
   return rounded.isInteger() && rounded.e >= RESULT_DIGITS - 1
     ? rounded.toExponential()
     : rounded.toString()
+}
+
+/** A BigNumber kept exact when whole, else rounded as a number is, so its cut digits are not hidden. */
+const bigNumberText = (value: BigNumber): string =>
+  value.isInteger() ? String(value) : roundedText(value)
+
+const signedDigits = (value: Fraction): string => `${value.s < 0 ? '-' : ''}${value.n}`
+
+/**
+ * An exact rational as numeric text, as a number shows it: a whole number within the safe range is kept, and any
+ * other value is rounded to RESULT_DIGITS significant digits.
+ */
+export function exactNumericText(value: Fraction): string {
+  const quotient = bignumber(signedDigits(value)).div(value.d.toString())
+  return quotient.isInteger() && quotient.abs().lte(Number.MAX_SAFE_INTEGER)
+    ? quotient.toFixed()
+    : roundedText(quotient)
+}
+
+/** The digits of n / d when d has no prime factor but 2 and 5, so the value ends; else undefined. */
+function terminatingDigits(numerator: bigint, denominator: bigint): string | undefined {
+  let rest = denominator
+  let twos = 0
+  let fives = 0
+  while (rest % 2n === 0n) {
+    rest /= 2n
+    twos++
+  }
+  while (rest % 5n === 0n) {
+    rest /= 5n
+    fives++
+  }
+  if (rest !== 1n) return undefined
+  const places = Math.max(twos, fives)
+  const scaled = (numerator * 10n ** BigInt(places)) / denominator
+  const digits = scaled.toString().padStart(places + 1, '0')
+  const point = digits.length - places
+  return places === 0 ? digits : `${digits.slice(0, point)}.${digits.slice(point)}`
+}
+
+/** An exact rational as symbolic text: its digits when whole, a decimal when it ends, else n/d. */
+export function exactSymbolicText(value: Fraction): string {
+  const sign = value.s < 0 ? '-' : ''
+  const numerator = BigInt(value.n)
+  const denominator = BigInt(value.d)
+  const decimal = terminatingDigits(numerator, denominator)
+  return decimal === undefined ? `${sign}${numerator}/${denominator}` : `${sign}${decimal}`
 }
 
 const scalarText = (value: unknown): string => {
