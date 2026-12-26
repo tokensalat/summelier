@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { calculate } from '../src/engine.ts'
+import { evaluate } from '../src/math.ts'
 import { mathText } from '../src/mathtext.ts'
 
 test('a number times a single-letter name joins with nothing', () => {
@@ -19,6 +20,10 @@ test('a product of names is written with *', () => {
 test('a root is written as a power, as math.js reads it', () => {
   assert.equal(mathText(['Root', 2, 3]), '2^(1/3)')
   assert.equal(mathText(['Root', 'x', 3]), 'x^(1/3)')
+})
+
+test('Arsinh is written as asinh, which math.js reads back', () => {
+  assert.equal(mathText(['Arsinh', 'x']), 'asinh(x)')
 })
 
 test('an absolute value is written as abs, which math.js reads back', () => {
@@ -46,4 +51,15 @@ test('a limit that is a root reads back as the same power', () => {
   const { symbolic } = calculate('limit((aa+x)^(1/4), x, 0)', {})
   assert.equal(symbolic, 'aa^(1/4)')
   assert.equal(calculate(symbolic, {}).symbolic, symbolic)
+})
+
+test('inverse hyperbolic names are written as math.js reads them', () => {
+  assert.equal(mathText(['Arcosh', 'x']), 'acosh(x)')
+  assert.equal(mathText(['Artanh', 'x']), 'atanh(x)')
+})
+
+test('an integral that is an inverse hyperbolic reads back at its point', () => {
+  const { symbolic } = calculate('integrate(1/sqrt(x^2-1), x)', {})
+  assert.equal(symbolic, 'acosh(x)')
+  assert.ok(Math.abs((evaluate(symbolic, { x: 2 }) as number) - Math.acosh(2)) < 1e-12)
 })

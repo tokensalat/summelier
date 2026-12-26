@@ -7,6 +7,18 @@
 - A difference that is exactly a power of ten past 2^53 shows all its digits: `-999999999999999999999999999991 - 9` is -1000000000000000000000000000000, where it showed -1e+30. A typed exponent, as in `6.022e23`, is kept as typed.
 - `isPrime(2.5)` is false, where it was true. `isPrime` of a whole number at or above 2^53 is refused with an error, where it answered from a rounded number.
 
+## Hyperbolic and reciprocal functions work in calculus and solve (#85)
+
+- `diff` differentiates `sinh`, `cosh`, `tanh`, `asinh`, `sec`, `csc` and `cot` in radians: `diff(sinh(x), x)` shows `cosh(x)`, where it refused.
+- `integrate` finds `sinh`, `cosh` and `tanh`: `integrate(sinh(x), x)` shows `cosh(x)`, `integrate(cosh(x), x)` shows `sinh(x)` and `integrate(tanh(x), x)` shows `log(cosh(x))`.
+- `limit(sinh(x)/x, x, 0)` shows 1.
+- `solve` finds roots where it showed "sinh is not a function": `solve(sinh(x)=1, x)` shows `x = asinh(1)`, `solve(cosh(x)=2, x)` shows `acosh(2)` and `-acosh(2)`, and `solve(sec(x)=2, x)` shows `1/3 * pi` and `-1/3 * pi` in radians.
+- `sec`, `csc` and `cot` are read as 1/cos, 1/sin and 1/tan in radians. Degree mode is unchanged.
+- `expand`, `factor` and `simplify` keep these calls as values instead of echoing them: `factor(sinh(x)^2-1)` shows `(sinh(x) - 1) * (sinh(x) + 1)`, and `simplify(sec(0))` shows 1.
+- `hypot` takes two or more numbers: `simplify(hypot(3, 4))` shows 5 and `simplify(hypot(3, 4, 12))` shows 13.
+- `integrate(1/sqrt(x^2-1), x)` shows `acosh(x)` and `integrate(1/sqrt(x^2+1), x)` shows `asinh(x)`, which math.js reads back.
+- Not changed: `cbrt` and `sign` work as they did before, and `integrate(sec(x)^2, x)` and `diff` of `hypot` are still refused.
+
 ## Invalid calls are errors, not echoes (#83)
 
 - A call the calculator's math.js refuses shows its error, where it echoed the call back as a result with no value: `ones(-1)`, `identity(0)`, `factorial(-1)`, `combinations(2,3)` and `nthRoot(-8,0)` now show their error and do not become `ans`. The same goes for `x + ones(-1)`, where the free `x` used to hide the refusal.

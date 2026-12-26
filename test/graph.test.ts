@@ -76,6 +76,11 @@ test('undefined stretches and asymptotes break the line', () => {
   assert.equal(trace((x) => inv.at(x, {}), -1, 1.01, 200, 10).length, 2)
 })
 
+test('hyperbolic and reciprocal curves plot their values', () => {
+  assert.equal(plan('sinh(x)', {}).at(0.5, {}), Math.sinh(0.5))
+  assert.equal(plan('sec(x)', {}).at(0.5, {}), 1 / Math.cos(0.5))
+})
+
 test('niceStep', () => {
   assert.equal(niceStep(0.7), 1)
   assert.equal(niceStep(1.1), 2)

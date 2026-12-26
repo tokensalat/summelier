@@ -67,6 +67,25 @@ test('known functions map to MathJSON heads', () => {
   assert.deepEqual(toJson('ceil(x)'), ['Ceil', 'x'])
 })
 
+test('hyperbolic, reciprocal and inverse hyperbolic names map to Compute Engine forms', () => {
+  assert.deepEqual(toJson('sinh(x)'), ['Sinh', 'x'])
+  assert.deepEqual(toJson('cosh(x)'), ['Cosh', 'x'])
+  assert.deepEqual(toJson('tanh(x)'), ['Tanh', 'x'])
+  assert.deepEqual(toJson('sec(x)'), ['Divide', 1, ['Cos', 'x']])
+  assert.deepEqual(toJson('csc(x)'), ['Divide', 1, ['Sin', 'x']])
+  assert.deepEqual(toJson('cot(x)'), ['Divide', 1, ['Tan', 'x']])
+  assert.deepEqual(toJson('asinh(x)'), ['Arsinh', 'x'])
+})
+
+test('hypot chains two-argument hypots', () => {
+  assert.deepEqual(toJson('hypot(x, y)'), ['Hypot', 'x', 'y'])
+  assert.deepEqual(toJson('hypot(x, y, z)'), ['Hypot', ['Hypot', 'x', 'y'], 'z'])
+})
+
+test('hypot of three numbers is their Euclidean length', () => {
+  assert.equal(boxed('hypot(3, 4, 12)').N().re, 13)
+})
+
 test('log is natural log with one argument and a base with two', () => {
   assert.deepEqual(toJson('log(x)'), ['Ln', 'x'])
   assert.deepEqual(toJson('log(x,2)'), ['Log', 'x', 2])
