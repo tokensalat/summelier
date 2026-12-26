@@ -67,12 +67,20 @@ test('a bracketed power followed by a percent is that power over 100', () => {
   )
 })
 
-test(
-  'a percent after an exponent is a percent of the exponent: 2^10% is 2^(10%)',
-  {
-    todo: 'a percent binds looser than ^, so 2^10% is (2^10)% = 10.24, not 2^(10%)',
-  },
-  () => {
-    assert.ok(agrees(Number(numericOf('2^10%')), 2 ** 0.1))
-  },
-)
+test('a percent after an exponent is a percent of the exponent: 2^n% is 2^(n/100)', () => {
+  fc.assert(
+    fc.property(fc.integer({ min: 1, max: 20 }), (n) => {
+      assert.ok(agrees(Number(numericOf(`2^${n}%`)), 2 ** (n / 100)), `2^${n}%`)
+    }),
+    { seed: SEED, numRuns: RUNS },
+  )
+})
+
+test('a modulo after an exponent is still a modulo: 2^n % 3 is 2^n mod 3', () => {
+  fc.assert(
+    fc.property(fc.integer({ min: 1, max: 20 }), (n) => {
+      assert.ok(agrees(Number(numericOf(`2^${n} % 3`)), 2 ** n % 3), `2^${n} % 3`)
+    }),
+    { seed: SEED, numRuns: RUNS },
+  )
+})

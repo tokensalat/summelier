@@ -21,6 +21,17 @@ test('a plain modulo is left as it is', () => {
   assert.equal(typedText('20 mod of', {}).text, '20 mod of')
 })
 
+test('a percent after an exponent binds to its number, so 2^10% is 2^(10/100)', () => {
+  assert.equal(typedText('2^10%', {}).text, '2^(10/100)')
+  assert.equal(typedText('2^-10%', {}).text, '2^-(10/100)')
+})
+
+test('a percent after an exponent is a modulo when an operand follows it', () => {
+  assert.equal(typedText('2^10 % 3', {}).text, '2^10 % 3')
+  assert.equal(typedText('2^10 % -3', {}).text, '2^10 % -3')
+  assert.equal(typedText('2^10%+1', {}).text, '2^10%+1')
+})
+
 test('a percent word with no operand after it is refused with a hint', () => {
   assert.throws(() => typedText('20% of', {}), {
     message: 'A percent needs a number after of',

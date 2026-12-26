@@ -28,6 +28,12 @@ interface Placed {
 const PERCENT_WORDS =
   /(?<![\w.])(?<!\d[eE][+-])((?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?)\s*%\s*off\b\s*(?=[\w@.[(+-])|(?<!\s)\s*%\s*of\b\s*(?=[\w@.[(+-])|(?<!\s)\s*%\s*(of|off)\b(?!\s*[\w@.[(+-])/g
 
+// A bare percent right after `^`: mathjs reads `2^10%` as (2^10)%, so the number is wrapped here instead.
+// The sign stays outside the wrap, so `2^-10%` is 2^-(10/100). Written as one run of `\s*`, not two, so a
+// long run of spaces stays linear.
+const EXPONENT_PERCENT =
+  /(\^\s*(?:[+-]\s*)?)((?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?)\s*%(?!\s*[\w@.[(+-])/g
+
 // A unary sign starts an operand: at the start of the input, or after one of these with optional spaces.
 const OPERAND_START = /(?:^|[([,;{<>:=^*/+-]|\b(?:of|off|mod))\s*$/
 
@@ -89,11 +95,26 @@ function editFor(match: RegExpExecArray, vars: Vars): Edit | undefined {
  */
 export function typedText(input: string, vars: Vars): TypedText {
   // a product's `*` never lands in a percent word: only of and off end one, and neither is a product name
-  const edits = [...percentEdits(input, vars), ...impliedProductEdits(input, vars)]
+  const edits = [
+    ...percentEdits(input, vars),
+    ...exponentPercentEdits(input),
+    ...impliedProductEdits(input, vars),
+  ]
   return applyEdits(
     input,
     edits.sort((a, b) => a.start - b.start),
   )
+}
+
+function exponentPercentEdits(input: string): Edit[] {
+  return [...maskOperands(input).matchAll(EXPONENT_PERCENT)].map((match) => {
+    const [whole, prefix, literal] = match
+    return {
+      start: match.index + prefix.length,
+      end: match.index + whole.length,
+      text: `(${literal}/100)`,
+    }
+  })
 }
 
 function percentEdits(input: string, vars: Vars): Edit[] {

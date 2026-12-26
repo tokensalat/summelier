@@ -1,3 +1,8 @@
+## A percent after a power binds to its number (#TBD)
+
+- A percent sign right after `^` applies to the number before it, so `2^10%` is 2^(10%) = 1.0717734625363, where it gave 10.24, the same as (2^10)%.
+- Unchanged: a percent between numbers is still a modulo when an operand follows it, so `2^10 % 3` is 1, and `N% of`, `N% off`, `a + 10%` and `(2^n)%` keep their values.
+
 ## Whole numbers keep every digit (#78)
 
 - Typed number arithmetic whose value or a step passes 2^53 shows its exact value in the symbolic result and its TeX: `9007199254740993 + 0` shows 9007199254740993, where it showed 9007199254740992, and `1000000000000000000001 - 1000000000000000000000` shows 1.
