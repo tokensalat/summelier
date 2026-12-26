@@ -21,6 +21,7 @@ import {
   isParenthesisNode,
   isSymbolNode,
   isSingleLetterUnit,
+  isUnit,
   OperatorNode,
   ParenthesisNode,
   parse,
@@ -1212,12 +1213,67 @@ function setTex(parts: SetParts, vars: Vars): string {
   return `${parts.name} \\in \\{ ${values.join(',\\ ')} \\}`
 }
 
-/** One value of a solution set, evaluated like a plain expression with its variables expanded. */
-function shownValue({ text, offset }: { text: string; offset: number }, vars: Vars): Result {
+/**
+ * One value of a solution set, evaluated like a plain expression with its variables expanded. A matrix or
+ * vector whose cells each read back as a scalar is shown cell by cell, so its text reads back as the solver wrote it.
+ */
+function shownValue({ text, offset }: { text: string; offset: number }, vars: Vars): ValueText {
   const parsed = parseAt(text, offset)
   const node = expand(parsed, vars)
   checkValues([parsed, node], vars)
+  const cells = isArrayValue(node) ? shownArray(node, vars) : undefined
+  if (cells) return cells
   return describe(node, typeset(parsed, namesOf(vars, [parsed])))
+}
+
+/** A variable's value is put in brackets, so a matrix held by one is still a matrix. */
+const isArrayValue = (node: MathNode): boolean =>
+  isParenthesisNode(node) ? isArrayValue(node.content) : isArrayNode(node)
+
+/**
+ * A matrix or vector with its rows and cells shown as the solver writes them, or undefined when a cell has no
+ * scalar text that reads back: the whole value is then shown as it was before, so its error or form stays.
+ */
+function shownArray(node: MathNode, vars: Vars): ValueText | undefined {
+  if (isParenthesisNode(node)) return shownArray(node.content, vars)
+  if (!isArrayNode(node)) return shownCell(node, vars)
+  const items = node.items.map((item) => shownArray(item, vars))
+  if (!items.every(isShown)) return undefined
+  return {
+    symbolic: `[${items.map((item) => item.symbolic).join(', ')}]`,
+    symbolicTex: `\\bigl\\lbrack${items.map((item) => item.symbolicTex).join(', ')}\\bigr\\rbrack`,
+  }
+}
+
+const isShown = (value: ValueText | undefined): value is ValueText => value !== undefined
+
+/** A cell shown as a scalar, when its text is a finite number, complex or unit that math.js reads back. */
+function shownCell(node: MathNode, vars: Vars): ValueText | undefined {
+  let shown: ValueText
+  try {
+    shown = describe(node, typeset(node, namesOf(vars, [node])))
+  } catch {
+    // describe refuses a cell that is not a scalar; the whole value's own path then shows it, or refuses it
+    return undefined
+  }
+  return isFiniteValue(shown.symbolic) ? shown : undefined
+}
+
+/** Whether math.js reads `text` as a value that is finite: a pole or an indeterminate reads as neither. */
+function isFiniteValue(text: string): boolean {
+  const value = valueText(text)
+  if (typeof value === 'number') return Number.isFinite(value)
+  if (isComplex(value)) return Number.isFinite(value.re) && Number.isFinite(value.im)
+  return isUnit(value)
+}
+
+/** The value math.js gives `text`, or undefined when math.js reads no value from it. */
+function valueText(text: string): unknown {
+  try {
+    return evaluate(text)
+  } catch {
+    return undefined
+  }
 }
 
 /** `name in {a, b}` read as typed: its values are evaluated, and nothing is stored. */
