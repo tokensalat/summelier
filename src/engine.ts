@@ -2185,10 +2185,18 @@ function sameExactValue(first: string, second: string): boolean {
 }
 
 /**
- * `result` with its numeric the exact value rounded as numbers are, unless master's numeric already reads back as that
- * rounding. A double quotient can round twice, so its digits can differ from the exact value's in the last place.
+ * A numeric text written as a decimal that is rounded, as a double is: a whole number, a fraction or a repeating decimal
+ * is shown as master shows it, and so is left alone.
+ */
+const ROUNDED_DECIMAL = /^-?\d+\.\d+(e[-+]\d+)?$/
+
+/**
+ * `result` with its numeric the exact value rounded as numbers are, when master's numeric is a rounded decimal that
+ * does not read back as that rounding. A double quotient can round twice, so its digits can differ from the exact
+ * value's in the last place.
  */
 function withRoundedNumeric(result: Result, value: Fraction): Result {
+  if (!ROUNDED_DECIMAL.test(result.numeric)) return result
   const rounded = exactNumericText(value)
   return sameExactValue(result.numeric, rounded) ? result : { ...result, numeric: rounded }
 }
