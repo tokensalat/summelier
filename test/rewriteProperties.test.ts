@@ -120,3 +120,32 @@ test('simplify of a call CE does not know is its value or an error, not an echo'
   assert.equal(calculate('simplify(combinations(5,2))', {}).numeric, '10')
   assert.throws(() => calculate('simplify(ones(-1))', {}), Error)
 })
+
+// functions Compute Engine knows only partly, or not at all: simplify keeps each call as an opaque term
+const OPAQUE_FUNCTIONS = ['sinh', 'log2', 'cbrt', 'nthRoot', 'round', 'sec', 'gcd', 'foo']
+const opaqueCall = fc.tuple(fc.constantFrom(...OPAQUE_FUNCTIONS), fc.constantFrom('x', 'a*x'))
+
+test('simplify keeps a call of a function it does not know as a term, never an echo or an error', () => {
+  fc.assert(
+    fc.property(opaqueCall, ([name, arg]) => {
+      const call = `${name}(${arg})`
+      for (const input of [call, `${call}+${call}`]) {
+        const { symbolic } = calculate(`simplify(${input})`, { a: '3' })
+        assert.ok(
+          symbolic !== '' && !symbolic.startsWith('simplify('),
+          `simplify(${input}) = ${symbolic}`,
+        )
+      }
+    }),
+    { seed: SEED, numRuns: RUNS },
+  )
+})
+
+test('simplify of a call of an unknown function does not declare its name for later inputs', () => {
+  calculate('simplify(foo(x))', {})
+  assert.equal(calculate('foo(2)', {}).symbolic, 'foo(2)')
+})
+
+test('simplify refuses a number-only call beside a name, as the plain input does', () => {
+  assert.throws(() => calculate('simplify(x+ones(-1))', {}), /must be positive integers/)
+})

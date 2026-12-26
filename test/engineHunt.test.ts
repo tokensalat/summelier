@@ -90,6 +90,6 @@ test('and with one argument says an argument is missing, not a JavaScript error'
   assert.throws(() => calculate('and(1/2)', {}), /is missing an argument/)
 })
 
-test('a call with a free name that CE does not know is refused by simplify, not echoed', () => {
-  assert.throws(() => calculate('simplify(foo(x))', {}), /Can't simplify this/)
+test('a call with a free name that CE does not know stays as written under simplify', () => {
+  assert.equal(calculate('simplify(foo(x))', {}).symbolic, 'foo(x)')
 })

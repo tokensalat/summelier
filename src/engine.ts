@@ -1696,7 +1696,9 @@ function evaluateCalculus(plan: Calculus): Exact | undefined {
     case 'expand':
       return expandAll(plan.problem)
     case 'simplify':
-      // a complex power has a principal value that Compute Engine does not give, so it is refused here
+      // a number-only call beside a name is refused as it is alone; a complex power has a principal value that
+      // Compute Engine does not give
+      refuseNumberCalls(plan.problem.expr)
       return someNode(plan.problem.expr, (n) => isComplexPower(n))
         ? undefined
         : simplifyAll(plan.problem)
@@ -1959,23 +1961,40 @@ function runCommand(call: Call, vars: Vars, storeSolutions: boolean): Result {
   return withPlot(result, calculusCurves(plan, exact), shadeOf(plan))
 }
 
+/** simplify of an input with no name in it, parsed and expanded; undefined for any other call or a name in it. */
+function plainSimplifyInput(
+  call: Call,
+  vars: Vars,
+): { parsed: MathNode; node: MathNode } | undefined {
+  const [arg] = call.args
+  if (call.name !== 'simplify' || call.args.length !== 1) return undefined
+  const parsed = parseAt(arg.text, arg.offset)
+  const node = expand(parsed, vars)
+  return unknowns(node).length > 0 ? undefined : { parsed, node }
+}
+
+const simplifyTex = (parsed: MathNode, vars: Vars): string =>
+  `\\operatorname{simplify}\\left(${typeset(withoutParentheses(parsed), namesOf(vars, [parsed]))}\\right)`
+
 /**
  * simplify of an input with no name in it is its plain result, the one calculate gives it as typed: Compute Engine
  * would only restate a number, and math.js alone reads a complex power, a fraction or a unit call. Undefined when
  * the input has a name, which simplify then rewrites.
  */
 function plainSimplifyOf(call: Call, vars: Vars): Result | undefined {
-  const [arg] = call.args
-  if (call.name !== 'simplify' || call.args.length !== 1) return undefined
-  const parsed = parseAt(arg.text, arg.offset)
-  const node = expand(parsed, vars)
-  if (unknowns(node).length > 0) return undefined
+  const plain = plainSimplifyInput(call, vars)
+  if (!plain) return undefined
+  const { parsed, node } = plain
   checkValues([parsed, node], vars)
   const result = describe(node, typeset(parsed, namesOf(vars, [parsed])))
-  const inputTex = `\\operatorname{simplify}\\left(${typeset(withoutParentheses(parsed), namesOf(vars, [parsed]))}\\right)`
   return exactResult(
-    arg.text,
-    { ...result, inputTex, kind: 'expr', ans: answerText(node, result) },
+    call.args[0].text,
+    {
+      ...result,
+      inputTex: simplifyTex(parsed, vars),
+      kind: 'expr',
+      ans: answerText(node, result),
+    },
     vars,
   )
 }
@@ -2072,9 +2091,15 @@ export function typesetInput(input: string, vars: Vars = {}, angle: Angle = 'rad
   }
 }
 
+/** A command's typeset input; simplify of a number-only input is typeset as the plain result is read, units included. */
+function commandTex(command: Call, vars: Vars): string {
+  const plain = plainSimplifyInput(command, vars)
+  return plain ? simplifyTex(plain.parsed, vars) : planOf(command, vars).inputTex
+}
+
 function typesetParts(input: string, vars: Vars): string {
   const command = commandOf(input, vars)
-  if (command) return planOf(command, vars).inputTex
+  if (command) return commandTex(command, vars)
   const set = setPartsOf(input)
   if (set) return setTex(set, vars)
   const sides = sidesOf(input)
