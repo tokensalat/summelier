@@ -23,9 +23,9 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v6 # v4/v5 can't fetch SHA-256 repositories
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@v4
         with:
-          node-version: 26
+          node-version: 22
           cache: npm
       - run: npm ci --ignore-scripts
       - name: Pick the seed
