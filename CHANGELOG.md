@@ -1,4 +1,4 @@
-## A percent after a power binds to its exponent (#TBD)
+## A percent after a power binds to its exponent (#82)
 
 - A percent right after `^` applies to the exponent, not to the whole power: `2^10%` is 2^(10%) = 1.0717734625363, where it gave 10.24 as (2^10)%.
 - It holds for a number (`2^10.%`), a bracket (`2^(10)%`), a name (`2^x%`), a call (`2^sqrt(100)%`) or a factorial (`2^5!%`), with or without a sign, and inside brackets too: `2^(2^10%)%` is 2^((2^(10%))%).
