@@ -2063,15 +2063,14 @@ function plainSimplifyOf(call: Call, vars: Vars): Result | undefined {
 }
 
 /**
- * The exact value of `text`, when the whole text is plain rational arithmetic on number literals and a literal or a
- * step in it passes 2^53. A name, a function other than the exact ones, or a call of a name a user function has taken
- * from them has none.
+ * The exact value of `text`, when the whole text is plain rational arithmetic on number literals, and whether a literal
+ * or a step in it passed 2^53. A name, a function other than the exact ones, or a call of a name a user function has
+ * taken from them has none.
  */
-function wideValueOf(text: string, vars: Vars): Fraction | undefined {
+function exactValueTextOf(text: string, vars: Vars) {
   const parsed = parseExactly(text)
   if (callsShadowedFunction(parsed, vars)) return undefined
-  const exact = exactValueOf(parsed)
-  return exact?.wide ? exact.value : undefined
+  return exactValueOf(parsed)
 }
 
 /** An exponent the typed text has of its own, as in 6.022e23. */
@@ -2178,14 +2177,33 @@ function withExactNumeric(result: Result, value: Fraction): Result {
     : { ...result, numeric: exactNumericText(value) }
 }
 
+/** Whether two texts read back as the same exact value; a text with none is never the same. */
+function sameExactValue(first: string, second: string): boolean {
+  const firstValue = exactOfText(first)
+  const secondValue = exactOfText(second)
+  return firstValue !== undefined && secondValue !== undefined && firstValue.equals(secondValue)
+}
+
 /**
- * `result` with the exact value of `text` where `wideValueOf` has one. Master's symbolic is kept only where it reads as
- * that value (see keepsSymbolic); otherwise the symbolic and its TeX show the exact value, as n/d when it does not end.
- * ans and a definition take its stored text (see withStoredDigits).
+ * `result` with its numeric the exact value rounded as numbers are, unless master's numeric already reads back as that
+ * rounding. A double quotient can round twice, so its digits can differ from the exact value's in the last place.
+ */
+function withRoundedNumeric(result: Result, value: Fraction): Result {
+  const rounded = exactNumericText(value)
+  return sameExactValue(result.numeric, rounded) ? result : { ...result, numeric: rounded }
+}
+
+/**
+ * `result` with the exact value of `text` where it has one. Without a literal or step past 2^53, only the numeric
+ * changes; past it, master's symbolic is kept only where it reads as that value (see keepsSymbolic), otherwise the
+ * symbolic and its TeX show the exact value, as n/d when it does not end. ans and a definition take its stored text
+ * (see withStoredDigits).
  */
 function exactResult(text: string, result: Result, vars: Vars): Result {
-  const value = wideValueOf(text, vars)
-  if (value === undefined) return result
+  const exact = exactValueTextOf(text, vars)
+  if (exact === undefined) return result
+  if (!exact.wide) return withRoundedNumeric(result, exact.value)
+  const value = exact.value
   const shown = keepsSymbolic(text, result.symbolic, value)
     ? result
     : { ...result, symbolic: exactSymbolicText(value), symbolicTex: exactTex(value) }
