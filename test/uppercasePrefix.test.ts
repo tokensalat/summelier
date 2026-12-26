@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import fc from 'fast-check'
+import { propertyRuns, propertySeed } from './propertyOptions.ts'
 import { calculate, typesetInput } from '../src/engine.ts'
 import { effectiveSource, plan } from '../src/graph.ts'
+
+// one fixed seed, so every run generates the same inputs
+const SEED = propertySeed(20261228)
+const RUNS = propertyRuns(300)
 
 type AppError = Error & { hint?: string }
 
@@ -94,4 +100,78 @@ test('an uppercase prefix is not read after an exponent sign or in a name', () =
   assert.equal(calculate('0x1E-0XF', {}).numeric, '15')
   assert.equal(calculate('0X1E-0XF', {}).numeric, '15')
   assert.equal(calculate('a1e-0XF', { a1e: '20' }).numeric, '5')
+})
+
+test('a base literal with a radix point reads its fraction in its own base', () => {
+  assert.equal(calculate('0X1.8', {}).numeric, '1.5')
+  assert.equal(calculate('0X1.1E-0XF', {}).numeric, '-13.8828125')
+  assert.equal(calculate('0X1.1e+0B1', {}).numeric, '2.1171875')
+  same('0X1.1E-0XF', '0x1.1e-0xF')
+  same('0X1.1e+0B1', '0x1.1e+0b1')
+})
+
+test('a name with a letter-like math symbol keeps an uppercase prefix inside the name', () => {
+  assert.equal(calculate('\u21180XF', { '\u21180XF': '3', '\u21180xF': '100' }).numeric, '3')
+  assert.equal(calculate('\u21400XF', { '\u21400XF': '3', '\u21400xF': '100' }).numeric, '3')
+})
+
+const DIGITS = {
+  '0X': /^[0-9a-fA-F]{1,3}$/,
+  '0O': /^[0-7]{1,3}$/,
+  '0B': /^[01]{1,3}$/,
+} as const
+const baseLiteral = fc
+  .constantFrom('0X', '0O', '0B')
+  .chain((prefix) =>
+    fc.tuple(
+      fc.constant(prefix),
+      fc.stringMatching(DIGITS[prefix]),
+      fc.option(fc.stringMatching(DIGITS[prefix]), { nil: undefined }),
+    ),
+  )
+  .map(([prefix, whole, fraction]) =>
+    fraction === undefined ? `${prefix}${whole}` : `${prefix}${whole}.${fraction}`,
+  )
+const exponentLikeTail = fc.constantFrom(
+  '',
+  'e-0XF',
+  'E+0B1',
+  'e+0B1',
+  'E-0XF',
+  '-0XF',
+  '+0B1',
+  '*0O7',
+)
+const radixWord = fc
+  .tuple(baseLiteral, exponentLikeTail)
+  .map(([literal, tail]) => `${literal}${tail}`)
+
+type Outcome = { value: unknown } | { failed: { hint: boolean; pos: unknown } }
+
+const outcome = (run: () => unknown): Outcome => {
+  try {
+    return { value: run() }
+  } catch (error) {
+    const { hint, pos } = error as { hint?: unknown; pos?: unknown }
+    return { failed: { hint: hint !== undefined, pos } }
+  }
+}
+
+test('a base literal with a radix point and an exponent-like tail reads as its lowercase form', () => {
+  fc.assert(
+    fc.property(radixWord, (upper) => {
+      const lower = upper.toLowerCase()
+      assert.deepEqual(
+        outcome(() => calculate(upper, {})),
+        outcome(() => calculate(lower, {})),
+        upper,
+      )
+      assert.deepEqual(
+        outcome(() => typesetInput(upper, {})),
+        outcome(() => typesetInput(lower, {})),
+        upper,
+      )
+    }),
+    { seed: SEED, numRuns: RUNS },
+  )
 })
