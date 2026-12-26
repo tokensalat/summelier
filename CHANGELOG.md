@@ -11,6 +11,21 @@
 - `0/0` shows `NaN`, where it showed `Indeterminate`, and its TeX is `\operatorname{NaN}`.
 - An equation with one complex root, such as `x*2 = sqrt(3)*i`, now stores `x` for later input, where it did not before.
 
+## A percent after a power binds to its exponent (#82)
+
+- A percent right after `^` applies to the exponent, not to the whole power: `2^10%` is 2^(10%) = 1.0717734625363, where it gave 10.24 as (2^10)%.
+- It holds for a number (`2^10.%`), a bracket (`2^(10)%`), a name (`2^x%`), a call (`2^sqrt(100)%`) or a factorial (`2^5!%`), with or without a sign, and inside brackets too: `2^(2^10%)%` is 2^((2^(10%))%).
+- A name before a bracket that is a product, such as `2^x(3)%` with x a value, is still read as before.
+- Unchanged: a percent sign followed by an operand is still a modulo, so `2^10 % 3` is 1, `2^x % 3` and `2^(10) % 3` too; `N% of`, `N% off`, `a + 10%` and `(2^n)%` keep their values.
+
+## A bare unit in a sum counts as one (#81)
+
+- A unit with no count in a sum or difference counts as one of it, for `@m` and the longer names alike: `@m + 1 km` and `1 km + @m` show 1.001 km, where they showed an internal error text. `@m - 1 km` shows -999 @m, `-@m + 1 km` shows 999 @m, and `(@m) + 1 km` works too.
+- A sum of two bare units works: `@m + @m` shows 2 @m, and `mile + 1 km` shows 1.6213711922373 mile, where they showed the same error text.
+- Compound bare units count as one too: `km/hour + 1 km/hour` shows 2 km / hour, and `@m^2 + 1 @m^2` shows 2 @m^2. An equation with a bare unit on a side works too: `@m + 1 km = 1001 @m` is true, where it showed the same error text.
+- Signs and brackets around a bare unit count as well: `(-@m) + 1 km`, `--@m + 1 km` and `+@m + 1 km` work.
+- Unchanged: a sum of different kinds, such as `@m + 1 kg`, still errors, now with "Units do not match", and `5 cm to m` and `x to km` keep their results.
+
 ## ln has a numeric value (#80)
 
 - `ln(2)`, `ln(e)` and `e^(ln(3))` show their numeric value, `0.69314718055995`, `1` and `3`, where they showed no numeric value. `ln(2)` now matches `log(2)` in calculate, preview, plot, stored functions and degree mode.
