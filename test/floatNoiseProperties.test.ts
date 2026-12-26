@@ -68,12 +68,6 @@ test(
   },
 )
 
-test(
-  'mod of 4.35 times 100 by 1 is exactly 0 in its numeric text',
-  {
-    todo: 'mod of a decimal product shows float noise, -5.68e-14, where the exact value is 0',
-  },
-  () => {
-    assert.equal(numericOf('mod(4.35*100, 1)'), '0')
-  },
-)
+test('mod of 4.35 times 100 by 1 is exactly 0 in its numeric text', () => {
+  assert.equal(numericOf('mod(4.35*100, 1)'), '0')
+})

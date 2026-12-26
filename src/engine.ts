@@ -2119,15 +2119,14 @@ function plainSimplifyOf(call: Call, vars: Vars): Result | undefined {
 }
 
 /**
- * The exact value of `text`, when the whole text is plain rational arithmetic on number literals and a literal or a
- * step in it passes 2^53. A name, a function other than the exact ones, or a call of a name a user function has taken
- * from them has none.
+ * The exact value of `text`, when the whole text is plain rational arithmetic on number literals, and whether a literal
+ * or a step in it passed 2^53. A name, a function other than the exact ones, or a call of a name a user function has
+ * taken from them has none.
  */
-function wideValueOf(text: string, vars: Vars): Fraction | undefined {
+function exactValueTextOf(text: string, vars: Vars) {
   const parsed = parseExactly(text)
   if (callsShadowedFunction(parsed, vars)) return undefined
-  const exact = exactValueOf(parsed)
-  return exact?.wide ? exact.value : undefined
+  return exactValueOf(parsed)
 }
 
 /** An exponent the typed text has of its own, as in 6.022e23. */
@@ -2234,14 +2233,41 @@ function withExactNumeric(result: Result, value: Fraction): Result {
     : { ...result, numeric: exactNumericText(value) }
 }
 
+/** Whether two texts read back as the same exact value; a text with none is never the same. */
+function sameExactValue(first: string, second: string): boolean {
+  const firstValue = exactOfText(first)
+  const secondValue = exactOfText(second)
+  return firstValue !== undefined && secondValue !== undefined && firstValue.equals(secondValue)
+}
+
 /**
- * `result` with the exact value of `text` where `wideValueOf` has one. Master's symbolic is kept only where it reads as
- * that value (see keepsSymbolic); otherwise the symbolic and its TeX show the exact value, as n/d when it does not end.
- * ans and a definition take its stored text (see withStoredDigits).
+ * A numeric text written as a decimal that is rounded, as a double is: a whole number, a fraction or a repeating decimal
+ * is shown as master shows it, and so is left alone.
+ */
+const ROUNDED_DECIMAL = /^-?\d+\.\d+(e[-+]\d+)?$/
+
+/**
+ * `result` with its numeric the exact value rounded as numbers are, when master's numeric is a rounded decimal that
+ * does not read back as that rounding. A double quotient can round twice, so its digits can differ from the exact
+ * value's in the last place.
+ */
+function withRoundedNumeric(result: Result, value: Fraction): Result {
+  if (!ROUNDED_DECIMAL.test(result.numeric)) return result
+  const rounded = exactNumericText(value)
+  return sameExactValue(result.numeric, rounded) ? result : { ...result, numeric: rounded }
+}
+
+/**
+ * `result` with the exact value of `text` where it has one. Without a literal or step past 2^53, only the numeric
+ * changes; past it, master's symbolic is kept only where it reads as that value (see keepsSymbolic), otherwise the
+ * symbolic and its TeX show the exact value, as n/d when it does not end. ans and a definition take its stored text
+ * (see withStoredDigits).
  */
 function exactResult(text: string, result: Result, vars: Vars): Result {
-  const value = wideValueOf(text, vars)
-  if (value === undefined) return result
+  const exact = exactValueTextOf(text, vars)
+  if (exact === undefined) return result
+  if (!exact.wide) return withRoundedNumeric(result, exact.value)
+  const value = exact.value
   const shown = keepsSymbolic(text, result.symbolic, value)
     ? result
     : { ...result, symbolic: exactSymbolicText(value), symbolicTex: exactTex(value) }
@@ -2293,7 +2319,7 @@ export function typesetInput(input: string, vars: Vars = {}, angle: Angle = 'rad
   try {
     return typesetParts(typed.text, vars)
   } catch (e) {
-    throw withPos(e, typed.inputPos)
+    throw explained(withPos(e, typed.inputPos))
   }
 }
 
@@ -2432,10 +2458,17 @@ function withPos(e: unknown, inputPos: (pos: number) => number = (pos) => pos): 
   return typeof pos === 'number' ? Object.assign(e as Error, { pos: inputPos(pos) }) : e
 }
 
+// the base each prefix stands for, named in the message about a bad digit
+const BASE_NAMES = new Map([
+  ['0b', 'binary'],
+  ['0x', 'hexadecimal'],
+  ['0o', 'octal'],
+])
+
 /** What math.js or the symbolic engine rejected, in the calculator's words, and what to write instead. */
 const REJECTIONS: readonly {
   readonly pattern: RegExp
-  readonly message?: string
+  readonly message?: string | ((literal: string) => string)
   readonly hint: string
 }[] = [
   {
@@ -2497,6 +2530,32 @@ const REJECTIONS: readonly {
     hint: 'Check the sizes: matrix rows need equal length, a product needs its sizes to fit, and a power needs a square matrix.',
   },
   { pattern: /must be an integer/, hint: 'A matrix power takes a whole number, e.g. [1,2;3,4]^2.' },
+  {
+    pattern: /^String "(0[box])" is not a valid number$/,
+    message: (literal) => `"${literal}" needs digits after its prefix`,
+    hint: 'Write the digits after the prefix, e.g. 0b101, 0xff or 0o17.',
+  },
+  {
+    pattern: /^String "(0[box][^"]*)" is not a valid number$/,
+    message: (literal) =>
+      `"${literal}" is not a valid ${BASE_NAMES.get(literal.slice(0, 2))} number`,
+    hint: 'Use only the digits of that base, e.g. 0b101, 0xff or 0o17.',
+  },
+  {
+    pattern: /^String "(0[box][^"]*)" is out of range$/,
+    message: (literal) => `"${literal}" does not fit its bit size`,
+    hint: 'Give a bit size that fits, e.g. 0xffi16, or multiply by i, e.g. 0b1 * i.',
+  },
+  {
+    pattern: /^\[DecimalError\] Invalid argument: (\S+)$/,
+    message: (literal) => `"${literal}" can't be read as a number`,
+    hint: 'Drop the bit size to keep a decimal point, e.g. 0b1.1, or drop the point, e.g. 0b11i8.',
+  },
+  {
+    pattern: /^String "([^"]*)" is not a valid number$/,
+    message: (literal) => `"${literal}" is not a number`,
+    hint: 'Give number a number, e.g. number(0xff).',
+  },
 ]
 
 /**
@@ -2505,13 +2564,26 @@ const REJECTIONS: readonly {
  */
 function explained(e: unknown): unknown {
   if (!(e instanceof Error) || 'hint' in e) return e
-  const rejection = REJECTIONS.find(({ pattern }) => pattern.test(e.message))
-  if (!rejection) return e
-  const { pos } = e as { pos?: number }
-  return Object.assign(new Error(rejection.message ?? e.message, { cause: e }), {
-    hint: rejection.hint,
-    ...(pos === undefined ? {} : { pos }),
-  })
+  for (const { pattern, message, hint } of REJECTIONS) {
+    const match = pattern.exec(e.message)
+    if (match === null) continue
+    const { pos } = e as { pos?: number }
+    return Object.assign(new Error(messageOf(message, match[1] ?? '', e.message), { cause: e }), {
+      hint,
+      ...(pos === undefined ? {} : { pos }),
+    })
+  }
+  return e
+}
+
+/** The app's words for a rejection: the quoted literal from the match, or the original text when there is no message. */
+function messageOf(
+  message: string | ((literal: string) => string) | undefined,
+  literal: string,
+  original: string,
+): string {
+  if (message === undefined) return original
+  return typeof message === 'string' ? message : message(literal)
 }
 
 /** Cut `input` around the 0-based position `pos` of a syntax error. */
