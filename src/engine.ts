@@ -328,11 +328,60 @@ const needsMathJs = (node: MathNode, bound: Bound) =>
 
 /** `min` is also a math.js function, so a unit name that collides with one is written as `unit("min")`. */
 function unitNamesAsCalls(node: MathNode): MathNode {
+  const callbacks = new Set(callbacksOf(node))
   return node.transform((n, path) =>
-    isSymbolNode(n) && path !== 'fn' && Unit.isValuelessUnit(n.name) && builtin(n.name)
+    isSymbolNode(n) &&
+    path !== 'fn' &&
+    !callbacks.has(n) &&
+    Unit.isValuelessUnit(n.name) &&
+    builtin(n.name)
       ? new FunctionNode('unit', [new ConstantNode(n.name)])
       : n,
   )
+}
+
+/** A unit name, or products, quotients and integer powers of them, with no number in them. */
+function isBareUnitTree(node: MathNode, bound: Bound): boolean {
+  const bare = withoutParentheses(node)
+  if (isSymbolNode(bare)) return isUnitName(bare.name, bound)
+  if (!isOperatorNode(bare)) return false
+  const [left, right] = bare.args
+  if (bare.fn === 'pow')
+    return isBareUnitTree(left, bound) && isConstantNode(right) && typeof right.value === 'number'
+  return (
+    (bare.fn === 'multiply' || bare.fn === 'divide') &&
+    isBareUnitTree(left, bound) &&
+    isBareUnitTree(right, bound)
+  )
+}
+
+const countedAsOne = (unit: MathNode): MathNode =>
+  new OperatorNode('*', 'multiply', [new ConstantNode(1), unit])
+
+/** The operand with its bare unit counted as one, through any signs and brackets around it; undefined when it has none. */
+function countBareUnit(node: MathNode, bound: Bound): MathNode | undefined {
+  if (isBareUnitTree(node, bound)) return countedAsOne(node)
+  if (isParenthesisNode(node)) return countBareUnit(node.content, bound)
+  if (!isOperatorNode(node) || (node.fn !== 'unaryMinus' && node.fn !== 'unaryPlus'))
+    return undefined
+  const inner = countBareUnit(node.args[0], bound)
+  if (inner === undefined) return undefined
+  return node.fn === 'unaryMinus'
+    ? new OperatorNode('-', 'unaryMinus', [inner])
+    : new OperatorNode('+', 'unaryPlus', [inner])
+}
+
+/** A bare unit in a sum counts as one of it: math.js has no number to add for it, so it is written `1 * unit`. */
+function bareUnitsCountOne(node: MathNode, bound: Bound): MathNode {
+  return node.transform((n, _path, parent) => {
+    if (parent === null || !isSum(parent)) return n
+    return countBareUnit(n, bound) ?? n
+  })
+}
+
+/** The value math.js gives an expression with units in it, with bare units counted as one. */
+function evaluateWithUnits(node: MathNode, bound: Bound): ReturnType<MathNode['evaluate']> {
+  return unitNamesAsCalls(bareUnitsCountOne(node, bound)).evaluate()
 }
 
 /** The structure a tree leaves once its brackets and implicit-product flag are dropped: only its grouping. */
@@ -435,7 +484,7 @@ const forMathJs = (node: MathNode): MathNode => {
 function describeWithMathJs(node: MathNode, inputTex: string, bound: Bound): Result {
   let value: unknown
   try {
-    value = unitNamesAsCalls(forMathJs(node)).evaluate()
+    value = evaluateWithUnits(forMathJs(node), bound)
   } catch (e) {
     // a free variable or unknown function has no value yet; the input stands in for it
     if (!/^Undefined (symbol|function)/.test((e as Error).message)) throw e
@@ -967,9 +1016,13 @@ function exactVerdict([lhs, rhs]: readonly [string, string], vars: Vars): boolea
   return equalExactly(sides)
 }
 
+/** A side that is a bare unit on its own counts as one of it, as it does inside a sum. */
+const evaluateSide = (node: MathNode) =>
+  evaluateWithUnits(countBareUnit(node, NO_BOUND) ?? node, NO_BOUND)
+
 /** Units compare only with units of the same kind; a unit against a number has no answer, so it is refused. */
 function equalSides(l: MathNode, r: MathNode) {
-  const [left, right] = [l.evaluate(), r.evaluate()]
+  const [left, right] = [evaluateSide(l), evaluateSide(r)]
   try {
     return equal(left, right)
   } catch (e) {

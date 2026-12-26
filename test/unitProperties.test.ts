@@ -85,3 +85,117 @@ test('a length in metres has the same value symbolic and numeric', () => {
     { seed: SEED, numRuns: RUNS },
   )
 })
+
+// a bare unit has no count of its own, so in a sum it counts as one of it, for @m and the longer names alike
+const BARE_LENGTHS: ReadonlyArray<readonly [string, number]> = [['@m', 1], ...LENGTHS]
+const bareLength = fc.constantFrom(...BARE_LENGTHS)
+
+test('a bare unit in a sum or difference counts as one of it, on either side', () => {
+  fc.assert(
+    fc.property(
+      amount,
+      length,
+      bareLength,
+      fc.constantFrom('+', '-'),
+      fc.boolean(),
+      fc.boolean(),
+      fc.boolean(),
+      (n, [name, size], [bare, bareSize], operator, bareFirst, bracketed, negated) => {
+        const counted = n * size
+        const bareValue = negated ? -bareSize : bareSize
+        const expected =
+          operator === '+'
+            ? bareValue + counted
+            : bareFirst
+              ? bareValue - counted
+              : counted - bareValue
+        const sign = negated ? '-' : ''
+        const written = `${sign}${bracketed ? `(${bare})` : bare}`
+        const text = bareFirst
+          ? `${written} ${operator} ${n} ${name}`
+          : `${n} ${name} ${operator} ${written}`
+        const { numeric } = calculate(text, {})
+        assert.ok(agrees(metresOf(numeric), expected), `${text} -> ${numeric}`)
+      },
+    ),
+    { seed: SEED, numRuns: RUNS },
+  )
+})
+
+// a bare unit with a sign or brackets around it, and the sign of its value once they are read
+const WRITTEN_BARE: ReadonlyArray<readonly [(bare: string) => string, number]> = [
+  [(bare) => bare, 1],
+  [(bare) => `-${bare}`, -1],
+  [(bare) => `+${bare}`, 1],
+  [(bare) => `--${bare}`, 1],
+  [(bare) => `(${bare})`, 1],
+  [(bare) => `(-${bare})`, -1],
+]
+const writtenBare = fc.constantFrom(...WRITTEN_BARE)
+
+test('a bare unit with signs or brackets around it in a sum counts as one of it', () => {
+  fc.assert(
+    fc.property(
+      amount,
+      length,
+      bareLength,
+      writtenBare,
+      fc.boolean(),
+      (n, [name, size], [bare, bareSize], [wrap, sign], bareFirst) => {
+        const written = wrap(bare)
+        const expected = sign * bareSize + n * size
+        const text = bareFirst ? `${written} + ${n} ${name}` : `${n} ${name} + ${written}`
+        const { numeric } = calculate(text, {})
+        assert.ok(agrees(metresOf(numeric), expected), `${text} -> ${numeric}`)
+      },
+    ),
+    { seed: SEED, numRuns: RUNS },
+  )
+})
+
+// compound bare units, such as m^2 or km/hour, count as one of themselves in a sum
+const COMPOUND_BARE: ReadonlyArray<readonly [string, string]> = [
+  ['@m^2', 'm^2'],
+  ['km/hour', 'km/hour'],
+  ['@m*@s', 'm*s'],
+]
+const compoundBare = fc.constantFrom(...COMPOUND_BARE)
+
+test('a bare compound unit in a sum counts as one of it', () => {
+  fc.assert(
+    fc.property(amount, compoundBare, fc.boolean(), (n, [bare, readable], bareFirst) => {
+      const text = bareFirst ? `${bare} + ${n} ${bare}` : `${n} ${bare} + ${bare}`
+      const { numeric } = calculate(text, {})
+      const value = (evaluate(numeric, {}) as MathUnit).toNumber(readable)
+      assert.ok(agrees(value, n + 1), `${text} -> ${numeric}`)
+    }),
+    { seed: SEED, numRuns: RUNS },
+  )
+})
+
+test('a sum with a bare unit on one side equals the same sum written in another order', () => {
+  fc.assert(
+    fc.property(amount, length, bareLength, (n, [name], [bare]) => {
+      const left = calculate(`${bare} + ${n} ${name} = ${n} ${name} + ${bare}`, {}).symbolic
+      assert.equal(left, 'true', `${bare} + ${n} ${name}`)
+    }),
+    { seed: SEED, numRuns: RUNS },
+  )
+})
+
+test('a bare unit alone on one side of an equation counts as one of it', () => {
+  assert.equal(calculate('@m = 1 @m', {}).symbolic, 'true')
+  assert.equal(calculate('1 hour = hour', {}).symbolic, 'true')
+})
+
+test('a bare unit alone on one side of an equation equals its count of one', () => {
+  fc.assert(
+    fc.property(bareLength, ([bare]) => {
+      const { symbolic } = calculate(`1 ${bare} = ${bare}`, {})
+      assert.equal(symbolic, 'true', `1 ${bare} = ${bare}`)
+      if (!bare.startsWith('@')) return
+      assert.equal(calculate(`${bare} = 1 ${bare}`, {}).symbolic, 'true', `${bare} = 1 ${bare}`)
+    }),
+    { seed: SEED, numRuns: RUNS },
+  )
+})
