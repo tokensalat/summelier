@@ -533,7 +533,26 @@ test('a vector or a variable holding a matrix in a solution set keeps its exact 
 
 test('a matrix solution set keeps the cells that have units or complex values', () => {
   assert.equal(calculate('x in {[2i, 1 + i]}', {}).symbolic, 'x in {[2i, 1 + i]}')
-  assert.equal(calculate('x in {[2 m, 3]}', {}).symbolic, 'x in {[2m, 3]}')
+  assert.equal(calculate('x in {[2 @m, 3]}', {}).symbolic, 'x in {[2 @m, 3]}')
+  assert.equal(calculate('x in {[2 cm, 3 kg]}', {}).symbolic, 'x in {[2 cm, 3 kg]}')
+})
+
+test('a set value whose cells do not each read back as a scalar is shown as a whole, as before', () => {
+  assert.equal(calculate('x in {[1:3]}', {}).symbolic, 'x in {[[1, 2, 3]]}')
+  assert.equal(calculate('x in {[1 == 1, 2]}', {}).symbolic, 'x in {[true, 2]}')
+  assert.equal(calculate('x in {[2>1?3:4]}', {}).symbolic, 'x in {[3]}')
+  assert.equal(calculate('x in {[true, 1]}', {}).symbolic, 'x in {[true, 1]}')
+  assert.equal(calculate('x in {["a", 1]}', {}).symbolic, 'x in {["a", 1]}')
+  assert.equal(calculate('x in {[1/0, 1]}', {}).symbolic, 'x in {[Infinity, 1]}')
+  assert.equal(calculate('x in {[0/0, 1]}', {}).symbolic, 'x in {[NaN, 1]}')
+  assert.equal(calculate('x in {[1/0]}', {}).symbolic, 'x in {[Infinity]}')
+})
+
+test('a degree matrix solution set whose cell is a pole is shown as a whole, as before', () => {
+  assert.equal(
+    calculate('x in {[tan(90), 1]}', {}, false, 'deg').symbolic,
+    'x in {[1.6331239353195e+16, 1]}',
+  )
 })
 
 test('a plain matrix outside a solution set is still shown with decimals', () => {
