@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import fc from 'fast-check'
+import { propertySeed, propertyRuns } from './propertyOptions.ts'
 import { calculate } from '../src/engine.ts'
 import { evaluate } from '../src/math.ts'
 
 // one fixed seed, so every run generates the same equations
-const SEED = 20261227
-const RUNS = 150
+const SEED = propertySeed(20261227)
+const RUNS = propertyRuns(150)
 const TOLERANCE = 1e-9
 
 // fraction() is left out of the generated coefficients: solve breaks on it (fixed on another branch)

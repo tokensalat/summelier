@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import fc from 'fast-check'
+import { propertySeed, propertyRuns } from './propertyOptions.ts'
 import type { Sampler } from '../src/graph.ts'
 import { findSpecialPoints, type SpecialPoint, type SpecialView } from '../src/specialPoints.ts'
 
 // one fixed seed for every property, so CI generates the same curves on every run
-const SEED = 20261228
-const RUNS = 100
+const SEED = propertySeed(20261228)
+const RUNS = propertyRuns(100)
 const VIEW: SpecialView = { x0: -8, x1: 8, y0: -200, y1: 200, columns: 600 }
 // a turn or a zero is marked within one pixel column of where it is
 const PIXEL = (VIEW.x1 - VIEW.x0) / VIEW.columns

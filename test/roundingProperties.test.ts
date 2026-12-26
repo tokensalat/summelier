@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import fc from 'fast-check'
+import { propertySeed, propertyRuns } from './propertyOptions.ts'
 import { calculate } from '../src/engine.ts'
 
 // one fixed seed, so every run generates the same numbers
-const SEED = 20261224
+const SEED = propertySeed(20261224)
 const RELATIVE_TOLERANCE = 1e-11
 
 // a TeX number as a reader sees it: digit groups are spaces, and \cdot10^{n} is an exponent
@@ -36,6 +37,6 @@ test('a shown number parses to within 1e-11 of its value, in text and in TeX, an
       if (shown.numeric !== '')
         assert.ok(agreesWith(Number(shown.numeric), full), `${shown.numeric} for ${full}`)
     }),
-    { seed: SEED, numRuns: 300 },
+    { seed: SEED, numRuns: propertyRuns(300) },
   )
 })

@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import fc from 'fast-check'
+import { propertySeed, propertyRuns } from './propertyOptions.ts'
 import { calculate } from '../src/engine.ts'
 import type { Unit as MathUnit } from 'mathjs'
 import { evaluate } from '../src/math.ts'
 
 // one fixed seed, so every run generates the same inputs
-const SEED = 20261228
-const RUNS = 150
+const SEED = propertySeed(20261228)
+const RUNS = propertyRuns(150)
 const RELATIVE_TOLERANCE = 1e-12
 
 // length units and their size in metres, as the calculator names them
