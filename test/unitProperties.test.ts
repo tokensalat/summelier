@@ -182,3 +182,20 @@ test('a sum with a bare unit on one side equals the same sum written in another 
     { seed: SEED, numRuns: RUNS },
   )
 })
+
+test('a bare unit alone on one side of an equation counts as one of it', () => {
+  assert.equal(calculate('@m = 1 @m', {}).symbolic, 'true')
+  assert.equal(calculate('1 hour = hour', {}).symbolic, 'true')
+})
+
+test('a bare unit alone on one side of an equation equals its count of one', () => {
+  fc.assert(
+    fc.property(bareLength, ([bare]) => {
+      const { symbolic } = calculate(`1 ${bare} = ${bare}`, {})
+      assert.equal(symbolic, 'true', `1 ${bare} = ${bare}`)
+      if (!bare.startsWith('@')) return
+      assert.equal(calculate(`${bare} = 1 ${bare}`, {}).symbolic, 'true', `${bare} = 1 ${bare}`)
+    }),
+    { seed: SEED, numRuns: RUNS },
+  )
+})

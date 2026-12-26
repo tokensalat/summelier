@@ -329,8 +329,13 @@ const needsMathJs = (node: MathNode, bound: Bound) =>
 
 /** `min` is also a math.js function, so a unit name that collides with one is written as `unit("min")`. */
 function unitNamesAsCalls(node: MathNode): MathNode {
+  const callbacks = new Set(callbacksOf(node))
   return node.transform((n, path) =>
-    isSymbolNode(n) && path !== 'fn' && Unit.isValuelessUnit(n.name) && builtin(n.name)
+    isSymbolNode(n) &&
+    path !== 'fn' &&
+    !callbacks.has(n) &&
+    Unit.isValuelessUnit(n.name) &&
+    builtin(n.name)
       ? new FunctionNode('unit', [new ConstantNode(n.name)])
       : n,
   )
@@ -1012,9 +1017,13 @@ function exactVerdict([lhs, rhs]: readonly [string, string], vars: Vars): boolea
   return equalExactly(sides)
 }
 
+/** A side that is a bare unit on its own counts as one of it, as it does inside a sum. */
+const evaluateSide = (node: MathNode) =>
+  evaluateWithUnits(countBareUnit(node, NO_BOUND) ?? node, NO_BOUND)
+
 /** Units compare only with units of the same kind; a unit against a number has no answer, so it is refused. */
 function equalSides(l: MathNode, r: MathNode) {
-  const [left, right] = [evaluateWithUnits(l, NO_BOUND), evaluateWithUnits(r, NO_BOUND)]
+  const [left, right] = [evaluateSide(l), evaluateSide(r)]
   try {
     return equal(left, right)
   } catch (e) {
