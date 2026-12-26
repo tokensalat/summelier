@@ -1,4 +1,4 @@
-## Hyperbolic and reciprocal functions work in calculus and solve (#TBD)
+## Hyperbolic and reciprocal functions work in calculus and solve (#85)
 
 - `diff` differentiates `sinh`, `cosh`, `tanh`, `asinh`, `sec`, `csc` and `cot` in radians: `diff(sinh(x), x)` shows `cosh(x)`, where it refused.
 - `integrate` finds `sinh`, `cosh` and `tanh`: `integrate(sinh(x), x)` shows `cosh(x)`, `integrate(cosh(x), x)` shows `sinh(x)` and `integrate(tanh(x), x)` shows `log(cosh(x))`.
