@@ -1,4 +1,4 @@
-## Whole numbers keep every digit (#TBD)
+## Whole numbers keep every digit (#78)
 
 - Typed number arithmetic whose value or a step passes 2^53 shows its exact value in the symbolic result and its TeX: `9007199254740993 + 0` shows 9007199254740993, where it showed 9007199254740992, and `1000000000000000000001 - 1000000000000000000000` shows 1.
 - Its numeric value is exact too: `(2^60+1)-2^60` shows 1, where it showed 0, and `(2^60+1)-2^60+0.5` shows 1.5, where it showed 0.5. A numeric value that was already exact stays as it was, so `2.5*1e20` still shows 250000000000000000000.
