@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import fc from 'fast-check'
+import { propertySeed, propertyRuns } from './propertyOptions.ts'
 import { calculate, type Vars } from '../src/engine.ts'
 import { evaluate } from '../src/math.ts'
 
 // one fixed seed, so every run generates the same inputs
-const SEED = 20270102
-const RUNS = 200
+const SEED = propertySeed(20270102)
+const RUNS = propertyRuns(200)
 const VARS: Vars = { a: '3', b: '1/2' }
 // a numeric text read back as its number; a text that is not a number is a failed test
 const evaluateText = (text: string): number => {

@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import fc from 'fast-check'
+import { propertySeed, propertyRuns } from './propertyOptions.ts'
 import { calculate, type Vars } from '../src/engine.ts'
 import { evaluate } from '../src/math.ts'
 
 // one fixed seed, so every run generates the same expressions
-const SEED = 20261228
-const RUNS = 80
+const SEED = propertySeed(20261228)
+const RUNS = propertyRuns(80)
 const VARS: Vars = { a: '0.7' }
 const SCOPE = { a: 0.7 }
 const RELATIVE_TOLERANCE = 1e-4

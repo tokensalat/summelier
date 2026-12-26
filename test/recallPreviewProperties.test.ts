@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import fc from 'fast-check'
+import { propertySeed, propertyRuns } from './propertyOptions.ts'
 import { calculate, withAns, type Vars } from '../src/engine.ts'
 import { exactResultPiece } from '../src/recall.ts'
 import { preview } from '../src/preview.ts'
@@ -8,8 +9,8 @@ import { evaluate } from '../src/math.ts'
 import type { Angle } from '../src/degrees.ts'
 
 // one fixed seed, so every run generates the same inputs
-const SEED = 20261231
-const RUNS = 150
+const SEED = propertySeed(20261231)
+const RUNS = propertyRuns(150)
 const RELATIVE_TOLERANCE = 1e-12
 const VARS: Vars = { a: '3', b: '1/2' }
 

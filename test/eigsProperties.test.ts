@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import fc from 'fast-check'
+import { propertySeed, propertyRuns } from './propertyOptions.ts'
 import { evaluate, formatValue } from '../src/math.ts'
 
 // one fixed seed, so every run generates the same matrices
-const SEED = 20261225
+const SEED = propertySeed(20261225)
 const REPEATS = 3
 
 const integer = fc.integer({ min: -3, max: 3 })
@@ -49,6 +50,6 @@ test('eigs of a generated non-symmetric matrix prints the same text on every cal
       )
       assert.equal(Math.random, original, input)
     }),
-    { seed: SEED, numRuns: 200 },
+    { seed: SEED, numRuns: propertyRuns(200) },
   )
 })

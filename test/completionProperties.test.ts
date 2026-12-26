@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import fc from 'fast-check'
+import { propertySeed, propertyRuns } from './propertyOptions.ts'
 import type { Vars } from '../src/engine.ts'
 import {
   acceptCompletion,
@@ -12,8 +13,8 @@ import {
 } from '../src/completion.ts'
 
 // one fixed seed, so every run generates the same prefixes
-const SEED = 20270102
-const RUNS = 150
+const SEED = propertySeed(20270102)
+const RUNS = propertyRuns(150)
 const VARS: Vars = { a: '3', b: '1/2', f: 'f(x) = x^2', total: 'a + b' }
 const CANDIDATES = candidatesFor(VARS, true)
 

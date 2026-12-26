@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import { nextTick } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 import fc from 'fast-check'
+import { propertySeed, propertyRuns } from './propertyOptions.ts'
 import { calculate, isConstant, isSolutionSet, sameGrouping, unknowns } from '../src/engine.ts'
 import { preview } from '../src/preview.ts'
 import { equal, evaluate, isComplex, isMatrix, isUnit, parse } from '../src/math.ts'
@@ -11,7 +12,7 @@ import { parsesTex } from '../src/tex.ts'
 import { useCalcStore } from '../src/stores/calc.ts'
 
 // one fixed seed for every property, so CI generates the same inputs on every run
-const SEED = 20261224
+const SEED = propertySeed(20261224)
 
 // a value is the expected one to this fraction of it, or to a tiny absolute floor where it is zero
 const RELATIVE_TOLERANCE = 1e-9
@@ -34,7 +35,7 @@ test('a result with unknown names reads back as the same result text', () => {
       const { symbolic } = calculate(`${k} ${a} * ${b}`, {})
       assert.equal(calculate(symbolic, {}).symbolic, symbolic)
     }),
-    { seed: SEED },
+    { seed: SEED, numRuns: propertyRuns(100) },
   )
 })
 
@@ -47,7 +48,7 @@ test('unknown names in a product typeset as KaTeX and are never glued together',
       assert.ok(!namesOnly(symbolicTex).includes(b + a), symbolicTex)
       assert.ok(!symbolicTex.includes('\\mathrm'), symbolicTex)
     }),
-    { seed: SEED },
+    { seed: SEED, numRuns: propertyRuns(100) },
   )
 })
 
@@ -81,7 +82,7 @@ test('a result has the same value as its input at every sample of the names', ()
         `${input} -> ${symbolic}: ${actual} != ${expected}`,
       )
     }),
-    { seed: SEED },
+    { seed: SEED, numRuns: propertyRuns(100) },
   )
 })
 
@@ -94,7 +95,7 @@ test('an ordinary name gets no unit hint, alone or beside a number', () => {
       assert.equal(calculate(name, {}).hint, undefined, name)
       assert.equal(calculate(`${k} ${name}`, {}).hint, undefined, `${k} ${name}`)
     }),
-    { seed: SEED },
+    { seed: SEED, numRuns: propertyRuns(100) },
   )
 })
 
@@ -160,7 +161,7 @@ test('arbitrary text and generated inputs only throw errors the app made', () =>
         }
       }
     }),
-    { seed: SEED, numRuns: 300 },
+    { seed: SEED, numRuns: propertyRuns(300) },
   )
 })
 
@@ -242,7 +243,7 @@ test('a result typed back means the same, units included', () => {
         `${input} -> ${first.symbolic} -> ${again.symbolic}`,
       )
     }),
-    { seed: SEED, numRuns: 300 },
+    { seed: SEED, numRuns: propertyRuns(300) },
   )
   assert.ok(checked >= 150, `only ${checked} of 300 runs had a result to read back`)
 })
@@ -261,7 +262,7 @@ test('a plain expression typed back means the same as its input', () => {
         `${input} -> ${first.symbolic} -> ${again.symbolic}`,
       )
     }),
-    { seed: SEED, numRuns: 300 },
+    { seed: SEED, numRuns: propertyRuns(300) },
   )
   assert.ok(checked >= 150, `only ${checked} of 300 runs had a value to compare`)
 })
@@ -293,7 +294,7 @@ test('a nested implicit product or division reads back as the same result', () =
         `${input} -> ${first.symbolic} -> ${again.symbolic}`,
       )
     }),
-    { seed: SEED, numRuns: 300 },
+    { seed: SEED, numRuns: propertyRuns(300) },
   )
   assert.ok(checked >= 100, `only ${checked} of 300 runs had a result to read back`)
 })
@@ -333,7 +334,7 @@ test('an echoed result groups as its input does, and its tex parses', () => {
       assert.ok(sameGrouping(parse(input), parse(first.symbolic)), `${input} -> ${first.symbolic}`)
       assert.ok(parsesTex(first.symbolicTex), `${input}: ${first.symbolicTex}`)
     }),
-    { seed: SEED, numRuns: 300 },
+    { seed: SEED, numRuns: propertyRuns(300) },
   )
   assert.ok(checked >= 60, `only ${checked} of 300 runs were echoed`)
 })
@@ -383,7 +384,7 @@ test('an upright unit in typeset output is a unit and an italic name is a variab
         assert.ok(!tex.includes(`\\mathrm{${name}}`), tex)
       }
     }),
-    { seed: SEED, numRuns: 200 },
+    { seed: SEED, numRuns: propertyRuns(200) },
   )
 })
 
@@ -412,7 +413,7 @@ test('saving and restoring the calculator state changes nothing', async () => {
         assert.equal(after.ans, before.ans)
       },
     ),
-    { seed: SEED, numRuns: 50 },
+    { seed: SEED, numRuns: propertyRuns(50) },
   )
 })
 
@@ -443,6 +444,6 @@ test('differentiating an integral gives back the integrand at sample points', ()
         )
       }
     }),
-    { seed: SEED, numRuns: 100 },
+    { seed: SEED, numRuns: propertyRuns(100) },
   )
 })

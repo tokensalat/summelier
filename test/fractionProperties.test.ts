@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import fc from 'fast-check'
+import { propertySeed, propertyRuns } from './propertyOptions.ts'
 import { calculate } from '../src/engine.ts'
 
 // one fixed seed, so every run generates the same inputs
-const SEED = 20261225
+const SEED = propertySeed(20261225)
 
 const integer = fc.integer({ min: -50, max: 50 })
 const nonzero = fc.integer({ min: -20, max: 20 }).filter((n) => n !== 0)
@@ -60,6 +61,6 @@ test('each template gives the same outcome with fraction(a,b) as with ((a)/(b))'
         assert.deepEqual(outcomeOf(viaFraction, store), outcomeOf(viaDivision, store))
       },
     ),
-    { seed: SEED },
+    { seed: SEED, numRuns: propertyRuns(100) },
   )
 })

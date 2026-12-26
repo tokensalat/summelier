@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import fc from 'fast-check'
+import { propertySeed, propertyRuns } from './propertyOptions.ts'
 import { calculate, type Vars } from '../src/engine.ts'
 import { typedText } from '../src/percent.ts'
 
 // one fixed seed, so every run generates the same inputs
-const SEED = 20261227
-const RUNS = 150
+const SEED = propertySeed(20261227)
+const RUNS = propertyRuns(150)
 const VARS: Vars = { a: '3', b: '1/2', x: '2' }
 
 // the shown value of an input, or that it raised, so two inputs compare as one value

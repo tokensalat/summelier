@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import fc from 'fast-check'
+import { propertySeed, propertyRuns } from './propertyOptions.ts'
 import { gridLines, niceStep, snapToStep, stepBeyond } from '../src/graph.ts'
 
 // one fixed seed for every property, so CI generates the same values on every run
-const SEED = 20261229
-const RUNS = 200
+const SEED = propertySeed(20261229)
+const RUNS = propertyRuns(200)
 
 const step = fc.constantFrom(0.001, 0.01, 0.1, 0.5, 1, 2, 5)
 const index = fc.integer({ min: -2000, max: 2000 })
