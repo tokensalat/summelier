@@ -1,3 +1,10 @@
+## A percent after a power binds to its exponent (#82)
+
+- A percent right after `^` applies to the exponent, not to the whole power: `2^10%` is 2^(10%) = 1.0717734625363, where it gave 10.24 as (2^10)%.
+- It holds for a number (`2^10.%`), a bracket (`2^(10)%`), a name (`2^x%`), a call (`2^sqrt(100)%`) or a factorial (`2^5!%`), with or without a sign, and inside brackets too: `2^(2^10%)%` is 2^((2^(10%))%).
+- A name before a bracket that is a product, such as `2^x(3)%` with x a value, is still read as before.
+- Unchanged: a percent sign followed by an operand is still a modulo, so `2^10 % 3` is 1, `2^x % 3` and `2^(10) % 3` too; `N% of`, `N% off`, `a + 10%` and `(2^n)%` keep their values.
+
 ## A bare unit in a sum counts as one (#81)
 
 - A unit with no count in a sum or difference counts as one of it, for `@m` and the longer names alike: `@m + 1 km` and `1 km + @m` show 1.001 km, where they showed an internal error text. `@m - 1 km` shows -999 @m, `-@m + 1 km` shows 999 @m, and `(@m) + 1 km` works too.
