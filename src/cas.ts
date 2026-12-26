@@ -535,6 +535,32 @@ export function roundedRoot(root: Expression): Expression {
 }
 
 /**
+ * A real odd root of a negative number, as Compute Engine writes it, is written as the negated root of the magnitude:
+ * math.js reads a negative base as the principal complex root, so the text would name another root.
+ */
+export function realRootWritten(root: Expression): Expression {
+  const json = negatedRealRoots(root.json)
+  return json === root.json ? root : engine.expr(json)
+}
+
+function negatedRealRoots(json: MathJsonExpression): MathJsonExpression {
+  if (!Array.isArray(json)) return json
+  const [head, ...args] = json as [string, ...MathJsonExpression[]]
+  const mapped = args.map(negatedRealRoots)
+  if (head === 'Root' && mapped.length === 2 && isOddIndex(mapped[1]) && isNegativeReal(mapped[0]))
+    return ['Negate', ['Root', engine.expr(['Negate', mapped[0]]).json, mapped[1]]]
+  return mapped.every((arg, i) => arg === args[i]) ? json : [head, ...mapped]
+}
+
+const isOddIndex = (index: MathJsonExpression): boolean =>
+  typeof index === 'number' && Number.isInteger(index) && index > 0 && index % 2 === 1
+
+const isNegativeReal = (base: MathJsonExpression): boolean => {
+  const { re, im } = engine.expr(base).N()
+  return im === 0 && re < 0
+}
+
+/**
  * The result as math.js writes it, when math.js can evaluate that text; Compute Engine's own text,
  * with its quotes on unknown names taken off, when it cannot.
  */
