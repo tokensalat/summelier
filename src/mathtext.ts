@@ -78,7 +78,9 @@ function functionCall(head: string, args: readonly unknown[]): Piece | undefined
   const texts = args.map((a) => pieceOf(a)?.text)
   if (texts.some((text) => text === undefined)) return undefined
   const name = MATH_NAMES[head] ?? head.charAt(0).toLowerCase() + head.slice(1)
-  return atom(`${name}(${texts.join(', ')})`)
+  // Compute Engine's Log of one argument is base 10, where math.js's log of one is natural
+  const written = head === 'Log' && texts.length === 1 ? [...texts, '10'] : texts
+  return atom(`${name}(${written.join(', ')})`)
 }
 
 /** A number's imaginary unit with its real part: i, -2i or 2 + 3i, as math.js reads them. */

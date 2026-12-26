@@ -151,8 +151,25 @@ test('solve refuses an equation it cannot check, with a hint', () => {
     assert.ok(failure(input).hint, input)
 })
 
-test('a parametric root that is a pole at some parameter value is refused, not shown', () => {
-  assert.throws(() => calculate('solve((x^2-a^2)/(x-a) = 0, x)', {}), /Can't solve for x/)
+test('the root -a of (x^2-a^2)/(x-a) = 0 is shown; it is a solution wherever a is not 0', () => {
+  assert.equal(calculate('solve((x^2-a^2)/(x-a) = 0, x)', {}).symbolic, 'x = -a')
+})
+
+test('a parametric root that divides by the unknown keeps its root', () => {
+  assert.equal(calculate('solve(x/a = 2, x)', {}).symbolic, 'x = 2a')
+  assert.equal(calculate('solve(a/x = 2, x)', {}).symbolic, 'x = 1/2 * a')
+  assert.equal(calculate('solve(x*log(a) = 1, x)', {}).symbolic, 'x = 1/log(a)')
+})
+
+test('both roots of x+a/x = 2 are kept, not only the one with the root sign', () => {
+  assert.equal(
+    calculate('solve(x+a/x = 2, x)', {}).symbolic,
+    'x in {sqrt(-a + 1) + 1, -sqrt(-a + 1) + 1}',
+  )
+})
+
+test('the real cube root of x^3/a = a is kept', () => {
+  assert.ok(calculate('solve(x^3/a = a, x)', {}).symbolic.includes('a^(2/3)'))
 })
 
 test('results use math.js names for abs, ln and roots, so ans can use them', () => {
@@ -173,6 +190,10 @@ test('ln is read as the natural logarithm', () => {
 
 test('an ans that cannot be used says so', () => {
   assert.throws(() => calculate('ans*2', { ans: '' }), /can't be used as ans/)
+})
+
+test('a limit at infinity gets the time it takes, so sqrt(x^2+x)-x gives 1/2', () => {
+  assert.equal(calculate('limit(sqrt(x^2+x)-x, x, Infinity)', {}).symbolic, '1/2')
 })
 
 test('a limit gives its value at the point', () => {

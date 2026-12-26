@@ -1,0 +1,110 @@
+import assert from 'node:assert/strict'
+import { readdirSync, readFileSync } from 'node:fs'
+import { test } from 'node:test'
+import { parseChangelog } from '../src/changelog.ts'
+import { calculate } from '../src/engine.ts'
+
+const VERSION = '0.237.0-sumeral.1'
+const PACKAGE = '@cortex-js/compute-engine'
+const FORK =
+  'https://github.com/tokensalat/compute-engine/releases/download/v0.237.0-sumeral.1/cortex-js-compute-engine-0.237.0-sumeral.1.tgz'
+
+const read = (path: string): string => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
+
+test('package.json, the lockfile and the installed package use the Compute Engine build with our fixes', () => {
+  assert.equal(JSON.parse(read('package.json')).dependencies[PACKAGE], FORK)
+  const locked = JSON.parse(read('package-lock.json')).packages
+  assert.equal(locked[''].dependencies[PACKAGE], FORK)
+  assert.equal(locked[`node_modules/${PACKAGE}`].version, VERSION)
+  assert.equal(locked[`node_modules/${PACKAGE}`].resolved, FORK)
+  assert.equal(JSON.parse(read(`node_modules/${PACKAGE}/package.json`)).version, VERSION)
+})
+
+test('every workflow runs on Node 26, which Compute Engine needs', () => {
+  const workflows = readdirSync(new URL('../.github/workflows', import.meta.url))
+  for (const name of workflows) {
+    const source = read(`.github/workflows/${name}`)
+    const setups = source.match(/uses:\s*actions\/setup-node@/g) ?? []
+    const versions = [...source.matchAll(/node-version:\s*(\S+)/g)].map((match) => match[1])
+    assert.deepEqual(
+      versions,
+      setups.map(() => '26'),
+      name,
+    )
+  }
+})
+
+test('the changelog says what the upgrade changes', () => {
+  const entries = parseChangelog(read('CHANGELOG.md'))
+  const upgrade = entries.find((entry) => /compute engine/i.test(entry.title))
+  assert.ok(upgrade, 'no changelog entry for the Compute Engine upgrade')
+  const text = upgrade.items.join('\n').replaceAll(' ', '')
+  assert.ok(text.includes(VERSION), VERSION)
+  for (const part of [
+    'x*(pi/2-atan(x))',
+    'integrate(1/sqrt(x^2-1)',
+    '0^0',
+    'sin(x)/cos(x)',
+    'tan(x)',
+    'x*exp(x)=1',
+    'LambertW(1)',
+    '(1+a/x)^x',
+    'e^a',
+    'sqrt(x+sqrt(x))-sqrt(x)',
+    'atan(x)^x',
+  ])
+    assert.ok(text.includes(part), part)
+  assert.ok(entries.some((entry) => entry.pr === 89))
+})
+
+test('a sine of a sine is computed', () => {
+  const numeric = Number(calculate('sin(sin(10))', {}).numeric)
+  assert.ok(Math.abs(numeric - Math.sin(Math.sin(10))) < 1e-9, String(numeric))
+})
+
+test('0/0 shows NaN', () => {
+  const shown = calculate('0/0', {})
+  assert.equal(shown.symbolic, 'NaN')
+  assert.equal(shown.symbolicTex, '\\operatorname{NaN}')
+})
+
+test('solve gives the single roots 1/8 for x^(-1/3)=2 and 1/32 for 1/x^(1/5)=2', () => {
+  assert.equal(calculate('solve(x^(-1/3)=2,x)', {}).symbolic, 'x = 1/8')
+  assert.equal(calculate('solve(1/x^(1/5)=2,x)', {}).symbolic, 'x = 1/32')
+})
+
+test('a rational coefficient beside an unknown function keeps its number form', () => {
+  const shown = calculate('foo(x)+log10(x)/3', {})
+  assert.equal(shown.symbolic, '1/3 * log(x, 10) + foo(x)')
+  assert.ok(!shown.symbolicTex.includes('Rational'), shown.symbolicTex)
+})
+
+test('a complex coefficient beside an unknown function keeps its number form', () => {
+  const shown = calculate('foo(x)+log10(x)*(2+3i)', {})
+  assert.ok(shown.symbolic.includes('(2 + 3i)'), shown.symbolic)
+  assert.ok(shown.symbolic.includes('log(x, 10)'), shown.symbolic)
+  assert.ok(!shown.symbolic.includes('Complex'), shown.symbolic)
+  assert.ok(!shown.symbolicTex.includes('Complex'), shown.symbolicTex)
+})
+
+test('a conditional root shows its condition, not the If head', () => {
+  const shown = calculate('solve(sqrt(x)=a,x)', {})
+  assert.equal(shown.symbolic, 'x = a^2 {0 <= a}')
+  assert.ok(shown.symbolicTex.includes('\\left\\{0\\le a\\right\\}'), shown.symbolicTex)
+  assert.ok(!shown.symbolicTex.includes('If'), shown.symbolicTex)
+})
+
+test('the roots of sin(x)=a keep arcsin(a) and drop the If head', () => {
+  const shown = calculate('solve(sin(x)=a,x)', {})
+  assert.ok(!shown.symbolic.includes('If('), shown.symbolic)
+  assert.ok(!shown.symbolicTex.includes('\\mathrm{If}'), shown.symbolicTex)
+  assert.ok(shown.symbolic.includes('arcsin(a)'), shown.symbolic)
+})
+
+test('a conditional root keeps base-10 logs in its TeX', () => {
+  for (const input of ['solve(sqrt(x)=log10(a),x)', 'solve(sin(x)=log10(a),x)']) {
+    const shown = calculate(input, {})
+    assert.ok(shown.symbolicTex.includes('\\log_{10}'), shown.symbolicTex)
+    assert.ok(!shown.symbolicTex.includes('\\log('), shown.symbolicTex)
+  }
+})
