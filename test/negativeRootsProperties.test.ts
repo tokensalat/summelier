@@ -35,8 +35,8 @@ const members = (symbolic: string): string[] => {
 }
 
 // the number a shown root gives when typed back; a 1x1 matrix gives its sole element
-const typedBack = (text: string): Complex => {
-  let value: unknown = evaluate(text, {})
+const typedBack = (text: string, scope: Record<string, number> = {}): Complex => {
+  let value: unknown = evaluate(text, scope)
   if (value !== null && typeof value === 'object' && 'toArray' in value) {
     const flat = (value as { toArray(): unknown[] }).toArray().flat()
     assert.equal(flat.length, 1, text)
@@ -64,7 +64,7 @@ const assertAllRoots = (input: string, n: number, c: number) => {
   const { symbolic } = calculate(input, {}, false)
   const texts = members(symbolic)
   assert.equal(texts.length, n, `${input} -> ${symbolic}`)
-  const values = texts.map(typedBack)
+  const values = texts.map((text) => typedBack(text))
   values.forEach((value, i) => {
     assert.ok(
       gap(power(value, n), { re: c, im: 0 }) <= TOLERANCE * Math.abs(c),
@@ -78,7 +78,7 @@ const assertAllRoots = (input: string, n: number, c: number) => {
 
 const assertValues = (input: string, expected: readonly Complex[]) => {
   const { symbolic } = calculate(input, {}, false)
-  const values = members(symbolic).map(typedBack)
+  const values = members(symbolic).map((text) => typedBack(text))
   assert.equal(values.length, expected.length, symbolic)
   for (const want of expected)
     assert.ok(
@@ -192,3 +192,48 @@ for (const [n, text, c] of powers)
   test(`x^${n} = ${text} shows ${n} distinct nth roots`, () => {
     assertAllRoots(`x^${n} = ${text}`, n, c)
   })
+
+// outside solve a power of a negative base keeps the principal value math.js gives the typed input
+const assertKeepsValue = (input: string, expected: string) => {
+  const { symbolic } = calculate(input, {}, false)
+  const got = typedBack(symbolic, { x: 1 })
+  const want = typedBack(expected, { x: 1 })
+  assert.ok(
+    gap(got, want) <= TOLERANCE * Math.max(1, Math.hypot(want.re, want.im)),
+    `${input} -> ${symbolic} is ${got.re} + ${got.im}i, not ${want.re} + ${want.im}i`,
+  )
+}
+
+// each command with the value its result has to keep
+const commands: ReadonlyArray<(a: string) => readonly [string, string]> = [
+  (a) => [`diff(x*${a}, x)`, a],
+  (a) => [`expand((x+1)*${a})`, `(x+1)*${a}`],
+  (a) => [`factor(x*${a}+${a})`, `x*${a}+${a}`],
+]
+
+const elsewhere: ReadonlyArray<readonly [string, string]> = [
+  commands[0]('(-3)^(1/3)'),
+  commands[0]('(1-pi)^(2/3)'),
+  ['diff(x^2*(1-pi)^(1/3), x)', '2*x*(1-pi)^(1/3)'],
+  commands[1]('(1-pi)^(1/3)'),
+  commands[2]('(1-pi)^(1/3)'),
+]
+
+for (const [input, expected] of elsewhere)
+  test(`${input} keeps the principal root`, () => {
+    assertKeepsValue(input, expected)
+  })
+
+test('diff, expand and factor keep the principal value of a power of a negative base', () => {
+  fc.assert(
+    fc.property(
+      fc.constantFrom(...commands),
+      fc
+        .integer({ min: 1, max: 4 })
+        .chain((m) => fc.integer({ min: 1, max: 3 * m }).map((k) => `(${k}-${m}*pi)`)),
+      fc.constantFrom('(1/3)', '(2/3)', '(1/5)', '(3/5)'),
+      (command, base, exponent) => assertKeepsValue(...command(`${base}^${exponent}`)),
+    ),
+    { seed: SEED, numRuns: RUNS },
+  )
+})
