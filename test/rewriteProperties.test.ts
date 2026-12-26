@@ -105,6 +105,57 @@ test('simplify keeps the value of a product of polynomials at every sample', () 
   )
 })
 
+// a call of a hyperbolic or reciprocal function, with an inner expression that keeps every sample off its poles;
+// a cube root is left out, as a power of a negative base is complex in math.js
+const SPECIAL_CALL = fc
+  .tuple(
+    fc.constantFrom('sinh', 'cosh', 'tanh', 'sec', 'csc', 'cot', 'asinh'),
+    fc.constantFrom('x', '(x + a)', '(2x + 1)'),
+  )
+  .map(([fn, inner]) => `${fn}(${inner})`)
+
+const specialProduct = fc
+  .tuple(SPECIAL_CALL, SPECIAL_CALL)
+  .map(([left, right]) => `(${left} + 1) * (${right} - a)`)
+
+test('expand keeps the value of a product of hyperbolic and reciprocal calls at every sample', () => {
+  fc.assert(
+    fc.property(specialProduct, (input) => {
+      const { symbolic } = calculate(`expand(${input})`, {})
+      assert.ok(sameValueEverywhere(input, symbolic), `expand(${input}) = ${symbolic}`)
+    }),
+    { seed: SEED, numRuns: RUNS },
+  )
+})
+
+test('factor keeps the value of a product of hyperbolic and reciprocal calls at every sample', () => {
+  fc.assert(
+    fc.property(specialProduct, (input) => {
+      const { symbolic } = calculate(`factor(${input})`, {})
+      assert.ok(sameValueEverywhere(input, symbolic), `factor(${input}) = ${symbolic}`)
+    }),
+    { seed: SEED, numRuns: RUNS },
+  )
+})
+
+test('simplify keeps the value of a product of hyperbolic and reciprocal calls at every sample', () => {
+  fc.assert(
+    fc.property(specialProduct, (input) => {
+      const { symbolic } = calculate(`simplify(${input})`, {})
+      assert.ok(sameValueEverywhere(input, symbolic), `simplify(${input}) = ${symbolic}`)
+    }),
+    { seed: SEED, numRuns: RUNS },
+  )
+})
+
+test('simplify of sec(0) is 1, not a sec call left in place', () => {
+  assert.equal(calculate('simplify(sec(0))', {}).symbolic, '1')
+})
+
+test('simplify of hypot(3, 4) is 5', () => {
+  assert.equal(calculate('simplify(hypot(3, 4))', {}).symbolic, '5')
+})
+
 test('simplify of a complex power is its principal value, as the plain input reads', () => {
   assert.equal(calculate('simplify((-8)^(1/3))', {}).numeric, calculate('(-8)^(1/3)', {}).numeric)
 })

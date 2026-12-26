@@ -138,28 +138,136 @@ test('a limit at a point equals the expression at points a tiny step either side
 
 const valueAtHalf = (symbolic: string) => valueOf(symbolic, { x: 0.5 })
 
-test(
-  'diff of sinh(x) is cosh(x), not a refusal',
-  {
-    todo: 'diff refuses sinh: the radian hyperbolic and reciprocal functions are not mapped to Compute Engine',
-  },
-  () => {
-    const shown = calculate('diff(sinh(x), x)', {}).symbolic
-    assert.ok(agrees(valueAtHalf(shown) ?? NaN, Math.cosh(0.5)), shown)
-  },
+test('diff of sinh(x) is cosh(x), not a refusal', () => {
+  const shown = calculate('diff(sinh(x), x)', {}).symbolic
+  assert.ok(agrees(valueAtHalf(shown) ?? NaN, Math.cosh(0.5)), shown)
+})
+
+test('solve of sinh(x)=1 shows x = asinh(1), not a math.js error', () => {
+  const { roots } = calculate('solve(sinh(x) = 1, x)', {}, false)
+  assert.ok(
+    roots?.some((root) => agrees(root, Math.asinh(1))),
+    `roots ${roots}`,
+  )
+})
+
+// each function with an inner expression that keeps every sample away from its poles
+const HYPERBOLIC_CALLS = fc.tuple(
+  fc.constantFrom('sinh', 'cosh', 'tanh', 'sec', 'csc', 'cot', 'asinh'),
+  fc.constantFrom('x', '2*x', 'x + 1', '0.5*x - 0.3'),
 )
 
-test(
-  'solve of sinh(x)=1 shows x = asinh(1), not a math.js error',
-  { todo: 'sinh is left as a bare name, so solve reports the raw "sinh is not a function" error' },
-  () => {
-    const { roots } = calculate('solve(sinh(x) = 1, x)', {}, false)
-    assert.ok(
-      roots?.some((root) => agrees(root, Math.asinh(1))),
-      `roots ${roots}`,
-    )
-  },
-)
+test('diff of a hyperbolic or reciprocal call agrees with a central difference', () => {
+  fc.assert(
+    fc.property(HYPERBOLIC_CALLS, ([fn, inner]) => {
+      const input = `${fn}(${inner})`
+      const result = resultOf(`diff(${input}, x)`)
+      assert.ok(result, `diff(${input}) is refused`)
+      for (const x of POINTS) {
+        const above = valueOf(input, { ...SCOPE, x: x + STEP })
+        const below = valueOf(input, { ...SCOPE, x: x - STEP })
+        const got = valueOf(result.symbolic, { ...SCOPE, x })
+        if (above === undefined || below === undefined || got === undefined) continue
+        const slope = (above - below) / (2 * STEP)
+        assert.ok(agrees(got, slope), `diff(${input}) = ${result.symbolic} at ${x}`)
+      }
+    }),
+    { seed: SEED, numRuns: RUNS },
+  )
+})
+
+test('diff of cbrt(x) is 1/(3 x^(2/3)) at a positive point', () => {
+  const shown = calculate('diff(cbrt(x), x)', {}).symbolic
+  assert.ok(agrees(valueAtHalf(shown) ?? NaN, 1 / (3 * 0.5 ** (2 / 3))), shown)
+})
+
+// the real cube root is real at a negative point, as its own value is: the shown text must read back the same
+const realAt = (symbolic: string, x: number) => {
+  const value: unknown = evaluate(symbolic, { ...SCOPE, x })
+  return typeof value === 'number' ? value : undefined
+}
+
+test('diff of cbrt(x) reads back as the real 1/(3 cbrt(x)^2) at a negative point', () => {
+  const shown = calculate('diff(cbrt(x), x)', {}).symbolic
+  assert.ok(agrees(realAt(shown, -8) ?? NaN, 1 / 12), shown)
+})
+
+test('integrate of cbrt(x) reads back as a real antiderivative at a negative point', () => {
+  const shown = calculate('integrate(cbrt(x), x)', {}).symbolic
+  const above = realAt(shown, -8 + STEP)
+  const below = realAt(shown, -8 - STEP)
+  assert.ok(above !== undefined && below !== undefined, shown)
+  assert.ok(agrees((above - below) / (2 * STEP), -2), shown)
+})
+
+test('simplify of cbrt(x) reads back as the real cube root at a negative point', () => {
+  const shown = calculate('simplify(cbrt(x))', {}).symbolic
+  assert.ok(agrees(realAt(shown, -8) ?? NaN, -2), shown)
+})
+
+test('expand of a product with cbrt(x) reads back real at a negative point', () => {
+  const shown = calculate('expand((cbrt(x) + 1) * (cbrt(x) - 2))', {}).symbolic
+  assert.ok(agrees(realAt(shown, -8) ?? NaN, (-2 + 1) * (-2 - 2)), shown)
+})
+
+test('diff of cbrt(inner) agrees with a central difference at negative and positive points', () => {
+  fc.assert(
+    fc.property(fc.constantFrom('x', '(2*x + 1)', '(x + a)'), (inner) => {
+      const input = `cbrt(${inner})`
+      const result = resultOf(`diff(${input}, x)`)
+      assert.ok(result, `diff(${input}) is refused`)
+      for (const x of POINTS) {
+        const above = valueOf(input, { ...SCOPE, x: x + STEP })
+        const below = valueOf(input, { ...SCOPE, x: x - STEP })
+        if (above === undefined || below === undefined) continue
+        const got = realAt(result.symbolic, x)
+        assert.ok(
+          got !== undefined && agrees(got, (above - below) / (2 * STEP)),
+          `diff(${input}) = ${result.symbolic} at ${x}`,
+        )
+      }
+    }),
+    { seed: SEED, numRuns: RUNS },
+  )
+})
+
+test('the integral of cosh(x) from 0 to 1 is sinh(1)', () => {
+  assert.ok(agrees(Number(calculate('integrate(cosh(x), x, 0, 1)', {}).numeric), Math.sinh(1)))
+})
+
+test('the limit of sinh(x)/x at 0 is 1', () => {
+  assert.ok(agrees(Number(calculate('limit(sinh(x)/x, x, 0)', {}).numeric), 1))
+})
+
+test('solve of cosh(x)=2 includes x = acosh(2)', () => {
+  const { roots } = calculate('solve(cosh(x) = 2, x)', {}, false)
+  assert.ok(
+    roots?.some((root) => agrees(root, Math.acosh(2))),
+    `roots ${roots}`,
+  )
+})
+
+test('solve of sec(x)=2 in radians includes x = pi/3', () => {
+  const { roots } = calculate('solve(sec(x) = 2, x)', {}, false)
+  assert.ok(
+    roots?.some((root) => agrees(root, Math.PI / 3)),
+    `roots ${roots}`,
+  )
+})
+
+test('solve of cbrt(x)=2 includes x = 8', () => {
+  const { roots } = calculate('solve(cbrt(x) = 2, x)', {}, false)
+  assert.ok(
+    roots?.some((root) => agrees(root, 8)),
+    `roots ${roots}`,
+  )
+})
+
+test('the sec, csc and cot of a degree input read in degrees in degree mode', () => {
+  assert.ok(agrees(Number(calculate('sec(60)', {}, false, 'deg').numeric), 2))
+  assert.ok(agrees(Number(calculate('csc(30)', {}, false, 'deg').numeric), 2))
+  assert.ok(agrees(Number(calculate('cot(45)', {}, false, 'deg').numeric), 1))
+})
 
 test(
   'the definite integral of abs(x) from -1 to 2 is 5/2, not a refusal',

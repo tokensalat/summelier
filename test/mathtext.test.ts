@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { calculate } from '../src/engine.ts'
-import { mathText } from '../src/mathtext.ts'
+import { mathText, withCubeRootsAsCbrt } from '../src/mathtext.ts'
 
 test('a number times a single-letter name joins with nothing', () => {
   assert.equal(mathText(['Multiply', 2, 'x']), '2x')
@@ -19,6 +19,10 @@ test('a product of names is written with *', () => {
 test('a root is written as a power, as math.js reads it', () => {
   assert.equal(mathText(['Root', 2, 3]), '2^(1/3)')
   assert.equal(mathText(['Root', 'x', 3]), 'x^(1/3)')
+})
+
+test('Arsinh is written as asinh, which math.js reads back', () => {
+  assert.equal(mathText(['Arsinh', 'x']), 'asinh(x)')
 })
 
 test('an absolute value is written as abs, which math.js reads back', () => {
@@ -46,4 +50,18 @@ test('a limit that is a root reads back as the same power', () => {
   const { symbolic } = calculate('limit((aa+x)^(1/4), x, 0)', {})
   assert.equal(symbolic, 'aa^(1/4)')
   assert.equal(calculate(symbolic, {}).symbolic, symbolic)
+})
+
+test('a cube root from a cbrt input is written as cbrt, and its powers as cbrt to the power', () => {
+  withCubeRootsAsCbrt(true, () => {
+    assert.equal(mathText(['Root', 'x', 3]), 'cbrt(x)')
+    assert.equal(mathText(['Power', 'x', ['Rational', 4, 3]]), 'cbrt(x)^4')
+    assert.equal(mathText(['Power', 'x', ['Rational', -2, 3]]), 'cbrt(x)^(-2)')
+    assert.equal(mathText(['Power', 'x', ['Rational', 1, 3]]), 'cbrt(x)')
+  })
+})
+
+test('without a cbrt input a cube root stays a power, as math.js reads it', () => {
+  assert.equal(mathText(['Power', 'x', ['Rational', 4, 3]]), 'x^(4/3)')
+  assert.equal(mathText(['Root', 'x', 3]), 'x^(1/3)')
 })
