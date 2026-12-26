@@ -1,0 +1,143 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import fc from 'fast-check'
+import { propertySeed, propertyRuns } from './propertyOptions.ts'
+import { calculate } from '../src/engine.ts'
+import { evaluate } from '../src/math.ts'
+
+// one fixed seed, so every run generates the same equations
+const SEED = propertySeed(20261226)
+const RUNS = propertyRuns(60, process.env, 20)
+const TOLERANCE = 1e-9
+
+interface Complex {
+  readonly re: number
+  readonly im: number
+}
+
+// the members of a shown set 'x in {a, b}', split at the commas outside any bracket
+const members = (symbolic: string): string[] => {
+  const body = /^\w+ in \{(.*)\}$/.exec(symbolic)?.[1]
+  assert.ok(body !== undefined, `not a solution set: ${symbolic}`)
+  const parts: string[] = []
+  let depth = 0
+  let start = 0
+  for (let i = 0; i < body.length; i++) {
+    if ('([{'.includes(body[i])) depth++
+    else if (')]}'.includes(body[i])) depth--
+    else if (body[i] === ',' && depth === 0) {
+      parts.push(body.slice(start, i).trim())
+      start = i + 1
+    }
+  }
+  parts.push(body.slice(start).trim())
+  return parts
+}
+
+// the number a shown root gives when typed back; a 1x1 matrix gives its sole element
+const typedBack = (text: string): Complex => {
+  let value: unknown = evaluate(text, {})
+  if (value !== null && typeof value === 'object' && 'toArray' in value) {
+    const flat = (value as { toArray(): unknown[] }).toArray().flat()
+    assert.equal(flat.length, 1, text)
+    value = flat[0]
+  }
+  if (typeof value === 'number') return { re: value, im: 0 }
+  const { re, im } = value as Complex
+  assert.ok(typeof re === 'number' && typeof im === 'number', `${text} is not a number`)
+  return { re, im }
+}
+
+const gap = (a: Complex, b: Complex) => Math.hypot(a.re - b.re, a.im - b.im)
+
+const power = (z: Complex, n: number): Complex => {
+  let result: Complex = { re: 1, im: 0 }
+  for (let i = 0; i < n; i++)
+    result = {
+      re: result.re * z.re - result.im * z.im,
+      im: result.re * z.im + result.im * z.re,
+    }
+  return result
+}
+
+const assertAllRoots = (input: string, n: number, c: number) => {
+  const { symbolic } = calculate(input, {}, false)
+  const texts = members(symbolic)
+  assert.equal(texts.length, n, `${input} -> ${symbolic}`)
+  const values = texts.map(typedBack)
+  values.forEach((value, i) => {
+    assert.ok(
+      gap(power(value, n), { re: c, im: 0 }) <= TOLERANCE * Math.abs(c),
+      `${input}: ${texts[i]} is not a root of ${c}`,
+    )
+    values.slice(i + 1).forEach((other, j) => {
+      assert.ok(gap(value, other) > 1e-6, `${input}: ${texts[i]} equals ${texts[i + 1 + j]}`)
+    })
+  })
+}
+
+const assertValues = (input: string, expected: readonly Complex[]) => {
+  const { symbolic } = calculate(input, {}, false)
+  const values = members(symbolic).map(typedBack)
+  assert.equal(values.length, expected.length, symbolic)
+  for (const want of expected)
+    assert.ok(
+      values.some((got) => gap(got, want) <= TOLERANCE),
+      `${input} -> ${symbolic} lacks ${want.re} + ${want.im}i`,
+    )
+}
+
+test('x^3 = [-3] shows the three cube roots of -3', () => {
+  assertValues('x^3 = [-3]', [
+    { re: -(3 ** (1 / 3)), im: 0 },
+    { re: 0.7211247851537, im: 1.2490247664834 },
+    { re: 0.7211247851537, im: -1.2490247664834 },
+  ])
+})
+
+test('sqrt(1) = pi + aa^3 shows the three cube roots of 1 - pi', () => {
+  assertValues('sqrt(1) = pi + aa^3', [
+    { re: -1.2889783497123, im: 0 },
+    { re: 0.64448917485617, im: 1.116287995779 },
+    { re: 0.64448917485617, im: -1.116287995779 },
+  ])
+})
+
+// a negative right side: a literal, a 1x1 matrix, or symbolic as k - m*pi with k < 3m
+const literal = fc.integer({ min: 1, max: 40 }).map((k) => ({ text: `-${k}`, c: -k }))
+const matrix = fc.integer({ min: 1, max: 40 }).map((k) => ({ text: `[-${k}]`, c: -k }))
+const symbolic = fc.integer({ min: 1, max: 4 }).chain((m) =>
+  fc.integer({ min: 1, max: 3 * m }).map((k) => ({
+    text: `${k}-${m}*pi`,
+    c: k - m * Math.PI,
+  })),
+)
+
+test('x^n = c with a negative c shows n distinct nth roots of c', () => {
+  fc.assert(
+    fc.property(
+      fc.integer({ min: 3, max: 7 }),
+      fc.oneof(literal, matrix, symbolic),
+      (n, { text, c }) => assertAllRoots(`x^${n} = ${text}`, n, c),
+    ),
+    {
+      seed: SEED,
+      numRuns: RUNS,
+      examples: [
+        [5, { text: '[-3]', c: -3 }],
+        [5, { text: '1-1*pi', c: 1 - Math.PI }],
+        [7, { text: '[-2]', c: -2 }],
+      ],
+    },
+  )
+})
+
+test('forms that were already right stay right', () => {
+  assertAllRoots('x^3 = -3', 3, -3)
+  assertAllRoots('x^3 = [3]', 3, 3)
+  assertAllRoots('x^3 = [-8]', 3, -8)
+  assertAllRoots('x^3 = -pi', 3, -Math.PI)
+  assertAllRoots('x^3 = 8', 3, 8)
+  assertAllRoots('x^4 = [16]', 4, 16)
+  assertAllRoots('x^5 = pi', 5, Math.PI)
+})
