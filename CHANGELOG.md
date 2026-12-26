@@ -1,4 +1,4 @@
-## Uppercase base prefixes read as lowercase
+## Uppercase base prefixes read as lowercase (#92)
 
 - `0XFF` shows `255`, `0O17` shows `15` and `0B101` shows `5`, the same as their lowercase forms, also in expressions, definitions, equations, matrices, calls and typed graph curves (`x+0XF` plots `x+15`).
 - A bad uppercase prefix gives the same error with a hint as the lowercase one, where `0XG` and `0X` gave `0` before.
