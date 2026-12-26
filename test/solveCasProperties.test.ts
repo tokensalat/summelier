@@ -75,24 +75,18 @@ test(
   },
 )
 
-test(
-  'the parametric roots of x^2+bx=0 include 0 at a negative b',
-  {
-    todo: 'the symbolic root formula uses sqrt(b^2), which is b, not -b, for a negative b, so 0 drops out',
-  },
-  () => {
-    const { symbolic } = calculate('solve(x^2 + b*x = 0, x)', {})
-    const roots = symbolic
-      .replace(/^x\s*in\s*\{/, '')
-      .replace(/\}$/, '')
-      .split(', ')
-    const values = roots.map((text) => valueOf(text, { b: -1.3 }))
-    assert.ok(
-      values.some((value) => value !== undefined && Math.abs(value) < TOLERANCE),
-      `${symbolic} at b = -1.3 gives ${values}`,
-    )
-  },
-)
+test('the parametric roots of x^2+bx=0 include 0 at a negative b', () => {
+  const { symbolic } = calculate('solve(x^2 + b*x = 0, x)', {})
+  const roots = symbolic
+    .replace(/^x\s*in\s*\{/, '')
+    .replace(/\}$/, '')
+    .split(', ')
+  const values = roots.map((text) => valueOf(text, { b: -1.3 }))
+  assert.ok(
+    values.some((value) => value !== undefined && Math.abs(value) < TOLERANCE),
+    `${symbolic} at b = -1.3 gives ${values}`,
+  )
+})
 
 test(
   'an exponential equation with one base, 2^x+2^(x+1)=12, shows x = 2',

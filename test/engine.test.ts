@@ -2417,3 +2417,25 @@ test('an equation with no unknown compares fractions exactly', () => {
 test('a text argument to fraction is refused and stores nothing', () => {
   assert.ok(resultOf('x+fraction("1/3")=1', true).error)
 })
+
+test('log10 of a free variable keeps base 10 in its symbolic text', () => {
+  const { symbolic } = calculate('log10(x)+1', {})
+  assert.equal(evaluate(symbolic, { x: 100 }), 3)
+})
+
+test('log10 of a free variable keeps base 10 in its TeX', () => {
+  assert.ok(calculate('log10(x)', {}).symbolicTex.includes('\\log_{10}'))
+})
+
+test('the antiderivative of x*log10(x) keeps base 10 in its symbolic text and its TeX', () => {
+  const { symbolic, symbolicTex } = calculate('integrate(x*log10(x),x)', {})
+  const slope = (evaluate(symbolic, { x: 2.0001 }) - evaluate(symbolic, { x: 1.9999 })) / 0.0002
+  assert.ok(Math.abs(slope - 2 * Math.log10(2)) < 1e-6, symbolic)
+  assert.ok(symbolicTex.includes('\\log_{10}'), symbolicTex)
+})
+
+test('20*log10(P/P0) keeps base 10 in its symbolic text and its TeX', () => {
+  const { symbolic, symbolicTex } = calculate('20*log10(P/P0)', {})
+  assert.equal(evaluate(symbolic, { P: 100, P0: 1 }), 40)
+  assert.ok(symbolicTex.includes('\\log_{10}'), symbolicTex)
+})

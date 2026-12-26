@@ -75,15 +75,11 @@ test('factor keeps the value of a product of polynomials at every sample', () =>
 
 // The bugs below are minimal inputs that fail today; each is a todo test until it is fixed.
 
-test(
-  'factor splits x^2+(a+1)x+a into two factors',
-  { todo: 'factor leaves a quadratic with a parameter in its x coefficient unfactored' },
-  () => {
-    const { symbolic } = calculate('factor(x^2+(a+1)*x+a)', {})
-    assert.ok(sameValueEverywhere('x^2+(a+1)*x+a', symbolic), symbolic)
-    assert.match(symbolic, /^\(.*\)\s*\*\s*\(.*\)$/, symbolic)
-  },
-)
+test('factor splits x^2+(a+1)x+a into two factors', () => {
+  const { symbolic } = calculate('factor(x^2+(a+1)*x+a)', {})
+  assert.ok(sameValueEverywhere('x^2+(a+1)*x+a', symbolic), symbolic)
+  assert.match(symbolic, /^\(.*\)\s*\*\s*\(.*\)$/, symbolic)
+})
 
 test(
   'simplify of a number is that number, not the function name around it',

@@ -75,15 +75,9 @@ test(
   },
 )
 
-test(
-  'a sine of a cosine is computed, not an internal error',
-  {
-    todo: 'nested trig such as sin(cos(2)) overflows the call stack',
-  },
-  () => {
-    assert.ok(agrees(Number(numericOf('sin(cos(2))')), Math.sin(Math.cos(2))))
-  },
-)
+test('a sine of a cosine is computed, not an internal error', () => {
+  assert.ok(agrees(Number(numericOf('sin(cos(2))')), Math.sin(Math.cos(2))))
+})
 
 test(
   'an inverse cosine of 2 in degree mode shows no internal function name',

@@ -21,6 +21,11 @@ test('a root is written as a power, as math.js reads it', () => {
   assert.equal(mathText(['Root', 'x', 3]), 'x^(1/3)')
 })
 
+test('a one-argument Log is base 10, so it is written with base 10', () => {
+  assert.equal(mathText(['Log', 'x']), 'log(x, 10)')
+  assert.equal(mathText(['Log', 'x', 2]), 'log(x, 2)')
+})
+
 test('an absolute value is written as abs, which math.js reads back', () => {
   assert.equal(mathText(['Abs', 'foo']), 'abs(foo)')
 })

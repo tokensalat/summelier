@@ -855,13 +855,12 @@ function rootsOf(l: MathNode, r: MathNode, v: string): Expression[] | undefined 
       isRootList(found) &&
       found.every((root) => root.unknowns.every((name) => parameters.includes(name)))
     ) {
-      // a parameter that makes a root a pole, or a non-solution, drops it for every value it takes;
-      // 0 is tried too, as the root -a of (x^2-a^2)/(x-a) is a pole only at a = 0
+      // a parameter that makes a root a pole, or a non-solution, drops it for every value it takes
       const kept = found.filter(
         (root) =>
           !isArbitraryRoot(root) &&
           !refutedAt(l, r, v, root) &&
-          [0, ...PARAMETER_VALUES].every((value) =>
+          PARAMETER_VALUES.every((value) =>
             parameters.every((p) => !refutedAt(l, r, v, root, { [p]: value })),
           ),
       )
@@ -1754,9 +1753,11 @@ const hasNameProduct = (text: string): boolean => {
 }
 
 // Compute Engine's own latex is kept unless it glues names, writes \times or a root to a power, or fails KaTeX
+// Compute Engine writes a base-10 log of one argument as a plain \log, so that latex drops its base
 const needsTextTex = (exact: Exact): boolean =>
   !parsesTex(exact.latex) ||
   exact.latex.includes('\\times') ||
+  exact.latex.includes('\\log(') ||
   hasRootPower(exact.latex) ||
   hasNameProduct(exact.symbolic) ||
   hasUnreadableName(exact.symbolic)
