@@ -25,7 +25,7 @@ jobs:
       - uses: actions/checkout@v6 # v4/v5 can't fetch SHA-256 repositories
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 26
           cache: npm
       - run: npm ci --ignore-scripts
       - name: Pick the seed

@@ -1,3 +1,17 @@
+## Factor, solve and limit results from the newer engine (#TBD)
+
+- `factor` factors more: `factor(x^2+(a+1)*x+a)` shows `(a + x) * (x + 1)`, where it showed the input unchanged, and `factor(a*b+a+b+1)` shows `(a + 1) * (b + 1)`.
+- `solve(x^2+a*x=0,x)` gives both roots for every sign of `a`, written with a square root: `1/2 * (-a + sqrt(a^2))` and `1/2 * (-a - sqrt(a^2))`. For a negative `a` it gave only `-a` twice, so the root 0 was missing.
+- `solve((x^2-a^2)/(x-a)=0,x)` shows `x = -a`, where it said "Can't solve for x". `-a` is a solution for every `a` except 0, where the equation has no value.
+- `limit((1+x)^(1/x),x,0)` shows `e`, where it said "Can't find the limit". `limit(tan(x)/x,x,Infinity)` now says "Can't find the limit", where it showed 0, since that limit does not exist.
+- `limit(sqrt(x^2+x)-x,x,Infinity)` still shows `1/2`, but takes 0.6 to 4 seconds on a busy machine, where it took 20 to 120 milliseconds. A limit at infinity may run up to 6 seconds before it is refused.
+- Three results that master gave are refused now, and are still open: `solve(x^(-1/3)=2,x)` and `solve(1/x^(1/5)=2,x)` say "Can't solve for x", where they gave 1/8 and 1/32; `limit(x*(pi/2-atan(x)),x,Infinity)` says "Can't find the limit", where it gave 1.
+- `sin(cos(2))` no longer fails with "Maximum call stack size exceeded". It shows `sin(cos(2))`, with the numeric value -0.40423915385227.
+- `log10(x)` shows `log(x, 10)`, where it showed `log(x)`, and its TeX has `\log_{10}`. Base 10 is kept in `f(x)=log10(x)+1`, `integrate(x*log10(x),x)` and `20*log10(P/P0)`.
+- `0/0` shows `NaN`, where it showed `Indeterminate`, and its TeX is `\operatorname{NaN}`.
+- `integrate(1/sqrt(x^2-1), x)` now shows `log(x + sqrt(x^2 - 1))`, which math.js reads back and which differs from `acosh(x)` by a constant for x > 1, where it showed `acosh(x)`.
+- An equation with one complex root, such as `x*2 = sqrt(3)*i`, now stores `x` for later input, where it did not before.
+
 ## Matrix solution sets read back exactly (#89)
 
 - A solution set of matrices or vectors typed back keeps its roots: `x^2 = [2, 3; 5, 7]` keeps `sqrt(2)`, where it showed 1.4142135623731.
