@@ -82,3 +82,16 @@ test('text that is not an uppercase prefix reads as before', () => {
   }
   assert.equal(calculate('0xff # 0XFF', {}).numeric, '255')
 })
+
+test('an uppercase prefix is not read after an exponent sign or in a name', () => {
+  assert.equal(calculate('1e-0X', { X: '4', x: '9' }).numeric, '4')
+  assert.equal(calculate('1.e-0X', { X: '4', x: '9' }).numeric, '4')
+  assert.equal(calculate('.5e-0X', { X: '4', x: '9' }).numeric, '2')
+  assert.equal(calculate('1e+0B1', { B1: '7', b1: '200' }).numeric, '7')
+  assert.equal(calculate('1e-0XF', { XF: '3', xF: '100' }).numeric, '3')
+  assert.equal(calculate('a$0XF', {}).symbolic, 'a$0XF')
+  assert.equal(calculate('$0XF', {}).symbolic, '$0XF')
+  assert.equal(calculate('0x1E-0XF', {}).numeric, '15')
+  assert.equal(calculate('0X1E-0XF', {}).numeric, '15')
+  assert.equal(calculate('a1e-0XF', { a1e: '20' }).numeric, '5')
+})
