@@ -275,6 +275,45 @@ test('a negative difference with a math.js call shows every root', () => {
   assertAllRoots('x^3 = 1-cbrt(5)', 3, 1 - Math.cbrt(5))
 })
 
+// calls that are negative as typed, with no minus in front of them
+const negativeCalls: readonly string[] = [
+  'cbrt(-2)',
+  'nthRoot(-2,3)',
+  'log2(0.3)',
+  'erf(-0.5)',
+  'gamma(-0.5)',
+  'expm1(-1)',
+  'atan2(-1,1)',
+  'cube(-2)',
+  'zeta(-1.5)',
+]
+
+// products and quotients of math.js calls with other factors, all negative
+const products: readonly string[] = [
+  'sin(4)*cbrt(2)',
+  'sin(4)*gamma(3)/pi',
+  '-cbrt(2)*1.5',
+  '-1.5*erf(2)',
+]
+
+for (const side of [...negativeCalls, ...products])
+  test(`x^n = ${side} shows n distinct nth roots for odd n`, () => {
+    const c = typedBack(side).re
+    assert.ok(c < 0, side)
+    for (const n of [3, 5, 7]) assertAllRoots(`x^${n} = ${side}`, n, c)
+  })
+
+// math.js reads these as real, so a result must not turn them into the principal root
+test('diff, expand and factor never turn a real odd root into a complex one', () => {
+  for (const command of commands)
+    for (const call of ['cbrt(-2)', 'nthRoot(-2,3)'])
+      try {
+        assertKeepsValue(...command(call))
+      } catch (error) {
+        assert.match((error as Error).message, /^Can't /)
+      }
+})
+
 // these commands may refuse a name they do not know, but what they do show keeps the value
 test('diff, expand and factor keep the principal value with a math.js call', () => {
   for (const command of commands)
