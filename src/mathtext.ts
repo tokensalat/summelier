@@ -60,7 +60,8 @@ export const DIGITS_HEAD = 'SumeralDigits'
 
 function digitsOf(num: unknown): Piece | undefined {
   if (typeof num !== 'string' || !DIGITS.test(num)) return undefined
-  return { text: num, binds: num.startsWith('-') ? NEGATIVE : ATOM }
+  const text = num.replace(/\.0$/, '')
+  return { text, binds: text.startsWith('-') ? NEGATIVE : ATOM }
 }
 
 // a positive integer before a letter, a bracket or a function call reads as 2x, 2(x), 2sin(x); a word does not

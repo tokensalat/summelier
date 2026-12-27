@@ -375,3 +375,18 @@ for (const side of ['nthRoot(-2,2.5)', 'nthRoot(-2,5/2)', 'nthRoot(-2,1.5)', 'ga
     }
     assert.equal(shown.replaceAll(' ', ''), `x=-1+${side}`)
   })
+
+// a parameter leaves the branch of one root open, so none of the set may be rewritten to the real root
+for (const input of ['x^3=-2a', 'a*x^3=-2', 'x^3+3a=0', 'a*x^5=-3', 'x^3=-3a^2', 'a^2*x^3+4=0'])
+  test(`solve(${input}, x) shows distinct roots for a positive parameter`, () => {
+    const { symbolic } = calculate(`solve(${input}, x)`, {}, false)
+    const values = members(symbolic).map((text) => typedBack(text, { a: 2 }))
+    values.forEach((value, i) => {
+      for (const other of values.slice(i + 1))
+        assert.ok(gap(value, other) > 1e-6, `${input}: ${symbolic}`)
+    })
+  })
+
+test('a large whole root has no trailing .0', () => {
+  assert.equal(calculate('x^2 = 1e20', {}, false).symbolic, 'x in {10000000000, -10000000000}')
+})

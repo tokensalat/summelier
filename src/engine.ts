@@ -1131,7 +1131,9 @@ function solutionFor(
       `This equation can't be solved for ${v}. Try a simpler form, e.g. x^2 = 4 or 2x+1 = 7.`,
     )
   const shown = roots.map((root) => foldedExpression(roundedRoot(root)))
-  const texts = shown.map((root) => rootText(root))
+  // a parameter leaves some root's branch open, and a set must not mix the real and the principal one
+  const write = shown.some((root) => root.unknowns.length) ? symbolicText : rootText
+  const texts = shown.map((root) => write(root))
   const tex = shown.map((root, i) =>
     symbolicTexOf({ symbolic: texts[i], latex: conditionalLatex(root), numeric: '' }),
   )
@@ -1145,7 +1147,7 @@ function solutionFor(
         // a single root can also be stored as the unknown's value, with every digit it has
         define:
           store && storable(l, r, v, roots[0])
-            ? { name: v, expr: str(parse(rootText(roots[0]))) }
+            ? { name: v, expr: str(parse(write(roots[0]))) }
             : undefined,
         symbolic: `${v} = ${texts[0]}`,
         symbolicTex: `${v} = ${tex[0]}`,
