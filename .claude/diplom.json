@@ -1,0 +1,11 @@
+{
+  "risky_paths": [
+    "src/engine.ts",
+    "src/cas.ts",
+    "src/math.ts",
+    "src/mathjson.ts",
+    "src/recall.ts",
+    "src/stores/",
+    "package.json"
+  ]
+}
