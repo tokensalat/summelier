@@ -1,6 +1,7 @@
 import { ComputeEngine, type MathJsonExpression } from '@cortex-js/compute-engine'
 import {
   ConstantNode,
+  evaluate,
   FunctionNode as CallNode,
   isArrayNode,
   isConstantNode,
@@ -207,6 +208,18 @@ function solverCall(name: string, args: MathNode[]): MathNode | undefined {
   }
 }
 
+// a call math.js rejects or overflows on stays as written, so solving refuses it
+function hasFiniteValue(node: MathNode): boolean {
+  try {
+    const value: unknown = evaluate(node.toString())
+    if (typeof value === 'number') return Number.isFinite(value)
+    const { re, im } = value as { re?: unknown; im?: unknown }
+    return Number.isFinite(re) && Number.isFinite(im)
+  } catch {
+    return false
+  }
+}
+
 // a call whose arguments name no variable: its value is a constant, so Compute Engine can read it exactly
 const hasVariable = (node: MathNode): boolean => {
   let found = false
@@ -224,7 +237,7 @@ function lowerSolverCalls(node: MathNode): MathNode {
   return node.transform((n) => {
     if (!isFunctionNode(n) || !isSymbolNode(n.fn)) return n
     const args = n.args.map(lowerSolverCalls)
-    if (args.some(hasVariable)) return n
+    if (args.some(hasVariable) || !hasFiniteValue(n)) return n
     return solverCall(n.fn.name, args) ?? n
   })
 }

@@ -354,3 +354,24 @@ for (const [n, side, c, angle = 'rad'] of trigSides)
         assert.ok(gap(value, other) > 1e-6, `${input}: ${texts[i]} is shown twice`)
     })
   })
+
+// values past 2^53, which Compute Engine gives as a number object
+for (const side of ['-gamma(20)', 'gamma(20)', '[-gamma(20)]', '-gamma(25)/pi', '-zeta(30)'])
+  test(`x^3 = ${side} shows roots that can be typed back`, () => {
+    const c = typedBack(side).re
+    assertAllRoots(`x^3 = ${side}`, 3, c)
+  })
+
+// math.js gives no finite number for these calls, so they must never turn into a value: solving
+// refuses them, or echoes them unevaluated after some earlier inputs (sum-afi)
+for (const side of ['nthRoot(-2,2.5)', 'nthRoot(-2,5/2)', 'nthRoot(-2,1.5)', 'gamma(200)'])
+  test(`x+1 = ${side} gives no value for the call`, () => {
+    let shown: string
+    try {
+      shown = calculate(`x+1 = ${side}`, {}, false).symbolic
+    } catch (error) {
+      assert.match((error as Error).message, /^Can't /)
+      return
+    }
+    assert.equal(shown.replaceAll(' ', ''), `x=-1+${side}`)
+  })

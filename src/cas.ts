@@ -9,7 +9,7 @@ import {
   roundNumber,
 } from './math.ts'
 import type { MathNode } from 'mathjs'
-import { isEvaluable, mathText, unquoteNames } from './mathtext.ts'
+import { DIGITS_HEAD, isEvaluable, mathText, unquoteNames } from './mathtext.ts'
 import { integral } from './quadrature.ts'
 import { ReservedNameError, toMathJson } from './mathjson.ts'
 
@@ -549,12 +549,25 @@ function realRootsWritten(json: MathJsonExpression): MathJsonExpression {
   return mapped.every((arg, i) => arg === args[i]) ? json : [head, ...mapped]
 }
 
+/** `json` with each number past a double's range marked, so that a root is written with its digits. */
+function digitsMarked(json: MathJsonExpression): MathJsonExpression {
+  if (Array.isArray(json)) {
+    const [head, ...args] = json as unknown as [string, ...MathJsonExpression[]]
+    return [head, ...args.map(digitsMarked)]
+  }
+  const num = typeof json === 'object' ? (json as { num?: unknown }).num : undefined
+  return typeof num === 'string' ? [DIGITS_HEAD, num] : json
+}
+
 /** The magnitude of a negative base: a number or a sum is negated term by term, so the text reads as a plain value. */
 function negatedBase(base: MathJsonExpression): MathJsonExpression {
   if (typeof base === 'number') return -base
   if (!Array.isArray(base)) return ['Negate', base]
   if (base[0] === 'Negate' && base.length === 2) return base[1]
-  if (base[0] === 'Add') return ['Add', ...base.slice(1).map(negatedBase)]
+  if (base[0] === 'Add') {
+    const [, ...terms] = base as unknown as [string, ...MathJsonExpression[]]
+    return ['Add', ...terms.map(negatedBase)]
+  }
   return ['Negate', base]
 }
 
@@ -618,7 +631,7 @@ function textOf(value: Expression, realRoots: boolean): string {
   const shown = foldedExpression(value)
   const json = shown.json
   if (typeof json === 'string' && Object.hasOwn(INFINITY_TEXT, json)) return INFINITY_TEXT[json]
-  const text = mathText(realRoots ? realRootsWritten(json) : json)
+  const text = mathText(realRoots ? digitsMarked(realRootsWritten(json)) : json)
   if (text !== undefined && isEvaluable(text)) return text
   return unquoteNames(conditionalWriting(withBaseTenLogs(json), false))
 }
