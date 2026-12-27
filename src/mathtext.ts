@@ -53,6 +53,17 @@ function numberOf(value: number): Piece | undefined {
   return { text: String(value), binds: value < 0 ? NEGATIVE : ATOM }
 }
 
+// Compute Engine gives a number past a double's exact range as its digits; only a root asks for them
+const DIGITS = /^-?\d+(\.\d+)?(e[+-]?\d+)?$/
+
+export const DIGITS_HEAD = 'SumeralDigits'
+
+function digitsOf(num: unknown): Piece | undefined {
+  if (typeof num !== 'string' || !DIGITS.test(num)) return undefined
+  const text = num.replace(/\.0$/, '')
+  return { text, binds: text.startsWith('-') ? NEGATIVE : ATOM }
+}
+
 // a positive integer before a letter, a bracket or a function call reads as 2x, 2(x), 2sin(x); a word does not
 const JOINED_BY_NUMBER = /^(?:[A-Za-z](?![A-Za-z])|[A-Za-z]+\(|\()/
 
@@ -165,8 +176,11 @@ function operatorOf(head: string, args: readonly unknown[]): Piece | undefined {
       return inner !== undefined ? { text: `-${inner}`, binds: NEGATIVE } : undefined
     }
     case 'Rational': {
-      return typeof a === 'number' && typeof b === 'number'
-        ? { text: `${a}/${b}`, binds: PRODUCT }
+      const [top, bottom] = [a, b].map((part) =>
+        typeof part === 'number' ? String(part) : pieceOf(part)?.text,
+      )
+      return top !== undefined && bottom !== undefined
+        ? { text: `${top}/${bottom}`, binds: PRODUCT }
         : undefined
     }
   }
@@ -179,6 +193,7 @@ function pieceOf(json: unknown): Piece | undefined {
   if (typeof json === 'string') return symbolOf(json)
   if (!Array.isArray(json) || typeof json[0] !== 'string') return undefined
   const [head, ...args] = json
+  if (head === DIGITS_HEAD) return digitsOf(args[0])
   return operatorOf(head, args) ?? functionCall(head, args)
 }
 

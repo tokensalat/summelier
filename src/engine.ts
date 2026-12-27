@@ -65,6 +65,7 @@ import {
   roundedRoot,
   conditionalLatex,
   symbolicText,
+  rootText,
   findCalls,
   integrate,
   limit,
@@ -92,6 +93,7 @@ import {
   NO_BOUND,
   ReservedNameError,
   toMathJson,
+  toSolverMathJson,
   type Bound,
 } from './mathjson.ts'
 import { markRadianHeads, typeset, type Names } from './typeset.ts'
@@ -570,7 +572,17 @@ const unknownNamesOf = (node: MathNode, bound: Bound): Names =>
 
 /** The symbolic form Compute Engine gives `node`, with `bound` names kept as plain symbols and unquoted. */
 function symbolicOf(node: MathNode, bound: Bound) {
-  const shown = foldedExpression(box(node, bound).simplify())
+  const boxed = box(node, bound)
+  // shortcut: Compute Engine's simplify overflows the stack on some complex roots, so show the unsimplified form; upgrade when Compute Engine fixes simplify
+  const simplified = (() => {
+    try {
+      return boxed.simplify()
+    } catch (error) {
+      if (error instanceof RangeError) return boxed
+      throw error
+    }
+  })()
+  const shown = foldedExpression(simplified)
   const symbolic = symbolicText(shown)
   const exact = { symbolic, latex: shown.latex, numeric: '' }
   return { symbolic, symbolicTex: symbolicTexOf(exact, unknownNamesOf(node, bound)) }
@@ -949,7 +961,7 @@ function rootsOf(l: MathNode, r: MathNode, v: string): Expression[] | undefined 
   try {
     const parameters = unknowns(l, r).filter((name) => name !== v)
     const found = ce
-      .expr(['Equal', toMathJson(l), toMathJson(r)], { form: 'raw' })
+      .expr(['Equal', toSolverMathJson(l), toSolverMathJson(r)], { form: 'raw' })
       .canonical.solve(v)
     if (
       isRootList(found) &&
@@ -1119,7 +1131,9 @@ function solutionFor(
       `This equation can't be solved for ${v}. Try a simpler form, e.g. x^2 = 4 or 2x+1 = 7.`,
     )
   const shown = roots.map((root) => foldedExpression(roundedRoot(root)))
-  const texts = shown.map(symbolicText)
+  // a parameter leaves some root's branch open, and a set must not mix the real and the principal one
+  const write = shown.some((root) => root.unknowns.length) ? symbolicText : rootText
+  const texts = shown.map((root) => write(root))
   const tex = shown.map((root, i) =>
     symbolicTexOf({ symbolic: texts[i], latex: conditionalLatex(root), numeric: '' }),
   )
@@ -1133,7 +1147,7 @@ function solutionFor(
         // a single root can also be stored as the unknown's value, with every digit it has
         define:
           store && storable(l, r, v, roots[0])
-            ? { name: v, expr: str(parse(symbolicText(roots[0]))) }
+            ? { name: v, expr: str(parse(write(roots[0]))) }
             : undefined,
         symbolic: `${v} = ${texts[0]}`,
         symbolicTex: `${v} = ${tex[0]}`,

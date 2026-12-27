@@ -1,6 +1,7 @@
 import { ComputeEngine, type Expression, type MathJsonExpression } from '@cortex-js/compute-engine'
 import {
   isConstantNode,
+  evaluate,
   isOperatorNode,
   isSymbolNode,
   numberText,
@@ -8,7 +9,7 @@ import {
   roundNumber,
 } from './math.ts'
 import type { MathNode } from 'mathjs'
-import { isEvaluable, mathText, unquoteNames } from './mathtext.ts'
+import { DIGITS_HEAD, isEvaluable, mathText, unquoteNames } from './mathtext.ts'
 import { integral } from './quadrature.ts'
 import { ReservedNameError, toMathJson } from './mathjson.ts'
 
@@ -535,14 +536,102 @@ export function roundedRoot(root: Expression): Expression {
 }
 
 /**
+ * `json` with each real odd root or power of a negative number written with the magnitude of its base and its sign
+ * outside. math.js reads a negative base as the principal complex root, so the text would name another root. This
+ * works on the JSON only: Compute Engine folds such a sign back into the root when it canonicalizes again.
+ */
+function realRootsWritten(json: MathJsonExpression): MathJsonExpression {
+  if (!Array.isArray(json)) return json
+  const [head, ...args] = json as [string, ...MathJsonExpression[]]
+  const mapped = args.map(realRootsWritten)
+  const real = realOddPower(head, mapped)
+  if (real !== undefined) return real
+  return mapped.every((arg, i) => arg === args[i]) ? json : [head, ...mapped]
+}
+
+/** `json` with each number past a double's range marked, so that a root is written with its digits. */
+function digitsMarked(json: MathJsonExpression): MathJsonExpression {
+  if (Array.isArray(json)) {
+    const [head, ...args] = json as unknown as [string, ...MathJsonExpression[]]
+    return [head, ...args.map(digitsMarked)]
+  }
+  const num = typeof json === 'object' ? (json as { num?: unknown }).num : undefined
+  return typeof num === 'string' ? [DIGITS_HEAD, num] : json
+}
+
+/** The magnitude of a negative base: a number or a sum is negated term by term, so the text reads as a plain value. */
+function negatedBase(base: MathJsonExpression): MathJsonExpression {
+  if (typeof base === 'number') return -base
+  if (!Array.isArray(base)) return ['Negate', base]
+  if (base[0] === 'Negate' && base.length === 2) return base[1]
+  if (base[0] === 'Add') {
+    const [, ...terms] = base as unknown as [string, ...MathJsonExpression[]]
+    return ['Add', ...terms.map(negatedBase)]
+  }
+  return ['Negate', base]
+}
+
+/** The real value of Root(b, n) or Power(b, p/q) for a negative b and odd n or q, with the magnitude of b written. */
+function realOddPower(head: string, args: MathJsonExpression[]): MathJsonExpression | undefined {
+  if (args.length !== 2) return undefined
+  const [base, index] = args
+  if (head === 'Root' && isOddIndex(index) && isNegativeReal(base))
+    return ['Negate', ['Root', negatedBase(base), index]]
+  if (head === 'Power' && isOddRational(index) && isNegativeReal(base)) {
+    const [, p, q] = index as ['Rational', number, number]
+    const power: MathJsonExpression = ['Power', negatedBase(base), ['Rational', p, q]]
+    // (b^(1/q))^p with b^(1/q) = -(-b)^(1/q): the sign is minus for an odd p
+    return p % 2 === 0 ? power : ['Negate', power]
+  }
+  return undefined
+}
+
+const isOddIndex = (index: MathJsonExpression): boolean =>
+  typeof index === 'number' && Number.isInteger(index) && index > 0 && index % 2 === 1
+
+const isOddRational = (index: MathJsonExpression): boolean =>
+  Array.isArray(index) &&
+  index.length === 3 &&
+  index[0] === 'Rational' &&
+  Number.isInteger(index[1]) &&
+  isOddIndex(index[2])
+
+const isNegativeReal = (base: MathJsonExpression): boolean => {
+  const { re, im } = engine.expr(base).N()
+  if (!Number.isNaN(re)) return im === 0 && re < 0
+  return isNegativeByMathJs(base)
+}
+
+/** The sign of a base Compute Engine cannot evaluate, read from its math.js text; false when math.js cannot either. */
+function isNegativeByMathJs(base: MathJsonExpression): boolean {
+  const text = mathText(base)
+  if (text === undefined) return false
+  try {
+    const value = evaluate(text)
+    return typeof value === 'number' && value < 0
+  } catch {
+    return false
+  }
+}
+
+/**
  * The result as math.js writes it, when math.js can evaluate that text; Compute Engine's own text,
  * with its quotes on unknown names taken off, when it cannot.
  */
 export function symbolicText(value: Expression): string {
+  return textOf(value, false)
+}
+
+/** The text of a root of an equation, with each real odd root of a negative number written as its real value. */
+export function rootText(root: Expression): string {
+  return textOf(root, true)
+}
+
+function textOf(value: Expression, realRoots: boolean): string {
   const shown = foldedExpression(value)
   const json = shown.json
   if (typeof json === 'string' && Object.hasOwn(INFINITY_TEXT, json)) return INFINITY_TEXT[json]
-  const text = mathText(json)
+  const text = mathText(realRoots ? digitsMarked(realRootsWritten(json)) : json)
   if (text !== undefined && isEvaluable(text)) return text
   return unquoteNames(conditionalWriting(withBaseTenLogs(json), false))
 }
