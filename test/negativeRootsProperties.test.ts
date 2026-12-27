@@ -285,3 +285,33 @@ test('diff, expand and factor keep the principal value with a math.js call', () 
         assert.match((error as Error).message, /^Can't /)
       }
 })
+
+// negative sin and cos right sides: each shown root typed back into the calculator, not only math.js
+const trigSides: ReadonlyArray<readonly [number, string, number, ('rad' | 'deg')?]> = [
+  [3, 'sin(10/9*pi)', Math.sin((10 / 9) * Math.PI)],
+  [3, 'cos(5/9*pi)', Math.cos((5 / 9) * Math.PI)],
+  [3, 'sin(8/7*pi)', Math.sin((8 / 7) * Math.PI)],
+  [3, '2*sin(10/9*pi)', 2 * Math.sin((10 / 9) * Math.PI)],
+  [5, 'sin(4)', Math.sin(4)],
+  [5, 'cos(5/9*pi)', Math.cos((5 / 9) * Math.PI)],
+  [3, 'sin(200)', Math.sin((200 * Math.PI) / 180), 'deg'],
+  [3, 'cos(100)', Math.cos((100 * Math.PI) / 180), 'deg'],
+  [3, 'cos(100)*pi', Math.cos((100 * Math.PI) / 180) * Math.PI, 'deg'],
+]
+
+for (const [n, side, c, angle = 'rad'] of trigSides)
+  test(`x^${n} = ${side} (${angle}) shows roots the calculator reads back`, () => {
+    const input = `x^${n} = ${side}`
+    const { symbolic } = calculate(input, {}, false, angle)
+    const texts = members(symbolic)
+    assert.equal(texts.length, n, `${input} -> ${symbolic}`)
+    const values = texts.map((text) => typedBack(calculate(text, {}, false, angle).numeric))
+    values.forEach((value, i) => {
+      assert.ok(
+        gap(power(value, n), { re: c, im: 0 }) <= TOLERANCE,
+        `${input}: ${texts[i]} is not a root of ${c}`,
+      )
+      for (const other of values.slice(i + 1))
+        assert.ok(gap(value, other) > 1e-6, `${input}: ${texts[i]} is shown twice`)
+    })
+  })
