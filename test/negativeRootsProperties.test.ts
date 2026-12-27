@@ -3,7 +3,8 @@ import { test } from 'node:test'
 import fc from 'fast-check'
 import { propertySeed, propertyRuns } from './propertyOptions.ts'
 import { calculate } from '../src/engine.ts'
-import { evaluate } from '../src/math.ts'
+import { evaluate, parse } from '../src/math.ts'
+import { toSolverMathJson } from '../src/mathjson.ts'
 
 // one fixed seed, so every run generates the same equations
 const SEED = propertySeed(20261226)
@@ -389,4 +390,12 @@ for (const input of ['x^3=-2a', 'a*x^3=-2', 'x^3+3a=0', 'a*x^5=-3', 'x^3=-3a^2',
 
 test('a large whole root has no trailing .0', () => {
   assert.equal(calculate('x^2 = 1e20', {}, false).symbolic, 'x in {10000000000, -10000000000}')
+})
+
+// a subtree walked twice at each depth takes seconds here, against milliseconds when walked once
+test('translating deeply nested calls walks each of them once', () => {
+  const node = parse(`${'sin('.repeat(20)}1${')'.repeat(20)}`)
+  const start = performance.now()
+  toSolverMathJson(node)
+  assert.ok(performance.now() - start < 1000)
 })

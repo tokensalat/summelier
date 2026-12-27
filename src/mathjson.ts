@@ -237,8 +237,9 @@ function lowerSolverCalls(node: MathNode): MathNode {
   return node.transform((n) => {
     if (!isFunctionNode(n) || !isSymbolNode(n.fn)) return n
     const args = n.args.map(lowerSolverCalls)
-    if (args.some(hasVariable) || !hasFiniteValue(n)) return n
-    return solverCall(n.fn.name, args) ?? n
+    const call = args.some(hasVariable) ? undefined : solverCall(n.fn.name, args)
+    // always a new node: transform walks into a node returned as it came, a second time at each depth
+    return call && hasFiniteValue(n) ? call : new CallNode(n.fn.name, args)
   })
 }
 
