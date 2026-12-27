@@ -17,7 +17,7 @@ jobs:
           fetch-depth: 0 # full history: the patch number is the commit count
       - uses: actions/setup-node@v7
         with:
-          node-version: 26
+          node-version-file: .nvmrc
           cache: npm
       - run: npm ci --ignore-scripts
       - run: npm run lint
@@ -44,7 +44,7 @@ jobs:
           fetch-depth: 0 # full history: the build embeds the commit count
       - uses: actions/setup-node@v7
         with:
-          node-version: 26
+          node-version-file: .nvmrc
           cache: npm
       - run: npm ci --ignore-scripts
       - uses: actions/cache@v4

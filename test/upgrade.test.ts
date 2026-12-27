@@ -22,17 +22,17 @@ test('package.json, the lockfile and the installed package use the Compute Engin
   assert.equal(JSON.parse(read(`node_modules/${PACKAGE}/package.json`)).version, VERSION)
 })
 
-test('every workflow runs on Node 26, which Compute Engine needs', () => {
+test('Node 26 is pinned in .nvmrc, the package engines and every workflow', () => {
+  assert.equal(read('.nvmrc').trim(), '26')
+  assert.equal(JSON.parse(read('package.json')).engines.node, '>=26')
+  assert.equal(JSON.parse(read('package-lock.json')).packages[''].engines.node, '>=26')
   const workflows = readdirSync(new URL('../.github/workflows', import.meta.url))
   for (const name of workflows) {
     const source = read(`.github/workflows/${name}`)
     const setups = source.match(/uses:\s*actions\/setup-node@/g) ?? []
-    const versions = [...source.matchAll(/node-version:\s*(\S+)/g)].map((match) => match[1])
-    assert.deepEqual(
-      versions,
-      setups.map(() => '26'),
-      name,
-    )
+    const nvmrcReads = source.match(/node-version-file:\s*\.nvmrc/g) ?? []
+    assert.equal(nvmrcReads.length, setups.length, name)
+    assert.ok(!source.includes('node-version:'), name)
   }
 })
 
