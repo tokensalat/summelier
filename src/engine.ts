@@ -93,6 +93,7 @@ import {
   NO_BOUND,
   ReservedNameError,
   toMathJson,
+  toSolverMathJson,
   type Bound,
 } from './mathjson.ts'
 import { markRadianHeads, typeset, type Names } from './typeset.ts'
@@ -960,7 +961,7 @@ function rootsOf(l: MathNode, r: MathNode, v: string): Expression[] | undefined 
   try {
     const parameters = unknowns(l, r).filter((name) => name !== v)
     const found = ce
-      .expr(['Equal', toMathJson(l), toMathJson(r)], { form: 'raw' })
+      .expr(['Equal', toSolverMathJson(l), toSolverMathJson(r)], { form: 'raw' })
       .canonical.solve(v)
     if (
       isRootList(found) &&

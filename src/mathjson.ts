@@ -1,5 +1,7 @@
 import { ComputeEngine, type MathJsonExpression } from '@cortex-js/compute-engine'
 import {
+  ConstantNode,
+  FunctionNode as CallNode,
   isArrayNode,
   isConstantNode,
   isFunctionNode,
@@ -173,6 +175,64 @@ const OPERATOR_NAMES: ReadonlyMap<string, string> = new Map([
   ['pow', 'Power'],
   ['mod', 'Mod'],
 ])
+
+/** Compute Engine's call for a math.js function it does not know, by argument count. */
+function solverCall(name: string, args: MathNode[]): MathNode | undefined {
+  const [a, b] = args
+  const call = (fn: string, ...params: MathNode[]) => new CallNode(fn, params)
+  const constant = (value: number) => new ConstantNode(value)
+  switch (`${name}/${args.length}`) {
+    case 'cbrt/1':
+      return call('Root', a, constant(3))
+    case 'nthRoot/1':
+      return call('Sqrt', a)
+    case 'nthRoot/2':
+      return call('Root', a, b)
+    case 'log2/1':
+      return call('Log', a, constant(2))
+    case 'expm1/1':
+      return call('Subtract', call('Exp', a), constant(1))
+    case 'cube/1':
+      return call('Power', a, constant(3))
+    case 'gamma/1':
+      return call('Gamma', a)
+    case 'erf/1':
+      return call('Erf', a)
+    case 'zeta/1':
+      return call('Zeta', a)
+    case 'atan2/2':
+      return call('Arctan2', a, b)
+    default:
+      return undefined
+  }
+}
+
+// a call whose arguments name no variable: its value is a constant, so Compute Engine can read it exactly
+const hasVariable = (node: MathNode): boolean => {
+  let found = false
+  node.traverse((n, path) => {
+    if (isSymbolNode(n) && path !== 'fn' && n.name !== 'pi' && n.name !== 'e') found = true
+  })
+  return found
+}
+
+/**
+ * Rewrites math.js calls that Compute Engine would leave unevaluated, cbrt(-2) among them, as its own calls.
+ * Only for solving: diff, expand and factor would then read a negative Root as the real root, not math.js's principal value.
+ */
+function lowerSolverCalls(node: MathNode): MathNode {
+  return node.transform((n) => {
+    if (!isFunctionNode(n) || !isSymbolNode(n.fn)) return n
+    const args = n.args.map(lowerSolverCalls)
+    if (args.some(hasVariable)) return n
+    return solverCall(n.fn.name, args) ?? n
+  })
+}
+
+/** MathJSON of a math.js AST for solving: the constant calls Compute Engine cannot evaluate are translated first. */
+export function toSolverMathJson(node: MathNode): MathJsonExpression {
+  return toMathJson(lowerSolverCalls(node))
+}
 
 /** Converts a math.js AST into MathJSON for Compute Engine, without evaluating it. */
 export function toMathJson(node: MathNode, bound: Bound = NO_BOUND): MathJsonExpression {
