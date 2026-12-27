@@ -4,6 +4,7 @@
 - The same holds for a negative right side in a matrix or as a symbol, such as `x^5=[-3]` and `sqrt(1)=pi+aa^3`, and for a negative quotient or power such as `x^3=(2-pi)/pi` and `x^5=(1-pi)^3`: every shown root typed back is a root, and no two are equal.
 - The same holds when the negative value comes from a math.js function Compute Engine does not know, such as `x^3=-cbrt(2)`, `x^3=[-log2(5)]` and `x^5=-gamma(2)`, which now show all their roots, and so do `x^3=-1.5*erf(2)`, `x^3=sin(4)*cbrt(2)` and `x^3=sin(4)*gamma(3)/pi`.
 - Roots of negative sine and cosine sides, such as `x^3=sin(10/9*pi)` and `x^5=sin(4)`, now type back into the calculator without "Maximum call stack size exceeded".
+- Some limits at infinity are found faster, so they run out of time less often, and some wrong ones are fixed.
 
 ## Uppercase base prefixes read as lowercase (#92)
 
