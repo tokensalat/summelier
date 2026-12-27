@@ -1,4 +1,7 @@
 {
+  "setup": "pnpm install --frozen-lockfile --ignore-scripts",
+  "test": "pnpm test",
+  "build": "pnpm run build",
   "risky_paths": [
     "src/engine.ts",
     "src/cas.ts",
