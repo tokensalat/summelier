@@ -571,7 +571,17 @@ const unknownNamesOf = (node: MathNode, bound: Bound): Names =>
 
 /** The symbolic form Compute Engine gives `node`, with `bound` names kept as plain symbols and unquoted. */
 function symbolicOf(node: MathNode, bound: Bound) {
-  const shown = foldedExpression(box(node, bound).simplify())
+  const boxed = box(node, bound)
+  // shortcut: Compute Engine's simplify overflows the stack on some complex roots, so show the unsimplified form; upgrade when Compute Engine fixes simplify
+  const simplified = (() => {
+    try {
+      return boxed.simplify()
+    } catch (error) {
+      if (error instanceof RangeError) return boxed
+      throw error
+    }
+  })()
+  const shown = foldedExpression(simplified)
   const symbolic = symbolicText(shown)
   const exact = { symbolic, latex: shown.latex, numeric: '' }
   return { symbolic, symbolicTex: symbolicTexOf(exact, unknownNamesOf(node, bound)) }
