@@ -4,12 +4,14 @@ import { test } from 'node:test'
 import { parseChangelog } from '../src/changelog.ts'
 import { calculate } from '../src/engine.ts'
 
-const VERSION = '0.237.0-sumeral.3'
+const VERSION = '0.237.0-sumeral.4'
 // the build the upgrade entry (#90) shipped with; that entry stays as history
 const UPGRADE_VERSION = '0.237.0-sumeral.1'
+// the build that made both limits answer again (#91, #93); history too
+const LIMITS_VERSION = '0.237.0-sumeral.3'
 const PACKAGE = '@cortex-js/compute-engine'
 const FORK =
-  'https://github.com/tokensalat/compute-engine/releases/download/v0.237.0-sumeral.3/cortex-js-compute-engine-0.237.0-sumeral.3.tgz'
+  'https://github.com/tokensalat/compute-engine/releases/download/v0.237.0-sumeral.4/cortex-js-compute-engine-0.237.0-sumeral.4.tgz'
 
 const read = (path: string): string => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
 
@@ -120,8 +122,8 @@ test('the changelog says that the two limits answer again, above the upgrade ent
   assert.ok(upgrade >= 0, 'no changelog entry (#90)')
   const fix = entries.slice(0, upgrade).find((entry) => {
     const text = `${entry.title}\n${entry.items.join('\n')}`.replaceAll(' ', '')
-    return [VERSION, 'x*(pi/2-atan(x))', 'atan(x)^x'].every((part) => text.includes(part))
+    return [LIMITS_VERSION, 'x*(pi/2-atan(x))', 'atan(x)^x'].every((part) => text.includes(part))
   })
-  assert.ok(fix, `no entry above (#90) names ${VERSION} and both limits`)
+  assert.ok(fix, `no entry above (#90) names ${LIMITS_VERSION} and both limits`)
   assert.ok((fix.pr ?? 0) > 90, `the new entry needs a PR number above 90, got ${fix.pr}`)
 })
