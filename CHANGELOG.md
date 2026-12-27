@@ -1,3 +1,9 @@
+## Compute Engine 0.237.0-sumeral.4 (#94)
+
+- The app runs on the `0.237.0-sumeral.4` Compute Engine build from our fork.
+- The build fixes wrong residues in Compute Engine. The calculator does not evaluate residues, so its results do not change.
+- `limit(x*(pi/2-atan(x)),x,Infinity)` and `limit(atan(x)^x,x,Infinity)` still answer.
+
 ## Compute Engine 0.237.0-sumeral.3: faster limits (#93)
 
 - The app runs on the `0.237.0-sumeral.3` Compute Engine build from our fork.

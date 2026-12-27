@@ -4,12 +4,12 @@ import { test } from 'node:test'
 import { parseChangelog } from '../src/changelog.ts'
 import { calculate } from '../src/engine.ts'
 
-const VERSION = '0.237.0-sumeral.3'
+const VERSION = '0.237.0-sumeral.4'
 // the build the upgrade entry (#90) shipped with; that entry stays as history
 const UPGRADE_VERSION = '0.237.0-sumeral.1'
 const PACKAGE = '@cortex-js/compute-engine'
 const FORK =
-  'https://github.com/tokensalat/compute-engine/releases/download/v0.237.0-sumeral.3/cortex-js-compute-engine-0.237.0-sumeral.3.tgz'
+  'https://github.com/tokensalat/compute-engine/releases/download/v0.237.0-sumeral.4/cortex-js-compute-engine-0.237.0-sumeral.4.tgz'
 
 const read = (path: string): string => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
 
