@@ -16,7 +16,7 @@ export default defineConfig({
   ],
   webServer: {
     // Serves the production build, the same bundle users get
-    command: `npm run build && npm run preview -- --port ${PORT} --strictPort`,
+    command: `node --run build && node --run preview -- --port ${PORT} --strictPort`,
     url: baseURL,
     reuseExistingServer: false,
   },

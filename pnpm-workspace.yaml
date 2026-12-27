@@ -1,0 +1,5 @@
+virtualStoreType: global
+
+# Dependency install scripts run only when allowed here. fsevents is macOS-only and ships prebuilt.
+allowBuilds:
+  fsevents: false

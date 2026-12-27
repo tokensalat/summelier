@@ -23,11 +23,14 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v6 # v4/v5 can't fetch SHA-256 repositories
+      - uses: pnpm/setup@fa36a5ef7dcdefc3a7cb25655c122e00cf6e636e # v3.1.2, reads packageManager
+        with:
+          install: false
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
-          cache: npm
-      - run: npm ci --ignore-scripts
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --ignore-scripts
       - name: Pick the seed
         id: seed
         env:
@@ -41,4 +44,4 @@ jobs:
         env:
           PROPERTY_SEED: ${{ steps.seed.outputs.seed }}
           PROPERTY_RUNS_MULTIPLIER: ${{ inputs.runs_multiplier || '5' }}
-        run: npm run test:properties
+        run: pnpm run test:properties

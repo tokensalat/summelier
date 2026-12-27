@@ -47,21 +47,21 @@ Light pastel. Pastels are used for fills (tabs, chips, buttons) and are always p
 ## Development
 
 ```sh
-npm install
-npm run dev       # start dev server
-npm run build     # type-check and build to dist/
-npm run preview   # serve the production build
-npm test          # tests (node:test)
-npm run coverage  # tests + line/branch coverage (CI publishes the line % as the badge)
-npm run lint      # ESLint (TS, Vue) + Stylelint (CSS); lint:fix to autofix
-npm run format    # Prettier; format:check to verify
+pnpm install
+pnpm run dev       # start dev server
+pnpm run build     # type-check and build to dist/
+pnpm run preview   # serve the production build
+pnpm test          # tests (node:test)
+pnpm run coverage  # tests + line/branch coverage (CI publishes the line % as the badge)
+pnpm run lint      # ESLint (TS, Vue) + Stylelint (CSS); lint:fix to autofix
+pnpm run format    # Prettier; format:check to verify
 ```
 
 Node 26 is required; the version is pinned in `.nvmrc`.
 
 ### WebKit on RHEL/AlmaLinux
 
-The WebKit browser needs glibc 2.38, but AlmaLinux 9 ships 2.34, so the `ios` Playwright project cannot run natively there. `npm run e2e:ios` runs it inside Playwright's Ubuntu image instead. This requires `podman` on the host.
+The WebKit browser needs glibc 2.38, but AlmaLinux 9 ships 2.34, so the `ios` Playwright project cannot run natively there. `pnpm run e2e:ios` runs it inside Playwright's Ubuntu image instead. This requires `podman` on the host.
 
 ## License
 

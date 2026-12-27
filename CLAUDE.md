@@ -65,12 +65,12 @@ This protocol applies when ending a Beads implementation workflow. It is subordi
   - Task touching several kinds: one coder per kind, or split the task.
   - Coders run on Haiku and preload skills `coding-generic` plus `coding-ts` / `coding-css` (`.claude/skills/`). Give them a precise brief: goal, files, acceptance criteria, relevant context. Review their diff and rerun gates.
 - **TDD is mandatory for logic changes**: failing test first (see it fail), minimal code to pass, then refactor green. Bug fix starts with a test reproducing the bug. Pure style/markup/docs changes are exempt.
-- Gates before done: `npm test`, `npm run lint`, `npm run format:check`, `npm run build`.
+- Gates before done: `pnpm test`, `pnpm run lint`, `pnpm run format:check`, `pnpm run build`.
 
 ## Branches & Pull Requests
 
 - Every change, feature and bugfix goes on a new branch off `master` (the GitHub default branch), never directly on `master`.
-- Work in a git worktree, one per branch: `git worktree add ../sumeral-<topic> -b <branch> origin/master`, then `npm ci --ignore-scripts` there. Other sessions share the main checkout, so never switch branches, stash or reset in it. Give subagents the worktree path. Remove the worktree (`git worktree remove`) once its PR is merged.
+- Work in a git worktree, one per branch: `git worktree add ../sumeral-<topic> -b <branch> origin/master`, then `pnpm install --frozen-lockfile --ignore-scripts` there. Other sessions share the main checkout, so never switch branches, stash or reset in it. Give subagents the worktree path. Remove the worktree (`git worktree remove`) once its PR is merged.
 - Every branch is pushed and opened as a pull request on GitHub (`gh pr create`) so CodeRabbit can review it. Work is not done until the PR exists.
 - Address CodeRabbit's review comments on the same branch before merging.
 - When merging, write the merge commit message yourself; never accept GitHub's default (the branch's commit list). Use `gh pr merge <n> --squash --subject "<subject>" --body "<body>"`:
@@ -85,8 +85,8 @@ _Add your build and test commands here_
 
 ```bash
 # Example:
-# npm install
-# npm test
+# pnpm install
+# pnpm test
 ```
 
 ## Architecture Overview

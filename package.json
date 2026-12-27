@@ -15,12 +15,12 @@
     "lint:fix": "eslint . --fix && stylelint \"**/*.css\" --fix",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "test": "node --test \"test/**/*.test.ts\" && npm run test:components",
+    "test": "node --test \"test/**/*.test.ts\" && node --run test:components",
     "test:properties": "node --test \"test/**/*Properties.test.ts\"",
     "test:components": "vitest run",
     "coverage:components": "vitest run --coverage",
     "e2e": "playwright test",
-    "e2e:ios": "podman run --rm --network=host --ipc=host -v \"$PWD\":/work:Z -w /work -e CI=1 mcr.microsoft.com/playwright:v$(node -p \"require('@playwright/test/package.json').version\")-noble npx playwright test --project=ios",
+    "e2e:ios": "podman run --rm --network=host --ipc=host -v \"$PWD\":\"$PWD\":Z -v \"$(pnpm store path)\":\"$(pnpm store path)\":z -w \"$PWD\" -e CI=1 mcr.microsoft.com/playwright:v$(node -p \"require('@playwright/test/package.json').version\")-noble ./node_modules/.bin/playwright test --project=ios",
     "coverage": "node --test --experimental-test-coverage --test-coverage-exclude=\"test/**\" \"test/**/*.test.ts\""
   },
   "dependencies": {
@@ -53,6 +53,8 @@
     "vite": "^8.4.3",
     "vite-plugin-pwa": "^2.0.0",
     "vitest": "^5.1.2",
-    "vue-tsc": "^3.4.1"
-  }
+    "vue-tsc": "^3.4.1",
+    "workbox-window": "^7.4.1"
+  },
+  "packageManager": "pnpm@12.31.0"
 }

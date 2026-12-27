@@ -5,7 +5,7 @@ description: CSS rules for this repo (stylelint-config-standard, custom properti
 
 # CSS rules
 
-Apply with `coding-generic`. Lint: `npm run lint` (stylelint-config-standard) and `npm run format:check`. Stylelint only checks `.css` files; it does not lint Vue `<style>` blocks, so review those by hand against these rules.
+Apply with `coding-generic`. Lint: `pnpm run lint` (stylelint-config-standard) and `pnpm run format:check`. Stylelint only checks `.css` files; it does not lint Vue `<style>` blocks, so review those by hand against these rules.
 
 ## Structure
 
@@ -26,5 +26,5 @@ Apply with `coding-generic`. Lint: `npm run lint` (stylelint-config-standard) an
 
 ## Verify
 
-- `npm run lint`, `npm run format:check`.
-- Layout change: check narrow and wide viewports in `npm run dev`.
+- `pnpm run lint`, `pnpm run format:check`.
+- Layout change: check narrow and wide viewports in `pnpm run dev`.

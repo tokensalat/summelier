@@ -17,17 +17,16 @@ const read = (path: string): string => readFileSync(new URL(`../${path}`, import
 
 test('package.json, the lockfile and the installed package use the Compute Engine build with our fixes', () => {
   assert.equal(JSON.parse(read('package.json')).dependencies[PACKAGE], FORK)
-  const locked = JSON.parse(read('package-lock.json')).packages
-  assert.equal(locked[''].dependencies[PACKAGE], FORK)
-  assert.equal(locked[`node_modules/${PACKAGE}`].version, VERSION)
-  assert.equal(locked[`node_modules/${PACKAGE}`].resolved, FORK)
+  const lock = read('pnpm-lock.yaml')
+  assert.ok(lock.includes(`'${PACKAGE}':\n        specifier: ${FORK}\n        version: ${FORK}\n`))
+  const entry = lock.slice(lock.indexOf(`\n  '${PACKAGE}@${FORK}':\n`)).split('\n\n')[0]
+  assert.ok(entry.includes(`tarball: ${FORK}}`) && entry.includes(`version: ${VERSION}\n`), entry)
   assert.equal(JSON.parse(read(`node_modules/${PACKAGE}/package.json`)).version, VERSION)
 })
 
 test('Node 26 is pinned in .nvmrc, the package engines and every workflow', () => {
   assert.equal(read('.nvmrc').trim(), '26')
   assert.equal(JSON.parse(read('package.json')).engines.node, '>=26')
-  assert.equal(JSON.parse(read('package-lock.json')).packages[''].engines.node, '>=26')
   const workflows = readdirSync(new URL('../.github/workflows', import.meta.url))
   for (const name of workflows) {
     const source = read(`.github/workflows/${name}`)

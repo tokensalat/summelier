@@ -1,6 +1,6 @@
 dist
 dev-dist
-package-lock.json
+pnpm-lock.yaml
 .beads
 .agents
 AGENTS.md

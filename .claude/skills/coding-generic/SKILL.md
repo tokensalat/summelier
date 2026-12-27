@@ -9,7 +9,7 @@ description: Language-agnostic clean-code and TDD rules for writing or changing 
 
 1. Read the code you touch and its callers first. Reuse existing helpers before writing new ones.
 2. TDD for logic: write a failing test, run it, see it fail for the right reason, write the minimum code to pass, run again, then refactor with tests green.
-3. Run the project gates before reporting done: `npm test`, `npm run lint`, `npm run format:check`, `npm run build` (when types or build config are touched).
+3. Run the project gates before reporting done: `pnpm test`, `pnpm run lint`, `pnpm run format:check`, `pnpm run build` (when types or build config are touched).
 4. Fix root cause, not symptom. Grep all callers before editing shared code.
 
 ## Clean code
