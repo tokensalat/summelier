@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { after, test } from 'node:test'
 import { sympyTreeOf } from '../../src/sympy/tree.ts'
 import { runBounded, stop } from './bounded.ts'
-import { codeFor, type Computed } from './compute.ts'
+import { close, codeFor, type Computed } from './compute.ts'
 
 after(stop)
 
@@ -99,4 +99,20 @@ def outer():
 out = budget(time.monotonic() + 5, outer)
 `)
   assert.equal(out, 'alive')
+})
+
+test('factors next to a logarithm do not multiply into an unstoppable integer power', async () => {
+  const product = 5000 * Math.log(2) * (5000 * Math.log(3) + 1)
+  const cases: [string, number?][] = [
+    ['5000*ln(2)*(5000*ln(3)+1)', product],
+    ['9000*ln(2)*(9000*ln(3)+9000)', 9000 * Math.log(2) * (9000 * Math.log(3) + 9000)],
+    ['(5000*sqrt(2)+1)*(5000*sqrt(2)*ln(3))+x'],
+  ]
+  for (const [input, want] of cases) {
+    const { result, ms } = await timed(input, 10_000)
+    assert.equal(result.declined, false, input)
+    if (want === undefined) assert.notEqual(result.symbolic, '', input)
+    else close(result.numeric, want)
+    assert.ok(ms < 2000, `${input} took ${ms} ms`)
+  }
 })

@@ -139,3 +139,12 @@ test('a simplified form is never a zero the value is not', async () => {
 test('sin(x)^2+cos(x)^2 is simplified to 1', async () => {
   assert.equal((await compute('sin(x)^2+cos(x)^2')).symbolic, '1')
 })
+
+test('logarithms of small integers are still combined', async () => {
+  assert.equal((await compute('ln(2)+ln(3)')).symbolic, 'ln(6)')
+})
+
+test('a simplification with two free names is kept', async () => {
+  assert.equal((await compute('sin(x-y)^2+cos(x-y)^2')).symbolic, '1')
+  assert.equal((await compute('(x^2-y^2)/(x-y)')).symbolic, 'x + y')
+})
