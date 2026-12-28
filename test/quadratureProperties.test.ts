@@ -70,39 +70,102 @@ test('a Gaussian over the whole line has the area sqrt(pi / a)', () => {
   )
 })
 
-test(
-  'a narrow box inside the range has its width as area, or no value, never a wrong one',
-  {
-    todo: 'a box of width 1e-4 is missed by both step sizes and reads as 0 with no sign of failure',
-  },
-  () => {
-    fc.assert(
-      fc.property(
-        fc.constantFrom(1e-4, 2e-4, 5e-4),
-        fc.integer({ min: 1, max: 9 }).map((n) => n / 10),
-        (width, centre) => {
-          const got = integral((x) => (Math.abs(x - centre) < width / 2 ? 1 : 0), 0, 1)
-          assert.ok(
-            got === undefined || Math.abs(got - width) <= 1e-6,
-            `got ${got} for width ${width}`,
-          )
-        },
-      ),
-      { seed: SEED, numRuns: RUNS },
-    )
-  },
-)
+// a finite range with a box of width at least 1e-4 of it, both edges inside, at any height
+const boxInRange = fc
+  .record({
+    ends: fc.uniqueArray(bound, { minLength: 2, maxLength: 2 }),
+    fraction: fc.oneof(
+      fc.double({ min: 1.001e-4, max: 1e-3, noNaN: true }),
+      fc.double({ min: 1e-3, max: 0.9, noNaN: true }),
+    ),
+    position: fc.double({ min: 0, max: 1, noNaN: true }),
+    height: fc
+      .integer({ min: -100, max: 100 })
+      .filter((n) => n !== 0)
+      .map((n) => n / 10),
+  })
+  .map(({ ends, fraction, position, height }) => {
+    const [a, b] = ends.toSorted((x, y) => x - y) as [number, number]
+    const width = fraction * (b - a)
+    const left = a + position * (b - a - width)
+    const right = left + width
+    const box = (x: number) => (x > left && x < right ? height : 0)
+    return { a, b, left, right, height, box, area: height * (right - left) }
+  })
 
-test(
-  'a clean box of width 1e-4 at 0.3 has area 1e-4 on [0, 1], not 0',
-  {
-    todo: 'both step sizes miss the 1e-4 box, so the sums agree on 0 and the integral reads 0',
-  },
-  () => {
-    const got = integral((x) => (Math.abs(x - 0.3) < 5e-5 ? 1 : 0), 0, 1)
-    assert.ok(got !== undefined && Math.abs(got - 1e-4) <= 1e-6, `got ${got}`)
-  },
-)
+const close = (got: number | undefined, want: number) =>
+  got !== undefined && Math.abs(got - want) <= 1e-8 * Math.max(1, Math.abs(want))
+
+test('a narrow box inside the range integrates to height times width, wherever it lies', () => {
+  fc.assert(
+    fc.property(boxInRange, ({ a, b, left, right, box, area }) => {
+      const got = integral(box, a, b)
+      assert.ok(close(got, area), `got ${got} want ${area} for [${left}, ${right}]`)
+    }),
+    { seed: SEED, numRuns: RUNS },
+  )
+})
+
+test('reversing the bounds of a box integral negates it', () => {
+  fc.assert(
+    fc.property(boxInRange, ({ a, b, box, area }) => {
+      const got = integral(box, b, a)
+      assert.ok(close(got, -area), `got ${got} want ${-area}`)
+    }),
+    { seed: SEED, numRuns: RUNS },
+  )
+})
+
+test('a box added to a smooth integrand adds its area', () => {
+  fc.assert(
+    fc.property(
+      boxInRange.filter(({ height }) => Math.abs(height) >= 1),
+      ({ a, b, box, area }) => {
+        const got = integral((x) => Math.cos(x) + box(x), a, b)
+        const want = Math.sin(b) - Math.sin(a) + area
+        assert.ok(close(got, want), `got ${got} want ${want}`)
+      },
+    ),
+    { seed: SEED, numRuns: RUNS },
+  )
+})
+
+test('a step inside the range integrates to the length before the jump', () => {
+  fc.assert(
+    fc.property(fc.uniqueArray(bound, { minLength: 3, maxLength: 3 }), (points) => {
+      const [a, c, b] = points.toSorted((x, y) => x - y) as [number, number, number]
+      const got = integral((x) => (x < c ? 1 : 0), a, b)
+      assert.ok(close(got, c - a), `got ${got} want ${c - a}`)
+    }),
+    { seed: SEED, numRuns: RUNS },
+  )
+})
+
+test('a pole inside the range leaves the integral without a value', () => {
+  fc.assert(
+    fc.property(
+      fc.integer({ min: 50, max: 950 }).map((n) => n / 1000),
+      fc.constantFrom(
+        (d: number) => 1 / d,
+        (d: number) => 1 / Math.abs(d),
+        (d: number) => 1 / (d * d),
+      ),
+      (c, pole) => {
+        assert.equal(
+          integral((x) => pole(x - c), 0, 1),
+          undefined,
+          `pole at ${c}`,
+        )
+      },
+    ),
+    { seed: SEED, numRuns: RUNS },
+  )
+})
+
+test('a clean box of width 1e-4 at 0.3 has area 1e-4 on [0, 1], not 0', () => {
+  const got = integral((x) => (Math.abs(x - 0.3) < 5e-5 ? 1 : 0), 0, 1)
+  assert.ok(got !== undefined && Math.abs(got - 1e-4) <= 1e-9, `got ${got}`)
+})
 
 test(
   'an integrable 1/sqrt singularity at the upper end of the range has its value',
