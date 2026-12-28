@@ -26,6 +26,7 @@ PRETTY_SECONDS = 1.0
 TOOL = 4
 ENDS = []
 POINTS = [sp.Float('0.3'), sp.Float('-1.7'), sp.Float('2.5')]
+SPREAD = sp.Float('0.61')
 TOLERANCE = sp.Float('1e-20')
 
 
@@ -328,7 +329,7 @@ def fitting(expr, limit):
 def agrees(candidate, value):
     # the candidate has the value of the built expression: at the closed value, or at each point of its free names
     names = sorted(value.free_symbols, key=str)
-    points = [{}] if not names else [{name: point for name in names} for point in POINTS]
+    points = [{}] if not names else [{name: point + sp.Float(i) * SPREAD for i, name in enumerate(names)} for point in POINTS]
     for subs in points:
         want = exact(value, subs)
         got = exact(candidate, subs)
@@ -339,9 +340,21 @@ def agrees(candidate, value):
     return True
 
 
+def log_coefficient(value):
+    # the product of the integers and fractions of a value with a logarithm, each counted where it occurs: simplify
+    # gathers them into the power of one logarithm, which can be a big integer no budget stops
+    if not value.has(sp.log):
+        return False
+    size = 1
+    for node in sp.preorder_traversal(value):
+        if isinstance(node, sp.Rational):
+            size *= max(abs(node.p), 1) * node.q
+    return size > BIG_RATIONAL
+
+
 def uncontrolled(value):
     # simplify and expand combine the logarithms and powers of a value, which can build big integers no budget stops
-    if big_rational(value):
+    if big_rational(value) or log_coefficient(value):
         return True
     if any(power.exp.free_symbols for power in value.atoms(sp.Pow)):
         return True
