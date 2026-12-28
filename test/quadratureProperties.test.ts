@@ -130,6 +130,60 @@ test('a box added to a smooth integrand adds its area', () => {
   )
 })
 
+// smooth parts whose change from one point to the next can dwarf the height of a box or step
+const steep = fc.constantFrom(
+  { f: (x: number) => x ** 3, F: (x: number) => x ** 4 / 4 },
+  { f: Math.sinh, F: Math.cosh },
+  { f: Math.exp, F: Math.exp },
+  { f: (x: number) => 10 * x, F: (x: number) => 5 * x * x },
+)
+
+test('a box added to a steep smooth integrand adds its area', () => {
+  fc.assert(
+    fc.property(
+      steep,
+      boxInRange.filter(({ height }) => Math.abs(height) >= 1),
+      ({ f, F }, { a, b, left, right, box, area }) => {
+        const got = integral((x) => f(x) + box(x), a, b)
+        const want = F(b) - F(a) + area
+        assert.ok(close(got, want), `got ${got} want ${want} for [${left}, ${right}]`)
+      },
+    ),
+    { seed: SEED, numRuns: RUNS },
+  )
+})
+
+test('a step added to a steep smooth integrand adds its area', () => {
+  fc.assert(
+    fc.property(
+      steep,
+      fc.uniqueArray(bound, { minLength: 3, maxLength: 3 }),
+      ({ f, F }, points) => {
+        const [a, c, b] = points.toSorted((x, y) => x - y) as [number, number, number]
+        const got = integral((x) => f(x) + (x > c ? 1 : 0), a, b)
+        const want = F(b) - F(a) + b - c
+        assert.ok(close(got, want), `got ${got} want ${want} for a step at ${c}`)
+      },
+    ),
+    { seed: SEED, numRuns: RUNS },
+  )
+})
+
+test('boxes and steps far up a steep curve are not lost', () => {
+  const box = (x: number, centre: number, half: number) => (Math.abs(x - centre) < half ? 1 : 0)
+  const cases: [(x: number) => number, number][] = [
+    [(x) => x ** 3 + box(x, 9, 0.01), 0.02],
+    [(x) => x ** 3 + 0.5 * box(x, 8, 0.01), 0.01],
+    [(x) => x ** 3 + box(x, 8, 0.02), 0.04],
+    [(x) => x ** 3 + (x > 9 ? 1 : 0), 1],
+    [(x) => Math.sinh(x) + box(x, 9, 0.005), 0.01],
+  ]
+  for (const [f, want] of cases) {
+    const got = integral(f, -10, 10)
+    assert.ok(close(got, want), `got ${got} want ${want}`)
+  }
+})
+
 test('a step inside the range integrates to the length before the jump', () => {
   fc.assert(
     fc.property(fc.uniqueArray(bound, { minLength: 3, maxLength: 3 }), (points) => {
