@@ -105,6 +105,7 @@ test('[2^2000, 2^2000] = 5 stays [false, false]', () =>
   assert.equal(calculate('[2^2000, 2^2000] = 5', {}).symbolic, '[false, false]'))
 
 // stored variables and functions are compared by what they stand for, not by their names
+// (a bare `a = ...` would assign to a instead of comparing it)
 const POWER = { a: '2^2000' }
 const INFINITE = { a: 'Infinity' }
 const FUNCTION = { f: 'f(x) = 2^x' }
@@ -112,7 +113,7 @@ const ROUNDED = { a: '9007199254740993^200', b: '9007199254740992^200' }
 
 const STORED_TRUE: readonly (readonly [string, Record<string, string>])[] = [
   ['2^2000 = a', POWER],
-  ['a = 2^2000', POWER],
+  ['(a) = 2^2000', POWER],
   ['2*a = a', INFINITE],
   ['1/0 = a', INFINITE],
   ['log(0) = -a', INFINITE],
@@ -156,10 +157,10 @@ test('stored and broadcast powers that overflow follow the same rule', () => {
     fc.property(base, hugeExponent, hugeExponent, (b, m, n) => {
       fc.pre(m !== n)
       const vars = { a: `${b}^${m}`, f: `f(x) = ${b}^x` }
-      assertNeverTrue(`a = ${b}^${n}`, vars)
+      assertNeverTrue(`(a) = ${b}^${n}`, vars)
       assertNeverTrue(`f(${m}) = f(${n})`, vars)
       assertNeverTrue(`[${b}^${m}, ${b}^${m}] = ${b}^${n}`)
-      assert.equal(calculate(`a = ${b}^${m}`, vars).symbolic, 'true')
+      assert.equal(calculate(`(a) = ${b}^${m}`, vars).symbolic, 'true')
       assert.equal(calculate(`f(${m}) = ${b}^${m}`, vars).symbolic, 'true')
     }),
     { seed: SEED, numRuns: RUNS },
