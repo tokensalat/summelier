@@ -1,7 +1,6 @@
 import { loadPyodide, type PyodideInterface } from 'pyodide'
-import type { PyProxy } from 'pyodide/ffi'
 import type { SympyReply, SympyRequest } from './protocol.ts'
-import { isDestroyable } from './destroyable.ts'
+import { evaluate } from './evaluate.ts'
 import { serveRequest } from './workerMessage.ts'
 
 let runtime: Promise<PyodideInterface> | undefined
@@ -27,21 +26,6 @@ function startRuntime(indexURL: string): Promise<PyodideInterface> {
 function loadedRuntime(): Promise<PyodideInterface> {
   if (!runtime) throw new Error('SymPy is not loaded')
   return runtime
-}
-
-// Each run works on a copy of the shared globals, so its variables never reach the next run.
-async function evaluate(python: PyodideInterface, code: string): Promise<string> {
-  const namespace: PyProxy = python.globals.get('dict')(python.globals)
-  try {
-    const result: unknown = await python.runPythonAsync(code, { globals: namespace })
-    try {
-      return String(result)
-    } finally {
-      if (isDestroyable(result)) result.destroy()
-    }
-  } finally {
-    namespace.destroy()
-  }
 }
 
 async function reply(request: SympyRequest): Promise<SympyReply> {
