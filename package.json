@@ -21,7 +21,7 @@
     "coverage:components": "vitest run --coverage",
     "e2e": "playwright test",
     "e2e:ios": "podman run --rm --network=host --ipc=host -v \"$PWD\":\"$PWD\":Z -v \"$(pnpm store path)\":\"$(pnpm store path)\":z -w \"$PWD\" -e CI=1 mcr.microsoft.com/playwright:v$(node -p \"require('@playwright/test/package.json').version\")-noble ./node_modules/.bin/playwright test --project=ios",
-    "coverage": "node --test --experimental-test-coverage --test-coverage-exclude=\"test/**\" \"test/**/*.test.ts\""
+    "coverage": "node --test --experimental-test-coverage --test-coverage-exclude=\"test/**\" --test-coverage-exclude=\"public/**\" \"test/**/*.test.ts\""
   },
   "dependencies": {
     "@cortex-js/compute-engine": "https://github.com/tokensalat/compute-engine/releases/download/v0.237.0-sumeral.4/cortex-js-compute-engine-0.237.0-sumeral.4.tgz",

@@ -29,7 +29,7 @@ jobs:
       - name: Test with coverage
         run: |
           mkdir -p coverage
-          node --test --experimental-test-coverage --test-coverage-exclude="test/**" --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage/lcov.info "test/**/*.test.ts"
+          node --test --experimental-test-coverage --test-coverage-exclude="test/**" --test-coverage-exclude="public/**" --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage/lcov.info "test/**/*.test.ts"
       - name: Component tests with coverage (Vue files)
         run: pnpm run coverage:components
       - name: Cache SonarQube packages
@@ -49,10 +49,11 @@ jobs:
           # e2e/ and the Playwright config are excluded from coverage too: they run in the browser job, not under node --test.
           # vitest.config.ts and tsconfig.vitest.json configure the component tests, not product code.
           # vite.config.ts, pwa-assets.config.ts, eslint.config.js and stylelint.config.js are build and lint tooling, not product code.
+          # public/pyodide/ is the vendored Pyodide runtime fetched by scripts/fetch-pyodide.ts, not our code.
           args: >
             -Dsonar.organization=tokensalat
             -Dsonar.projectKey=tokensalat_summelier
             -Dsonar.javascript.lcov.reportPaths=coverage/lcov.info,coverage/components/lcov.info
-            -Dsonar.exclusions=.git/**,dist/**,coverage/**
+            -Dsonar.exclusions=.git/**,dist/**,coverage/**,public/pyodide/**
             -Dsonar.coverage.exclusions=test/**,e2e/**,playwright.config.ts,vitest.config.ts,tsconfig.vitest.json,vite.config.ts,pwa-assets.config.ts,eslint.config.js,stylelint.config.js
             -Dsonar.scm.disabled=true
