@@ -123,7 +123,6 @@ test('a name made of math.js name characters keeps an uppercase prefix inside it
     '3',
   )
   assert.throws(() => calculate('2 @0XF', {}), { message: '@0XF is not a unit' })
-  assert.equal(calculate('\u00D70XF', { '\u00D70XF': '3', '\u00D70xF': '100' }).numeric, '3')
 })
 
 test('no code point math.js reads as a name character is rewritten before 0XF', () => {

@@ -23,7 +23,7 @@ import {
 } from './engine.ts'
 import { radianText, translate, type Angle } from './degrees.ts'
 import type { TypedText } from './percent.ts'
-import { readPrefixes } from './prefix.ts'
+import { readOperators, readPrefixes } from './prefix.ts'
 
 export type Point = [number, number]
 
@@ -204,8 +204,9 @@ export function effectiveRead(
   vars: Vars = {},
 ): TypedText {
   if (curve.fixed) return { text: curve.src, inputPos: (pos) => pos }
-  const prefixed = readPrefixes(curve.src)
-  const read = translate(prefixed.text, angle, ownedNames(curve.src, vars))
+  const operators = readOperators(curve.src)
+  const prefixed = readPrefixes(operators)
+  const read = translate(prefixed.text, angle, ownedNames(operators, vars))
   return { text: read.text, inputPos: (pos) => prefixed.inputPos(read.inputPos(pos)) }
 }
 
