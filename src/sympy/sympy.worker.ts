@@ -1,6 +1,7 @@
 import { loadPyodide, type PyodideInterface } from 'pyodide'
 import type { SympyReply, SympyRequest } from './protocol.ts'
 import { evaluate } from './evaluate.ts'
+import { WARM_UP } from './program.ts'
 import { serveRequest } from './workerMessage.ts'
 
 let runtime: Promise<PyodideInterface> | undefined
@@ -14,6 +15,8 @@ function startRuntime(indexURL: string): Promise<PyodideInterface> {
     } catch (error) {
       throw new Error('the SymPy package could not be downloaded', { cause: error })
     }
+    // the first run is slow; the warm-up pays that cost before the page is told SymPy is loaded
+    await python.runPythonAsync(WARM_UP)
     return python
   })
   // a failed load is not cached, so Retry starts it again

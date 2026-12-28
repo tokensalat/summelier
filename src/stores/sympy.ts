@@ -4,7 +4,8 @@ import { createSympyBridge, type SympyStatus } from '../sympy/bridge.ts'
 import { pyodideIndexURL } from '../sympy/indexURL.ts'
 import { workerPort } from '../sympy/workerPort.ts'
 
-const RUN_TIMEOUT_MS = 30_000
+// a run longer than this is a hung SymPy; the worker is restarted and the run rejected
+export const RUN_TIMEOUT_MS = 8_000
 // the runtime and SymPy are about 17 MB; a slow mobile connection needs minutes, a stalled one should fail
 const LOAD_TIMEOUT_MS = 180_000
 
