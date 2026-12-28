@@ -1159,7 +1159,7 @@ function sharesInfinity(left: unknown, right: unknown): boolean {
   }
   const tagged = (value: unknown) =>
     isMatrix(value) ? value.map((x: unknown) => tag(x)) : tag(value)
-  const same: unknown = equal(tagged(left) as MathNode, tagged(right) as MathNode)
+  const same: unknown = equal(tagged(left), tagged(right))
   return (isMatrix(same) ? (same.toArray() as unknown[]).flat(Infinity) : [same]).some(Boolean)
 }
 
