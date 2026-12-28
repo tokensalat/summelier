@@ -1,6 +1,7 @@
 import { loadPyodide, type PyodideInterface } from 'pyodide'
 import type { PyProxy } from 'pyodide/ffi'
 import type { SympyReply, SympyRequest } from './protocol.ts'
+import { isDestroyable } from './destroyable.ts'
 import { serveRequest } from './workerMessage.ts'
 
 let runtime: Promise<PyodideInterface> | undefined
@@ -26,16 +27,6 @@ function startRuntime(indexURL: string): Promise<PyodideInterface> {
 function loadedRuntime(): Promise<PyodideInterface> {
   if (!runtime) throw new Error('SymPy is not loaded')
   return runtime
-}
-
-// Only a Python object converted to JS, a PyProxy, holds memory that has to be released
-function isDestroyable(value: unknown): value is { destroy(): void } {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    'destroy' in value &&
-    typeof value.destroy === 'function'
-  )
 }
 
 // Each run works on a copy of the shared globals, so its variables never reach the next run.
