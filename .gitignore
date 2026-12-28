@@ -32,3 +32,6 @@ dist-ssr
 coverage/
 playwright-report/
 test-results/
+
+# Pyodide runtime and wheels, staged by scripts/fetch-pyodide.ts
+public/pyodide/

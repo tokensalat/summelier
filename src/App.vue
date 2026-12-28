@@ -36,6 +36,7 @@ import {
   type CmdState,
 } from './commands'
 import KeyHint from './KeyHint.vue'
+import SympyStatus from './SympyStatus.vue'
 import { funcOf, ownedNames, type Entry } from './engine'
 import { curveLabel } from './graph'
 import { argumentHint } from './argHint'
@@ -635,6 +636,7 @@ onMounted(() => field.value?.focus())
         >v{{ version }}</a
       >
     </header>
+    <SympyStatus />
 
     <nav role="tablist">
       <button
