@@ -33,3 +33,22 @@ export function isChecksumOf(bytes: Uint8Array, expectedSha256: string): boolean
 export function cdnFileUrl(version: string, fileName: string): string {
   return `https://cdn.jsdelivr.net/pyodide/v${version}/full/${fileName}`
 }
+
+/** Files in the staged folder that the expected set does not name, such as old wheels or partial downloads. */
+export function staleFiles(present: readonly string[], expected: readonly string[]): string[] {
+  const wanted = new Set(expected)
+  return present.filter((file) => !wanted.has(file))
+}
+
+/** Runs the action until it succeeds, rethrowing the last error once the attempts run out. */
+export async function withRetries<T>(attempts: number, action: () => Promise<T>): Promise<T> {
+  let lastError: unknown
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    try {
+      return await action()
+    } catch (error) {
+      lastError = error
+    }
+  }
+  throw lastError
+}

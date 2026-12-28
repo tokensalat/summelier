@@ -47,7 +47,10 @@ describe('SympyStatus', () => {
   function render(): void {
     const pinia = createPinia()
     setActivePinia(pinia)
-    wrapper = mount(SympyStatus, { global: { plugins: [pinia] } })
+    wrapper = mount(SympyStatus, {
+      global: { plugins: [pinia] },
+      attachTo: document.body,
+    })
   }
 
   beforeEach(() => {
@@ -60,14 +63,20 @@ describe('SympyStatus', () => {
     vi.unstubAllGlobals()
   })
 
-  it('shows a labelled loading status while SymPy loads', async () => {
+  it('announces loading through a status region that is there from the first render', async () => {
     render()
     await nextTick()
 
-    const status = wrapper.get('[role=status]')
-    expect(status.attributes('aria-label')).toBe('Loading SymPy')
-    expect(status.text()).toContain('Loading SymPy')
-    expect(status.find('.spinner').attributes('aria-hidden')).toBe('true')
+    const region = wrapper.get('[role=status]')
+    expect(region.text()).toBe('Loading SymPy…')
+  })
+
+  it('shows the loading indicator with its text hidden from assistive tech', async () => {
+    render()
+    await nextTick()
+
+    expect(wrapper.get('.sympy .spinner').attributes('aria-hidden')).toBe('true')
+    expect(wrapper.get('.sympy').text()).toContain('Loading SymPy')
   })
 
   it('starts the worker on mount and asks it to load', async () => {
@@ -77,7 +86,7 @@ describe('SympyStatus', () => {
     expect(latestWorker().posted[0]).toMatchObject({ kind: 'load' })
   })
 
-  it('goes away once SymPy is ready', async () => {
+  it('hides the indicator once SymPy is ready but keeps the region, now saying ready', async () => {
     render()
     await nextTick()
     const worker = latestWorker()
@@ -85,22 +94,32 @@ describe('SympyStatus', () => {
     worker.reply({ kind: 'loaded', id: loadIdOf(worker) })
     await nextTick()
 
-    expect(wrapper.find('[role=status]').exists()).toBe(false)
-    expect(wrapper.find('[role=alert]').exists()).toBe(false)
+    expect(wrapper.find('.sympy').exists()).toBe(false)
+    expect(wrapper.get('[role=status]').text()).toBe('SymPy ready')
   })
 
-  it('shows the failure with a retry that starts loading again', async () => {
+  it('shows the failure in the status region with a retry', async () => {
     render()
     await nextTick()
     const worker = latestWorker()
     worker.reply({ kind: 'error', id: loadIdOf(worker), message: 'no network' })
     await nextTick()
 
-    expect(wrapper.get('[role=alert]').text()).toContain('no network')
+    expect(wrapper.get('[role=status]').text()).toContain('no network')
+    expect(wrapper.get('.sympy button').text()).toBe('Retry')
+  })
 
-    await wrapper.get('[role=alert] button').trigger('click')
+  it('starts loading again on retry and keeps focus on the status region', async () => {
+    render()
+    await nextTick()
+    const worker = latestWorker()
+    worker.reply({ kind: 'error', id: loadIdOf(worker), message: 'no network' })
+    await nextTick()
+
+    await wrapper.get('.sympy button').trigger('click')
 
     expect(FakeWorker.instances).toHaveLength(2)
-    expect(wrapper.get('[role=status]').text()).toContain('Loading SymPy')
+    expect(wrapper.get('[role=status]').text()).toBe('Loading SymPy…')
+    expect(document.activeElement).toBe(wrapper.get('[role=status]').element)
   })
 })

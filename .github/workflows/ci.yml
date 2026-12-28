@@ -28,6 +28,10 @@ jobs:
       - run: pnpm run coverage | tee coverage.txt
         shell: bash # pipefail: a failing test run must fail the step, not tee's exit code
       - run: pnpm run coverage:components
+      - uses: actions/cache@v4
+        with:
+          path: public/pyodide # the staged runtime and wheels, checked against pyodide-lock.json on every build
+          key: pyodide-${{ hashFiles('pnpm-lock.yaml') }}
       - run: pnpm run build
       - name: Coverage badge data (shields.io endpoint, served with the site)
         run: |
@@ -58,6 +62,10 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
       - run: ./node_modules/.bin/playwright install --with-deps chromium webkit
+      - uses: actions/cache@v4
+        with:
+          path: public/pyodide # the staged runtime and wheels, checked against pyodide-lock.json on every build
+          key: pyodide-${{ hashFiles('pnpm-lock.yaml') }}
       - run: pnpm run e2e
         env:
           CI: true

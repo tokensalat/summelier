@@ -4,7 +4,9 @@ import {
   cdnFileUrl,
   isChecksumOf,
   packageClosure,
+  staleFiles,
   type PyodideLock,
+  withRetries,
 } from '../../scripts/pyodide-assets.ts'
 
 const lock: PyodideLock = {
@@ -53,5 +55,55 @@ describe('cdnFileUrl', () => {
       cdnFileUrl('314.0.8', 'sympy-1.14.0-py3-none-any.whl'),
       'https://cdn.jsdelivr.net/pyodide/v314.0.8/full/sympy-1.14.0-py3-none-any.whl',
     )
+  })
+})
+
+describe('staleFiles', () => {
+  it('lists the files present that the expected set does not name', () => {
+    assert.deepEqual(staleFiles(['a.whl', 'old.whl', 'b.whl.part'], ['a.whl']), [
+      'old.whl',
+      'b.whl.part',
+    ])
+  })
+
+  it('lists nothing when every present file is expected', () => {
+    assert.deepEqual(staleFiles(['a.whl'], ['a.whl', 'b.whl']), [])
+  })
+})
+
+describe('withRetries', () => {
+  it('returns the first success without retrying', async () => {
+    let calls = 0
+    const value = await withRetries(3, async () => {
+      calls++
+      return 'ok'
+    })
+
+    assert.equal(value, 'ok')
+    assert.equal(calls, 1)
+  })
+
+  it('retries after a failure and returns the later success', async () => {
+    let calls = 0
+    const value = await withRetries(3, async () => {
+      calls++
+      if (calls < 3) throw new Error('network')
+      return 'ok'
+    })
+
+    assert.equal(value, 'ok')
+    assert.equal(calls, 3)
+  })
+
+  it('gives up after the attempts with the last error', async () => {
+    let calls = 0
+    await assert.rejects(
+      withRetries(2, async () => {
+        calls++
+        throw new Error(`failure ${calls}`)
+      }),
+      /failure 2/,
+    )
+    assert.equal(calls, 2)
   })
 })

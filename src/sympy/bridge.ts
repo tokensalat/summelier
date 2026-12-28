@@ -20,7 +20,10 @@ export interface PortHandlers {
 export interface SympyBridgeOptions {
   readonly createPort: (handlers: PortHandlers) => SympyPort
   readonly indexURL: string
+  /** Longest one run may take, counted from the moment it is sent to the worker. */
   readonly timeoutMs: number
+  /** Longest the runtime may take to download and start before loading fails. */
+  readonly loadTimeoutMs: number
   readonly onStatusChange: (status: SympyStatus) => void
 }
 
@@ -32,9 +35,11 @@ export interface SympyBridge {
 }
 
 interface PendingRun {
+  readonly id: number
+  readonly code: string
   readonly resolve: (value: string) => void
   readonly reject: (error: Error) => void
-  readonly timer: ReturnType<typeof setTimeout>
+  timer?: ReturnType<typeof setTimeout>
 }
 
 // The app starts loading on mount, so the bridge starts out as loading.
@@ -44,28 +49,39 @@ export function createSympyBridge(options: SympyBridgeOptions): SympyBridge {
   // bumped whenever a worker is discarded, so replies from it are ignored
   let session = 0
   let loadId = -1
+  let loadTimer: ReturnType<typeof setTimeout> | undefined
   let nextId = 0
-  const runs = new Map<number, PendingRun>()
+  // the one run the worker is evaluating, and the runs waiting their turn behind it
+  let sent: PendingRun | undefined
+  const queued: PendingRun[] = []
 
   const setStatus = (next: SympyStatus): void => {
     status = next
     options.onStatusChange(next)
   }
 
-  function takeRun(id: number): PendingRun | undefined {
-    const run = runs.get(id)
-    if (run) {
-      runs.delete(id)
-      clearTimeout(run.timer)
-    }
+  function endSent(): PendingRun | undefined {
+    const run = sent
+    sent = undefined
+    clearTimeout(run?.timer)
     return run
   }
 
-  function rejectRuns(error: Error): void {
-    for (const id of [...runs.keys()]) takeRun(id)?.reject(error)
+  function takeSent(id: number): PendingRun | undefined {
+    return sent?.id === id ? endSent() : undefined
+  }
+
+  function rejectQueued(error: Error): void {
+    for (const run of queued.splice(0)) run.reject(error)
+  }
+
+  function rejectAll(error: Error): void {
+    endSent()?.reject(error)
+    rejectQueued(error)
   }
 
   function discardPort(): void {
+    clearTimeout(loadTimer)
     port?.terminate()
     port = undefined
     session++
@@ -74,20 +90,51 @@ export function createSympyBridge(options: SympyBridgeOptions): SympyBridge {
   function fail(message: string): void {
     discardPort()
     setStatus({ status: 'failed', message })
-    rejectRuns(new Error(message))
+    rejectAll(new Error(message))
+  }
+
+  // A worker stuck in a long calculation, or one with a fatal error, cannot be reused: replace it.
+  function restartWorker(error: Error): void {
+    endSent()?.reject(error)
+    rejectQueued(new Error('SymPy was restarted'))
+    discardPort()
+    open()
+  }
+
+  function sendNext(): void {
+    if (sent || !port) return
+    const next = queued.shift()
+    if (!next) return
+    sent = next
+    next.timer = setTimeout(
+      () => restartWorker(new Error(`SymPy timed out after ${options.timeoutMs} ms`)),
+      options.timeoutMs,
+    )
+    port.post({ kind: 'run', id: next.id, code: next.code })
   }
 
   function handleLoadReply(reply: SympyReply): void {
-    if (reply.kind === 'loaded') setStatus({ status: 'ready' })
-    else if (reply.kind === 'error') fail(reply.message)
+    if (reply.kind === 'loaded') {
+      clearTimeout(loadTimer)
+      setStatus({ status: 'ready' })
+    } else if (reply.kind === 'error' || reply.kind === 'fatal') {
+      fail(reply.message)
+    }
+  }
+
+  function handleRunReply(reply: SympyReply): void {
+    if (reply.kind === 'fatal') return restartWorker(new Error(reply.message))
+    if (reply.kind === 'loaded') return
+    const run = takeSent(reply.id)
+    if (!run) return
+    if (reply.kind === 'result') run.resolve(reply.value)
+    else run.reject(new Error(reply.message))
+    sendNext()
   }
 
   function handleReply(reply: SympyReply): void {
-    if (reply.id === loadId) return handleLoadReply(reply)
-    if (reply.kind === 'loaded') return
-    const run = takeRun(reply.id)
-    if (reply.kind === 'result') run?.resolve(reply.value)
-    else run?.reject(new Error(reply.message))
+    if (reply.id === loadId) handleLoadReply(reply)
+    else handleRunReply(reply)
   }
 
   function open(): void {
@@ -107,15 +154,11 @@ export function createSympyBridge(options: SympyBridgeOptions): SympyBridge {
       return
     }
     loadId = nextId++
+    loadTimer = setTimeout(
+      () => fail(`SymPy did not load within ${options.loadTimeoutMs / 1000} s`),
+      options.loadTimeoutMs,
+    )
     port.post({ kind: 'load', id: loadId, indexURL: options.indexURL })
-  }
-
-  // A worker stuck in a long calculation cannot be interrupted, so it is replaced.
-  function restartAfterTimeout(id: number): void {
-    takeRun(id)?.reject(new Error(`SymPy timed out after ${options.timeoutMs} ms`))
-    discardPort()
-    rejectRuns(new Error('SymPy was restarted'))
-    open()
   }
 
   return {
@@ -124,13 +167,10 @@ export function createSympyBridge(options: SympyBridgeOptions): SympyBridge {
       open()
     },
     run(code: string): Promise<string> {
-      const current = status.status === 'ready' ? port : undefined
-      if (!current) return Promise.reject(new Error('SymPy is not ready'))
-      const id = nextId++
+      if (status.status !== 'ready') return Promise.reject(new Error('SymPy is not ready'))
       return new Promise<string>((resolve, reject) => {
-        const timer = setTimeout(() => restartAfterTimeout(id), options.timeoutMs)
-        runs.set(id, { resolve, reject, timer })
-        current.post({ kind: 'run', id, code })
+        queued.push({ id: nextId++, code, resolve, reject })
+        sendNext()
       })
     },
   }

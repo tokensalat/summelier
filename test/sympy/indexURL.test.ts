@@ -14,3 +14,12 @@ describe('pyodideIndexURL', () => {
     )
   })
 })
+
+describe('pyodideIndexURL without a trailing slash on the base', () => {
+  it('still serves Pyodide inside the base folder', () => {
+    assert.equal(
+      pyodideIndexURL('/summelier', 'https://app.test/summelier/graph/index.html'),
+      'https://app.test/summelier/pyodide/',
+    )
+  })
+})

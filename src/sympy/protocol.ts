@@ -8,3 +8,5 @@ export type SympyReply =
   | { readonly kind: 'loaded'; readonly id: number }
   | { readonly kind: 'result'; readonly id: number; readonly value: string }
   | { readonly kind: 'error'; readonly id: number; readonly message: string }
+  // the Python runtime is unusable after this, so the page must replace the worker
+  | { readonly kind: 'fatal'; readonly id: number; readonly message: string }
