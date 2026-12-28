@@ -138,8 +138,9 @@ export const useGraphStore = defineStore('graph', () => {
   /**
    * Expressions are plotted. Anything with "=" goes to the calculator (so `f(x) = x^2` and
    * `a = 2` define names as usual), and a newly defined function is plotted right away.
+   * Runs the input's statements at once, so they finish in the call; see calc.evaluate.
    */
-  function submit(input: string) {
+  function submit(input: string): Promise<void> {
     error.value = ''
     history.value.push(input)
     for (const s of splitStatements(input)) {
@@ -147,11 +148,12 @@ export const useGraphStore = defineStore('graph', () => {
         add(s)
         continue
       }
-      const [entry] = calc.evaluate(s)
+      const [entry] = calc.evaluateNow(s)
       const name = /^\s*([A-Za-z_]\w*)\s*\(/.exec(s)?.[1]
       if (entry.error) error.value = entry.error
       else if (name && funcOf(calc.vars, name)) add(name)
     }
+    return Promise.resolve()
   }
 
   /** Shades the area under a plotted curve, found by its drawn source so that its spacing does not matter. */

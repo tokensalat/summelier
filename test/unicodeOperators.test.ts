@@ -7,13 +7,13 @@ import { effectiveSource, plan } from '../src/graph.ts'
 import { ansLead } from '../src/recall.ts'
 import { useCalcStore } from '../src/stores/calc.ts'
 import { useGraphStore } from '../src/stores/graph.ts'
-import { outcome } from './unicodeOperatorOutcome.ts'
+import { outcome, settled } from './unicodeOperatorOutcome.ts'
 
 const ascii = (input: string) => input.replaceAll('×', '*').replaceAll('÷', '/')
 
-test('× and ÷ are read as * and /', () => {
-  assert.equal(calculate('2×3', {}).numeric, '6')
-  assert.equal(calculate('6÷3', {}).numeric, '2')
+test('× and ÷ are read as * and /', async () => {
+  assert.equal((await calculate('2×3', {})).numeric, '6')
+  assert.equal((await calculate('6÷3', {})).numeric, '2')
 })
 
 const INPUTS = [
@@ -42,17 +42,17 @@ const INPUTS = [
   '2×3 # half ÷ of ×',
 ]
 
-test('every result and error is that of the * and / spelling, in rad and deg', () => {
+test('every result and error is that of the * and / spelling, in rad and deg', async () => {
   for (const angle of ['rad', 'deg'] as const)
     for (const input of INPUTS)
       assert.deepEqual(
-        outcome(() => calculate(input, {}, false, angle)),
-        outcome(() => calculate(ascii(input), {}, false, angle)),
+        await settled(async () => await calculate(input, {}, false, angle)),
+        await settled(async () => await calculate(ascii(input), {}, false, angle)),
         `${input} (${angle})`,
       )
 })
 
-test('the typeset input and the live preview are those of the * and / spelling', () => {
+test('the typeset input and the live preview are those of the * and / spelling', async () => {
   const vars: Vars = {}
   for (const angle of ['rad', 'deg'] as Angle[])
     for (const input of INPUTS) {
@@ -63,26 +63,28 @@ test('the typeset input and the live preview are those of the * and / spelling',
         `typesetInput ${input} (${angle})`,
       )
       assert.deepEqual(
-        preview(input, vars, angle),
-        preview(ascii(input), vars, angle),
+        await preview(input, vars, angle),
+        await preview(ascii(input), vars, angle),
         `preview ${input} (${angle})`,
       )
     }
 })
 
-test('× and ÷ in a string or a comment stay as typed', () => {
+test('× and ÷ in a string or a comment stay as typed', async () => {
   // a list of strings is a value; concat is only typeset, since calculate takes no string result
-  assert.equal(calculate('["×","÷"]', {}).symbolic, '["×", "÷"]')
+  assert.equal((await calculate('["×","÷"]', {})).symbolic, '["×", "÷"]')
   const call = 'concat("×","÷")'
   assert.match(typesetInput(call), /"×".*"÷"/)
-  assert.match(preview(call, {})?.inputTex ?? '', /"×".*"÷"/)
+  assert.match((await preview(call, {}))?.inputTex ?? '', /"×".*"÷"/)
   // code is rewritten around the string, the string itself is not
   assert.match(typesetInput('concat("×", string(6÷3))'), /"×".*\\frac\{6\}\{3\}/)
-  assert.equal(calculate('2×3 # ×÷', {}).numeric, '6')
+  assert.equal((await calculate('2×3 # ×÷', {})).numeric, '6')
 })
 
+const saved = new Map<string, string>()
+
 beforeEach(() => {
-  const saved = new Map<string, string>()
+  saved.clear()
   Object.assign(globalThis, {
     localStorage: {
       getItem: (k: string) => saved.get(k) ?? null,
@@ -93,11 +95,12 @@ beforeEach(() => {
 })
 
 /** What the Graph tab holds after `input` is entered: each curve's values, and the error. */
-function graphed(input: string) {
+async function graphed(input: string) {
+  saved.clear() // an awaited submit has been saved by now, and the next page would load it
   setActivePinia(createPinia())
   const g = useGraphStore()
   const vars = useCalcStore().scope()
-  g.submit(input)
+  await g.submit(input)
   return {
     error: g.error,
     curves: g.curves.map((c) => {
@@ -107,11 +110,11 @@ function graphed(input: string) {
   }
 }
 
-test('typed graph curves read × and ÷', () => {
-  assert.deepEqual(graphed('2×x'), { error: '', curves: [[-6, 1, 8]] })
-  assert.deepEqual(graphed('x÷2'), { error: '', curves: [[-1.5, 0.25, 2]] })
+test('typed graph curves read × and ÷', async () => {
+  assert.deepEqual(await graphed('2×x'), { error: '', curves: [[-6, 1, 8]] })
+  assert.deepEqual(await graphed('x÷2'), { error: '', curves: [[-1.5, 0.25, 2]] })
   for (const input of ['x×sin(x)', '50% of x×2', '2×', 'x÷÷2', 'simplify(2×x)', '2×x; x÷2'])
-    assert.deepEqual(graphed(input), graphed(ascii(input)), input)
+    assert.deepEqual(await graphed(input), await graphed(ascii(input)), input)
 })
 
 test('a lone × or ÷ on an empty input continues the last result', () => {

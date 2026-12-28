@@ -25,10 +25,10 @@ const number = fc
   .double({ min: -1e25, max: 1e25, noNaN: true, noDefaultInfinity: true })
   .filter((x) => x === 0 || Math.abs(x) >= 1e-12)
 
-test('a shown number parses to within 1e-11 of its value, in text and in TeX, and the two agree', () => {
-  fc.assert(
-    fc.property(number, (full) => {
-      const shown = calculate(String(full), {})
+test('a shown number parses to within 1e-11 of its value, in text and in TeX, and the two agree', async () => {
+  await fc.assert(
+    fc.asyncProperty(number, async (full) => {
+      const shown = await calculate(String(full), {})
       const fromText = Number(shown.symbolic)
       const fromTex = valueOfTex(shown.symbolicTex)
       assert.ok(agreesWith(fromText, full), `${shown.symbolic} for ${full}`)

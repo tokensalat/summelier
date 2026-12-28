@@ -88,11 +88,11 @@ const angle = fc.constantFrom<Angle>('rad', 'deg')
 const INTERNAL = ['Error(', '[object', 'undefined', 'NaN', 'function (', '=> {']
 const leaked = (text: string | undefined) => INTERNAL.find((word) => (text ?? '').includes(word))
 
-test('calculate of any token soup throws only an Error with no internal text, and shows none', () => {
-  fc.assert(
-    fc.property(soup, angle, (input, mode) => {
+test('calculate of any token soup throws only an Error with no internal text, and shows none', async () => {
+  await fc.assert(
+    fc.asyncProperty(soup, angle, async (input, mode) => {
       try {
-        const { symbolic, numeric } = calculate(input, VARS, false, mode)
+        const { symbolic, numeric } = await calculate(input, VARS, false, mode)
         assert.equal(
           leaked(symbolic) ?? leaked(numeric),
           undefined,
@@ -107,11 +107,11 @@ test('calculate of any token soup throws only an Error with no internal text, an
   )
 })
 
-test('preview of any token soup throws only an Error and shows no internal text', () => {
-  fc.assert(
-    fc.property(soup, angle, (input, mode) => {
+test('preview of any token soup throws only an Error and shows no internal text', async () => {
+  await fc.assert(
+    fc.asyncProperty(soup, angle, async (input, mode) => {
       try {
-        const shown = preview(input, VARS, mode)
+        const shown = await preview(input, VARS, mode)
         if (shown === null) return
         assert.equal(
           leaked(shown.symbolic) ?? leaked(shown.numeric),
@@ -126,19 +126,19 @@ test('preview of any token soup throws only an Error and shows no internal text'
   )
 })
 
-test('3 mod i is refused with a readable error, not the internal Error object', () => {
-  assert.throws(
-    () => calculate('3 mod i', VARS),
+test('3 mod i is refused with a readable error, not the internal Error object', async () => {
+  await assert.rejects(
+    async () => await calculate('3 mod i', VARS),
     (e: unknown) => e instanceof Error && leaked(e.message) === undefined && e.message.length > 0,
   )
 })
 
-test('the empty call sqrt() is refused with a readable error', () => {
-  assert.throws(() => calculate('sqrt()', VARS), /is missing an argument/)
+test('the empty call sqrt() is refused with a readable error', async () => {
+  await assert.rejects(async () => await calculate('sqrt()', VARS), /is missing an argument/)
 })
 
-test('the constant e called as a function is refused with a readable error', () => {
-  assert.throws(() => calculate('e()', VARS), /constant takes no brackets/)
+test('the constant e called as a function is refused with a readable error', async () => {
+  await assert.rejects(async () => await calculate('e()', VARS), /constant takes no brackets/)
 })
 
 test(
@@ -146,14 +146,14 @@ test(
   {
     todo: 'a bar between names gives NaN as the result rather than an error or an unevaluated form',
   },
-  () => {
-    assert.notEqual(calculate('km|to', VARS).numeric, 'NaN')
+  async () => {
+    assert.notEqual((await calculate('km|to', VARS)).numeric, 'NaN')
   },
 )
 
 // 1.001 km reads back as 1000.9999999999999 m in floating point, so the value is checked within a tolerance
-test('a bare metre added to kilometres is 1001 metres', () => {
-  const value: unknown = evaluate(calculate('@m + 1 km', VARS).numeric, {})
+test('a bare metre added to kilometres is 1001 metres', async () => {
+  const value: unknown = evaluate((await calculate('@m + 1 km', VARS)).numeric, {})
   const metres = (value as { toNumber: (unit: string) => number }).toNumber('m')
   assert.ok(Math.abs(metres - 1001) <= 1e-9, `${metres}`)
 })

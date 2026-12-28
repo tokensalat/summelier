@@ -53,7 +53,11 @@ interface Completion {
 
 // ponytail: runs on the main thread, so a huge matrix or a long sum can stall typing; move it to a web worker if that shows up
 /** What `input` shows while typed, or null when it has no typeset form, is a half-typed exponent, or has several statements. */
-export function preview(raw: string, vars: Vars, angle: Angle = 'rad'): Preview | null {
+export async function preview(
+  raw: string,
+  vars: Vars,
+  angle: Angle = 'rad',
+): Promise<Preview | null> {
   const input = readOperators(raw)
   // a comment is neither typeset nor read, so what is shown is worked out from the code alone
   const code = maskComments(input)
@@ -71,7 +75,7 @@ export function preview(raw: string, vars: Vars, angle: Angle = 'rad'): Preview 
     isWaitingCommand(input, vars)
   )
     return { inputTex, ...NO_RESULT }
-  return { inputTex, ...valueOf(input, vars, angle) }
+  return { inputTex, ...(await valueOf(input, vars, angle)) }
 }
 
 /**
@@ -162,10 +166,14 @@ const isWaitingCommand = (input: string, vars: Vars): boolean => {
 }
 
 /** The value of a complete input, or nothing when it has no value of its own to show beside its typeset input. */
-function valueOf(input: string, vars: Vars, angle: Angle): Omit<Preview, 'inputTex'> {
+async function valueOf(
+  input: string,
+  vars: Vars,
+  angle: Angle,
+): Promise<Omit<Preview, 'inputTex'>> {
   let result: Result
   try {
-    result = calculate(input, vars, false, angle)
+    result = await calculate(input, vars, false, angle)
   } catch {
     return NO_RESULT // an incomplete or invalid input is not an error to show while typing
   }

@@ -24,9 +24,9 @@ const shownNumber = (text: string): string =>
   text === '' || Number.isNaN(asNumber(text)) ? text : asNumber(text).toPrecision(12)
 
 /** What a calculation shows, or the message it fails with, so two inputs compare as one value. */
-function outcomeOf(input: string, store: boolean) {
+async function outcomeOf(input: string, store: boolean) {
   try {
-    const result = calculate(input, {}, store)
+    const result = await calculate(input, {}, store)
     return {
       symbolic: result.symbolic,
       numeric: shownNumber(result.numeric),
@@ -47,18 +47,18 @@ const TEMPLATES: readonly ((value: string, c: number) => string)[] = [
   (value) => `(-8)^(${value})`,
 ]
 
-test('each template gives the same outcome with fraction(a,b) as with ((a)/(b))', () => {
-  fc.assert(
-    fc.property(
+test('each template gives the same outcome with fraction(a,b) as with ((a)/(b))', async () => {
+  await fc.assert(
+    fc.asyncProperty(
       fc.constantFrom(...TEMPLATES),
       integer,
       nonzero,
       integer,
       fc.boolean(),
-      (template, a, b, c, store) => {
+      async (template, a, b, c, store) => {
         const viaFraction = template(`fraction(${a},${b})`, c)
         const viaDivision = template(`((${a})/(${b}))`, c)
-        assert.deepEqual(outcomeOf(viaFraction, store), outcomeOf(viaDivision, store))
+        assert.deepEqual(await outcomeOf(viaFraction, store), await outcomeOf(viaDivision, store))
       },
     ),
     { seed: SEED, numRuns: propertyRuns(100) },

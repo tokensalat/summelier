@@ -20,11 +20,11 @@ const evaluateText = (text: string): number => {
 const refusingCall = fc.constantFrom('ones', 'identity', 'factorial')
 const negativeCount = fc.integer({ min: 1, max: 50 })
 
-test('a call math.js refuses with a negative count is an error, never an echo of the call', () => {
-  fc.assert(
-    fc.property(refusingCall, negativeCount, (name, count) => {
+test('a call math.js refuses with a negative count is an error, never an echo of the call', async () => {
+  await fc.assert(
+    fc.asyncProperty(refusingCall, negativeCount, async (name, count) => {
       const input = `${name}(-${count})`
-      assert.throws(() => calculate(input, VARS), Error, input)
+      await assert.rejects(async () => await calculate(input, VARS), Error, input)
     }),
     { seed: SEED, numRuns: RUNS },
   )
@@ -39,10 +39,10 @@ const freeTemplate = fc.constantFrom(
   (name: string) => `foo(${name})`,
 )
 
-test('an expression with a free name stays symbolic and is not an error', () => {
-  fc.assert(
-    fc.property(freeName, freeTemplate, (name, template) => {
-      const { symbolic, numeric } = calculate(template(name), VARS)
+test('an expression with a free name stays symbolic and is not an error', async () => {
+  await fc.assert(
+    fc.asyncProperty(freeName, freeTemplate, async (name, template) => {
+      const { symbolic, numeric } = await calculate(template(name), VARS)
       assert.ok(symbolic.includes(name), `${template(name)} lost ${name}: ${symbolic}`)
       assert.equal(numeric, '')
     }),
@@ -54,11 +54,13 @@ test('an expression with a free name stays symbolic and is not an error', () => 
 const dividend = fc.constantFrom('2', '7', '-5', 'pi', '0.5')
 const divisor = fc.integer({ min: 1, max: 12 })
 
-test('fraction(p, q) has the value of p/q', () => {
-  fc.assert(
-    fc.property(dividend, divisor, (p, q) => {
-      const fractionValue = Number(evaluateText(calculate(`fraction(${p},${q})`, VARS).numeric))
-      const divisionValue = Number(evaluateText(calculate(`(${p})/(${q})`, VARS).numeric))
+test('fraction(p, q) has the value of p/q', async () => {
+  await fc.assert(
+    fc.asyncProperty(dividend, divisor, async (p, q) => {
+      const fractionValue = Number(
+        evaluateText((await calculate(`fraction(${p},${q})`, VARS)).numeric),
+      )
+      const divisionValue = Number(evaluateText((await calculate(`(${p})/(${q})`, VARS)).numeric))
       assert.ok(Math.abs(fractionValue - divisionValue) < 1e-9, `fraction(${p},${q})`)
     }),
     { seed: SEED, numRuns: RUNS },

@@ -18,9 +18,9 @@ beforeEach(() => {
   setActivePinia(createPinia())
 })
 
-test('expressions are plotted and kept out of the calculator history', () => {
+test('expressions are plotted and kept out of the calculator history', async () => {
   const g = useGraphStore()
-  g.submit('a*x^2; sin(x)')
+  await g.submit('a*x^2; sin(x)')
   assert.deepEqual(
     g.curves.map((c) => c.src),
     ['a*x^2', 'sin(x)'],
@@ -30,16 +30,16 @@ test('expressions are plotted and kept out of the calculator history', () => {
   assert.deepEqual(g.history, ['a*x^2; sin(x)'])
 })
 
-test('a solution set is sent to the calculator, not plotted', () => {
+test('a solution set is sent to the calculator, not plotted', async () => {
   const g = useGraphStore()
-  g.submit('x in {2, -2}')
+  await g.submit('x in {2, -2}')
   assert.deepEqual(g.curves, [])
   assert.equal(g.error, '')
 })
 
-test('defining a function plots it; other definitions only define', () => {
+test('defining a function plots it; other definitions only define', async () => {
   const g = useGraphStore()
-  g.submit('f(x) = x^2; k = 3')
+  await g.submit('f(x) = x^2; k = 3')
   assert.deepEqual(
     g.curves.map((c) => c.src),
     ['f'],
@@ -47,19 +47,19 @@ test('defining a function plots it; other definitions only define', () => {
   assert.equal(useCalcStore().vars.k, '3')
 })
 
-test('problems are reported, not plotted', () => {
+test('problems are reported, not plotted', async () => {
   const g = useGraphStore()
-  g.submit('x^2 + (')
+  await g.submit('x^2 + (')
   assert.equal(g.curves.length, 0)
   assert.ok(g.error)
-  g.submit('y = 1 = 2')
+  await g.submit('y = 1 = 2')
   assert.ok(g.error)
 })
 
-test('a plot may use ans, as the calculator does', () => {
-  useCalcStore().evaluate('2+3')
+test('a plot may use ans, as the calculator does', async () => {
+  await useCalcStore().evaluate('2+3')
   const g = useGraphStore()
-  g.submit('ans*x')
+  await g.submit('ans*x')
   assert.deepEqual(
     g.curves.map((c) => c.src),
     ['ans*x'],
@@ -84,16 +84,16 @@ test('a saved x step that is not a choice falls back to Auto', () => {
   assert.equal(useGraphStore().step, 'auto')
 })
 
-test('a CAS command is not plotted; the graph says to run it on the Calc tab', () => {
+test('a CAS command is not plotted; the graph says to run it on the Calc tab', async () => {
   const g = useGraphStore()
-  g.submit('diff(x^2)')
+  await g.submit('diff(x^2)')
   assert.deepEqual(g.curves, [])
   assert.equal(g.error, 'Run diff on the Calc tab')
 })
 
-test('a CAS command with an equation is not sent to the calculator from the graph', () => {
+test('a CAS command with an equation is not sent to the calculator from the graph', async () => {
   const g = useGraphStore()
-  g.submit('solve(x^2 = 4)')
+  await g.submit('solve(x^2 = 4)')
   assert.equal(g.error, 'Run solve on the Calc tab')
   assert.equal(useCalcStore().history.length, 0)
 })
@@ -120,31 +120,31 @@ test('a curve that cannot be plotted reports its error, and the others still plo
   )
 })
 
-test('a plotted curve keeps the values its names had when the result was computed', () => {
+test('a plotted curve keeps the values its names had when the result was computed', async () => {
   const calc = useCalcStore()
-  calc.evaluate('a = 2')
-  const [entry] = calc.evaluate('diff(a*x^3)')
-  calc.evaluate('a = 5')
-  calc.evaluate('x = 10')
+  await calc.evaluate('a = 2')
+  const [entry] = await calc.evaluate('diff(a*x^3)')
+  await calc.evaluate('a = 5')
+  await calc.evaluate('x = 10')
   const g = useGraphStore()
   g.plotResult(entry.plot ?? [])
   const values = g.curves.map((c) => plan(c.src, calc.scope()).at(2, {}))
   assert.deepEqual(values, [16, 24])
 })
 
-test('a constant in a plotted curve keeps its value when the constant is redefined', () => {
+test('a constant in a plotted curve keeps its value when the constant is redefined', async () => {
   const calc = useCalcStore()
-  const [entry] = calc.evaluate('limit(pi*t, t, 1)')
-  calc.evaluate('pi = 3')
+  const [entry] = await calc.evaluate('limit(pi*t, t, 1)')
+  await calc.evaluate('pi = 3')
   const g = useGraphStore()
   g.plotResult(entry.plot ?? [])
   assert.equal(plan(g.curves[0].src, calc.scope()).at(1, {}), Math.PI)
 })
 
-test('a plotted x keeps its meaning when a function named x is defined later', () => {
+test('a plotted x keeps its meaning when a function named x is defined later', async () => {
   const calc = useCalcStore()
-  const [entry] = calc.evaluate('solve(t = 2, t)')
-  calc.evaluate('x(s) = s^2')
+  const [entry] = await calc.evaluate('solve(t = 2, t)')
+  await calc.evaluate('x(s) = s^2')
   const g = useGraphStore()
   g.plotResult(entry.plot ?? [])
   assert.equal(plan(g.curves[0].src, calc.scope()).at(3, {}), 3)
@@ -248,9 +248,9 @@ test('a save from before the switches shows every detail', () => {
   assert.deepEqual(useGraphStore().details, { points: true, tangent: true, areas: true })
 })
 
-test('a percent typed as a plot is read as a percent, and a bad one is reported', () => {
+test('a percent typed as a plot is read as a percent, and a bad one is reported', async () => {
   const g = useGraphStore()
-  g.submit('20% of x; 20% of')
+  await g.submit('20% of x; 20% of')
   assert.deepEqual(
     g.curves.map((c) => c.src),
     ['20/100 * x'],
@@ -258,10 +258,10 @@ test('a percent typed as a plot is read as a percent, and a bad one is reported'
   assert.match(g.error, /number after of/)
 })
 
-test('a typed curve is drawn in the angle setting and redraws when it changes', () => {
+test('a typed curve is drawn in the angle setting and redraws when it changes', async () => {
   const settings = useSettingsStore()
   const g = useGraphStore()
-  g.submit('sin(x)')
+  await g.submit('sin(x)')
   assert.equal(g.sourceOf(g.curves[0]), 'sin(x)')
   settings.angle = 'deg'
   assert.equal(g.sourceOf(g.curves[0]), 'sin_deg(x)')
@@ -291,18 +291,18 @@ test('a fixed result is kept fixed when the graph is saved and restored', async 
   assert.equal(restored.sourceOf(restored.curves[0]), 'sin(x)')
 })
 
-test('a result matches a typed curve by its effective source, so it is not plotted twice', () => {
+test('a result matches a typed curve by its effective source, so it is not plotted twice', async () => {
   const settings = useSettingsStore()
   const g = useGraphStore()
   settings.angle = 'deg'
-  g.submit('sin(x)')
+  await g.submit('sin(x)')
   g.plotResult(['sin_deg(x)'])
   assert.equal(g.curves.length, 1)
 })
 
-test('a result does not match a typed curve that reads differently in the setting', () => {
+test('a result does not match a typed curve that reads differently in the setting', async () => {
   const g = useGraphStore()
-  g.submit('sin(x)') // radians while the setting is radians
+  await g.submit('sin(x)') // radians while the setting is radians
   useSettingsStore().angle = 'deg'
   g.plotResult(['sin(x)'])
   assert.equal(g.curves.length, 2)
@@ -317,29 +317,29 @@ test('the roots of a result are revealed on its own radian curve in degree mode'
   assert.ok(Math.abs((g.reveal?.[0]?.[1] ?? NaN) - Math.sin(1)) < 1e-12)
 })
 
-test('a result that matches a typed curve takes over its text and is fixed', () => {
+test('a result that matches a typed curve takes over its text and is fixed', async () => {
   const g = useGraphStore()
-  g.submit('x^2')
+  await g.submit('x^2')
   g.plotResult(['x ^ 2'])
   assert.equal(g.curves.length, 1)
   assert.equal(g.curves[0].src, 'x ^ 2')
   assert.equal(g.curves[0].fixed, true)
 })
 
-test('a graph error in degree mode is worded and placed as in radian mode', () => {
+test('a graph error in degree mode is worded and placed as in radian mode', async () => {
   const g = useGraphStore()
-  g.submit('sin(')
+  await g.submit('sin(')
   const radian = g.error
   useSettingsStore().angle = 'deg'
-  g.submit('sin(')
+  await g.submit('sin(')
   assert.ok(radian)
   assert.equal(g.error, radian)
 })
 
-test('a plot may call ans as a product, as the calculator does', () => {
-  useCalcStore().evaluate('2+3')
+test('a plot may call ans as a product, as the calculator does', async () => {
+  await useCalcStore().evaluate('2+3')
   const g = useGraphStore()
-  g.submit('ans(x+1)')
+  await g.submit('ans(x+1)')
   assert.equal(g.error, '')
   assert.deepEqual(
     g.curves.map((c) => c.src),

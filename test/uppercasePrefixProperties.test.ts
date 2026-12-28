@@ -33,26 +33,26 @@ const pair = fc
 
 type Outcome = { value: unknown } | { failed: { hint: boolean; pos: unknown } }
 
-const outcome = (run: () => unknown): Outcome => {
+const outcome = async (run: () => unknown): Promise<Outcome> => {
   try {
-    return { value: run() }
+    return { value: await run() }
   } catch (error) {
     const { hint, pos } = error as { hint?: unknown; pos?: unknown }
     return { failed: { hint: hint !== undefined, pos } }
   }
 }
 
-test('an uppercase base prefix calculates and typesets as the lowercase one', () => {
-  fc.assert(
-    fc.property(pair, ({ upper, lower }) => {
+test('an uppercase base prefix calculates and typesets as the lowercase one', async () => {
+  await fc.assert(
+    fc.asyncProperty(pair, async ({ upper, lower }) => {
       assert.deepEqual(
-        outcome(() => calculate(upper, {})),
-        outcome(() => calculate(lower, {})),
+        await outcome(async () => await calculate(upper, {})),
+        await outcome(async () => await calculate(lower, {})),
         upper,
       )
       assert.deepEqual(
-        outcome(() => typesetInput(upper, {})),
-        outcome(() => typesetInput(lower, {})),
+        await outcome(() => typesetInput(upper, {})),
+        await outcome(() => typesetInput(lower, {})),
         upper,
       )
     }),

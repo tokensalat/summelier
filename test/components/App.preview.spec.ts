@@ -21,7 +21,7 @@ describe('App live preview', () => {
 
   // lets the debounce run out and Vue render what it set
   async function pause(ms: number = PREVIEW_DELAY_MS) {
-    vi.advanceTimersByTime(ms)
+    await vi.advanceTimersByTimeAsync(ms)
     await nextTick()
   }
 

@@ -7,3 +7,14 @@ export function outcome(run: () => unknown): unknown {
     return { message, hint, pos }
   }
 }
+
+/** `outcome` of a call that may return a promise. */
+export async function settled(run: () => unknown): Promise<unknown> {
+  try {
+    return { value: await run() }
+  } catch (error) {
+    return outcome(() => {
+      throw error
+    })
+  }
+}

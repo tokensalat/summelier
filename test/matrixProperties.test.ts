@@ -19,13 +19,14 @@ const squareOf = (size: number) =>
 const typed = (rows: readonly (readonly number[])[]) =>
   `[${rows.map((row) => row.join(',')).join(';')}]`
 
-const numericOf = (input: string): string => calculate(input, {}, false, 'rad').numeric
+const numericOf = async (input: string): Promise<string> =>
+  (await calculate(input, {}, false, 'rad')).numeric
 
 /** The shown matrix as rows of numbers. */
-const rowsOf = (input: string): number[][] => JSON.parse(numericOf(input))
+const rowsOf = async (input: string): Promise<number[][]> => JSON.parse(await numericOf(input))
 
-const determinantOf = (rows: readonly (readonly number[])[]): number =>
-  Number(numericOf(`det(${typed(rows)})`))
+const determinantOf = async (rows: readonly (readonly number[])[]): Promise<number> =>
+  Number(await numericOf(`det(${typed(rows)})`))
 
 const identityOf = (size: number): number[][] =>
   Array.from({ length: size }, (_, row) =>
@@ -38,22 +39,22 @@ const close = (rows: number[][], want: number[][]): boolean =>
 for (const size of [2, 3]) {
   const pair = fc.tuple(squareOf(size), squareOf(size))
 
-  test(`a ${size}x${size} matrix times its inverse is the identity`, () => {
-    fc.assert(
-      fc.property(squareOf(size), (rows) => {
-        fc.pre(determinantOf(rows) !== 0)
-        const product = rowsOf(`${typed(rows)}*inv(${typed(rows)})`)
+  test(`a ${size}x${size} matrix times its inverse is the identity`, async () => {
+    await fc.assert(
+      fc.asyncProperty(squareOf(size), async (rows) => {
+        fc.pre((await determinantOf(rows)) !== 0)
+        const product = await rowsOf(`${typed(rows)}*inv(${typed(rows)})`)
         assert.ok(close(product, identityOf(size)), JSON.stringify(rows))
       }),
       { seed: SEED, numRuns: RUNS },
     )
   })
 
-  test(`the determinant of a ${size}x${size} product is the product of determinants`, () => {
-    fc.assert(
-      fc.property(pair, ([a, b]) => {
-        const product = Number(numericOf(`det(${typed(a)}*${typed(b)})`))
-        const want = determinantOf(a) * determinantOf(b)
+  test(`the determinant of a ${size}x${size} product is the product of determinants`, async () => {
+    await fc.assert(
+      fc.asyncProperty(pair, async ([a, b]) => {
+        const product = Number(await numericOf(`det(${typed(a)}*${typed(b)})`))
+        const want = (await determinantOf(a)) * (await determinantOf(b))
         assert.ok(
           Math.abs(product - want) <= TOLERANCE * (1 + Math.abs(want)),
           `${product} ${want}`,
@@ -63,30 +64,36 @@ for (const size of [2, 3]) {
     )
   })
 
-  test(`the transpose of a ${size}x${size} product reverses its factors`, () => {
-    fc.assert(
-      fc.property(pair, ([a, b]) => {
-        const left = numericOf(`transpose(${typed(a)}*${typed(b)})`)
-        const right = numericOf(`transpose(${typed(b)})*transpose(${typed(a)})`)
+  test(`the transpose of a ${size}x${size} product reverses its factors`, async () => {
+    await fc.assert(
+      fc.asyncProperty(pair, async ([a, b]) => {
+        const left = await numericOf(`transpose(${typed(a)}*${typed(b)})`)
+        const right = await numericOf(`transpose(${typed(b)})*transpose(${typed(a)})`)
         assert.equal(left, right)
       }),
       { seed: SEED, numRuns: RUNS },
     )
   })
 
-  test(`transposing a ${size}x${size} matrix twice gives it back`, () => {
-    fc.assert(
-      fc.property(squareOf(size), (rows) => {
-        assert.equal(numericOf(`transpose(transpose(${typed(rows)}))`), numericOf(typed(rows)))
+  test(`transposing a ${size}x${size} matrix twice gives it back`, async () => {
+    await fc.assert(
+      fc.asyncProperty(squareOf(size), async (rows) => {
+        assert.equal(
+          await numericOf(`transpose(transpose(${typed(rows)}))`),
+          await numericOf(typed(rows)),
+        )
       }),
       { seed: SEED, numRuns: RUNS },
     )
   })
 
-  test(`adding two ${size}x${size} matrices does not depend on their order`, () => {
-    fc.assert(
-      fc.property(pair, ([a, b]) => {
-        assert.equal(numericOf(`${typed(a)}+${typed(b)}`), numericOf(`${typed(b)}+${typed(a)}`))
+  test(`adding two ${size}x${size} matrices does not depend on their order`, async () => {
+    await fc.assert(
+      fc.asyncProperty(pair, async ([a, b]) => {
+        assert.equal(
+          await numericOf(`${typed(a)}+${typed(b)}`),
+          await numericOf(`${typed(b)}+${typed(a)}`),
+        )
       }),
       { seed: SEED, numRuns: RUNS },
     )
