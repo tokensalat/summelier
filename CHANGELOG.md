@@ -2,6 +2,11 @@
 
 - Typed `×` and `÷` work as `*` and `/`, so `2×3` gives 6 and `6÷3` gives 2, in the calculator, its typeset input and preview, and on the Graph tab.
 - A `×` or `÷` inside a string or a comment is left as typed.
+## Narrow boxes and jumps integrate to their area
+
+- A narrow box inside the range integrates to its area: a box of width 1e-4 at 0.3 on [0, 1] now gives 1e-4 where it gave 0, wherever it lies.
+- Reversing the bounds of such a box negates the result, and a step or a box added to a smooth function gives the right area.
+- Poles such as `1/(x-0.3)` still have no value.
 
 ## Compute Engine 0.237.0-sumeral.3: faster limits (#93)
 
