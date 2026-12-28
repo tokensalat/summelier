@@ -138,8 +138,8 @@ export const useGraphStore = defineStore('graph', () => {
   /**
    * Expressions are plotted. Anything with "=" goes to the calculator (so `f(x) = x^2` and
    * `a = 2` define names as usual), and a newly defined function is plotted right away.
+   * Runs the input's statements at once, so they finish in the call; see calc.evaluate.
    */
-  /** Runs the input's statements at once, so they finish in the call; see calc.evaluate. */
   function submit(input: string): Promise<void> {
     error.value = ''
     history.value.push(input)

@@ -577,13 +577,13 @@ function clearVars() {
   if (confirm('Delete all variables and functions? The history is kept.')) store.clearVars()
 }
 
-function submit() {
+async function submit() {
   const text = readField()
   if (!text.trim()) return
-  if (onGraph.value) graph.submit(text)
-  else store.evaluate(text)
+  const done = onGraph.value ? graph.submit(text) : store.evaluate(text)
   writeField('')
   reset()
+  await done
 }
 
 // grow the input with its content

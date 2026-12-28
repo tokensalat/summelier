@@ -43,19 +43,22 @@ export function usePreview(input: Ref<string>, { scope, wanted, angle }: Preview
       timer = undefined
       const text = input.value
       const current = generation
-      preview(text, scope(), angle())
-        // a rejected preview counts as no preview
-        .catch(() => null)
-        .then((next) => {
-          if (current !== generation) return
-          if (next) {
-            shown.value = next
-            shownFrom = text
-          } else if (!isEditOf(shownFrom, text)) {
-            shown.value = null
-          }
-        })
+      // a rejected preview counts as no preview
+      preview(text, scope(), angle()).then(
+        (next) => showResult(current, text, next),
+        () => showResult(current, text, null),
+      )
     }, PREVIEW_DELAY_MS)
+  }
+
+  function showResult(current: number, text: string, next: Preview | null) {
+    if (current !== generation) return
+    if (next) {
+      shown.value = next
+      shownFrom = text
+    } else if (!isEditOf(shownFrom, text)) {
+      shown.value = null
+    }
   }
 
   // sync: an emptied input must clear before the next key, not after a render
