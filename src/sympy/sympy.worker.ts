@@ -1,7 +1,7 @@
 import { loadPyodide, type PyodideInterface } from 'pyodide'
 import type { PyProxy } from 'pyodide/ffi'
-import { isFatalPyodideError } from './fatal.ts'
 import type { SympyReply, SympyRequest } from './protocol.ts'
+import { serveRequest } from './workerMessage.ts'
 
 let runtime: Promise<PyodideInterface> | undefined
 
@@ -54,14 +54,10 @@ async function reply(request: SympyRequest): Promise<SympyReply> {
   return { kind: 'result', id: request.id, value: await evaluate(python, request.code) }
 }
 
-self.onmessage = (event: MessageEvent<SympyRequest>) => {
-  const request = event.data
-  reply(request)
-    .catch((error: unknown): SympyReply => {
-      const message = error instanceof Error ? error.message : String(error)
-      return isFatalPyodideError(error)
-        ? { kind: 'fatal', id: request.id, message }
-        : { kind: 'error', id: request.id, message }
-    })
-    .then((message) => self.postMessage(message))
-}
+self.onmessage = (event: MessageEvent<SympyRequest>) =>
+  serveRequest(
+    event.data,
+    reply,
+    (message) => self.postMessage(message),
+    (error) => self.reportError(error),
+  )
