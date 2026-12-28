@@ -34,7 +34,7 @@ import {
   unitNameOf,
 } from './math.ts'
 import { typedText, type TypedText } from './percent.ts'
-import { readPrefixes } from './prefix.ts'
+import { readOperators, readPrefixes } from './prefix.ts'
 import {
   isReservedTrigName,
   radianCallMarks,
@@ -2342,7 +2342,7 @@ function dispatch(input: string, vars: Vars, storeSolutions: boolean): Result {
  * preview typesets an equation or a definition this way. Throws the syntax errors calculate would.
  */
 export function typesetInput(input: string, vars: Vars = {}, angle: Angle = 'rad'): string {
-  const typed = readAs(input, vars, angle)
+  const typed = readAs(readOperators(input), vars, angle)
   try {
     return typesetParts(typed.text, vars)
   } catch (e) {
@@ -2383,11 +2383,12 @@ function typesetParts(input: string, vars: Vars): string {
  * Syntax errors carry `pos`, the 0-based index in `input` where parsing failed.
  */
 export function calculate(
-  input: string,
+  raw: string,
   vars: Vars,
   storeSolutions = false,
   angle: Angle = 'rad',
 ): Result {
+  const input = readOperators(raw)
   if (!maskComments(input).trim())
     throw fail('Nothing to calculate', 'Type an expression, e.g. 2+3.')
   reserveTrigNames(input)

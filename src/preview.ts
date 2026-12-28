@@ -10,6 +10,7 @@ import {
   type Result,
   type Vars,
 } from './engine.ts'
+import { readOperators } from './prefix.ts'
 import { parsesTex } from './tex.ts'
 import type { Angle } from './degrees.ts'
 
@@ -52,7 +53,8 @@ interface Completion {
 
 // ponytail: runs on the main thread, so a huge matrix or a long sum can stall typing; move it to a web worker if that shows up
 /** What `input` shows while typed, or null when it has no typeset form, is a half-typed exponent, or has several statements. */
-export function preview(input: string, vars: Vars, angle: Angle = 'rad'): Preview | null {
+export function preview(raw: string, vars: Vars, angle: Angle = 'rad'): Preview | null {
+  const input = readOperators(raw)
   // a comment is neither typeset nor read, so what is shown is worked out from the code alone
   const code = maskComments(input)
   if (input.length > MAX_CHARS || !HAS_LETTER_OR_DIGIT.test(code)) return null

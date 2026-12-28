@@ -73,3 +73,16 @@ export function readPrefixes(text: string): TypedText {
     }))
   return applyEdits(text, edits)
 }
+
+/**
+ * The typed text with × and ÷ read as * and /, where they are code. A string or a comment keeps them as typed.
+ * Each sign is one character, as its ASCII spelling is, so positions map straight across.
+ */
+export function readOperators(text: string): string {
+  if (!/[×÷]/.test(text)) return text
+  const code = maskCode(text)
+  return text
+    .split('')
+    .map((c, i) => (code[i] === '×' ? '*' : code[i] === '÷' ? '/' : c))
+    .join('')
+}

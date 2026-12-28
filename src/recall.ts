@@ -187,7 +187,7 @@ function insertedText(before: string, after: string, form: PasteForm, piece: str
   return `(${body})`
 }
 
-const ANS_OPERATORS: readonly string[] = ['+', '*', '/', '^']
+const ANS_OPERATORS: readonly string[] = ['+', '*', '/', '^', '×', '÷']
 
 /** How an input is typed: the active leader, and whether a result exists yet. */
 export interface LeadContext {

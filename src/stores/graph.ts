@@ -21,6 +21,7 @@ import {
   type StepChoice,
 } from '../graph.ts'
 import { typedText } from '../percent.ts'
+import { readOperators } from '../prefix.ts'
 import { useCalcStore } from './calc.ts'
 import { useSettingsStore } from './settings.ts'
 
@@ -121,7 +122,7 @@ export const useGraphStore = defineStore('graph', () => {
   function add(input: string) {
     let src: string
     try {
-      src = typedText(input, calc.scope()).text
+      src = typedText(readOperators(input), calc.scope()).text
     } catch (e) {
       error.value = (e as Error).message
       return
