@@ -9,8 +9,16 @@ function startRuntime(indexURL: string): Promise<PyodideInterface> {
   runtime ??= loadPyodide({ indexURL }).then(async (python) => {
     await python.loadPackage('sympy')
     // loadPackage can skip a wheel that failed to download without throwing, so prove the import works
-    await python.runPythonAsync('import sympy')
+    try {
+      await python.runPythonAsync('import sympy')
+    } catch (error) {
+      throw new Error('the SymPy package could not be downloaded', { cause: error })
+    }
     return python
+  })
+  // a failed load is not cached, so Retry starts it again
+  runtime.catch(() => {
+    runtime = undefined
   })
   return runtime
 }

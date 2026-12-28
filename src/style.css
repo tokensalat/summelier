@@ -1693,3 +1693,11 @@ nav button span {
     display: none;
   }
 }
+
+/* a long SymPy reason is cut to two lines, so it cannot cover the page */
+.sympy > span:not(.spinner) {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
