@@ -8,8 +8,8 @@
     "node": ">=26"
   },
   "scripts": {
-    "dev": "vite",
-    "build": "vue-tsc -b && vite build",
+    "dev": "node scripts/fetch-pyodide.ts && vite",
+    "build": "node scripts/fetch-pyodide.ts && vue-tsc -b && vite build",
     "preview": "vite preview",
     "lint": "eslint . && stylelint \"**/*.css\"",
     "lint:fix": "eslint . --fix && stylelint \"**/*.css\" --fix",
@@ -28,6 +28,7 @@
     "katex": "^0.19.1",
     "mathjs": "^15.3.0",
     "pinia": "^4.1.1",
+    "pyodide": "314.0.8",
     "vue": "^3.5.48"
   },
   "devDependencies": {
