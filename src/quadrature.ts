@@ -50,62 +50,102 @@ const MAX_JUMPS = 64
 const JUMP_RATIO = 8
 
 /**
- * The jump of `f` inside the cell [lo, hi], bisected down to adjacent doubles, as the two points either
- * side of it. Undefined when `f` is undefined inside the cell, or when the gap grows as the cell shrinks
- * (a pole, not a jump).
+ * The residual of `f` from the smooth trend across the cell [lo, hi]: zero at `lo`, and sloping by `trend`
+ * over the cell. Off a jump the residual stays near zero; past a jump it sits about the jump's size away.
+ */
+function cellResidual(
+  f: Integrand,
+  [lo, hi]: readonly [number, number],
+  start: number,
+  trend: number,
+): (x: number) => number | undefined {
+  const slope = trend / (hi - lo)
+  return (x) => {
+    const y = value(f, x)
+    return y === undefined ? undefined : y - start - slope * (x - lo)
+  }
+}
+
+/**
+ * The jump inside the cell [lo, hi], bisected down to adjacent doubles, as the two points either side of
+ * it. The residual tells the sides apart even where the smooth part changes more than the jump does.
+ * Undefined when `f` is undefined inside the cell, or when the residual grows as the cell shrinks (a
+ * pole, not a jump).
  */
 function locateJump(
-  f: Integrand,
+  residual: (x: number) => number | undefined,
   lo: number,
   hi: number,
-  vLo: number,
-  vHi: number,
 ): [number, number] | undefined {
-  const gap = Math.abs(vHi - vLo)
+  const deviation = residual(hi)
+  if (deviation === undefined) return undefined
+  const size = Math.abs(deviation)
+  let residualLo = 0
+  let residualHi = deviation
   for (;;) {
     const mid = lo + (hi - lo) / 2
     if (mid <= lo || mid >= hi) break
-    const vMid = value(f, mid)
-    if (vMid === undefined) return undefined
-    if (Math.abs(vMid - vLo) >= Math.abs(vHi - vMid)) {
+    const residualMid = residual(mid)
+    if (residualMid === undefined) return undefined
+    if (Math.abs(residualMid) > size / 2) {
       hi = mid
-      vHi = vMid
+      residualHi = residualMid
     } else {
       lo = mid
-      vLo = vMid
+      residualLo = residualMid
     }
   }
-  return Math.abs(vHi - vLo) <= 2 * gap ? [lo, hi] : undefined
+  return Math.abs(residualHi - residualLo) <= 2 * size ? [lo, hi] : undefined
 }
 
 /**
  * The jumps of `f` over [a, b], in order, each as the two adjacent points either side of it. A grid cell
- * is a jump when its change stands out against the changes of its neighbours. Undefined when there are
- * too many cells to split on.
+ * is a jump when its change departs from the trend of its neighbours' changes by more than their own
+ * curvature: a small jump on a steep smooth part shows up against the trend, not against its raw size.
+ * Undefined when there are too many cells to split on.
  */
 function findJumps(f: Integrand, a: number, b: number): [number, number][] | undefined {
   const at = (i: number) => (i === GRID ? b : a + ((b - a) * i) / GRID)
   const values = Array.from({ length: GRID + 1 }, (_, i) => value(f, at(i)))
-  const change = (i: number) => {
+  const change = (i: number): number | undefined => {
+    if (i < 0 || i >= GRID) return undefined
     const p = values[i]
     const q = values[i + 1]
-    return p === undefined || q === undefined ? 0 : Math.abs(q - p)
+    return p === undefined || q === undefined ? undefined : q - p
   }
   const jumps: [number, number][] = []
   let flagged = 0
   for (let i = 0; i < GRID; i++) {
     const p = values[i]
     const q = values[i + 1]
-    if (p === undefined || q === undefined) continue
-    const d = Math.abs(q - p)
-    const neighbours = Math.max(i > 0 ? change(i - 1) : 0, i + 1 < GRID ? change(i + 1) : 0)
-    if (d <= TOLERANCE * (1 + Math.max(Math.abs(p), Math.abs(q)))) continue
-    if (d <= JUMP_RATIO * neighbours) continue
+    const around = neighbourChanges(change, i)
+    if (p === undefined || q === undefined || around === undefined) continue
+    const trend = (around.before + around.after) / 2
+    const deviation = q - p - trend
+    const curvature = Math.abs(around.after - around.before) / 2
+    if (Math.abs(deviation) <= TOLERANCE * (1 + Math.max(Math.abs(p), Math.abs(q)))) continue
+    if (Math.abs(deviation) <= JUMP_RATIO * curvature) continue
     if (++flagged > MAX_JUMPS) return undefined
-    const jump = locateJump(f, at(i), at(i + 1), p, q)
+    const jump = locateJump(cellResidual(f, [at(i), at(i + 1)], p, trend), at(i), at(i + 1))
     if (jump) jumps.push(jump)
   }
   return jumps
+}
+
+/**
+ * The changes either side of cell `i`. A side that falls off the grid, or where `f` is undefined, is
+ * extended from the other side as a straight line of changes, so an edge at the end of the range still
+ * stands out against the smooth part beside it.
+ */
+function neighbourChanges(
+  change: (i: number) => number | undefined,
+  i: number,
+): { before: number; after: number } | undefined {
+  let before = change(i - 1)
+  let after = change(i + 1)
+  if (before === undefined && after !== undefined) before = 2 * after - (change(i + 2) ?? after)
+  if (after === undefined && before !== undefined) after = 2 * before - (change(i - 2) ?? before)
+  return before === undefined || after === undefined ? undefined : { before, after }
 }
 
 /** The integral over the finite [a, b], split at its jumps; undefined when a piece does not settle. */
