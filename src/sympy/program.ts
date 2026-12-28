@@ -136,6 +136,28 @@ def check_pow(base, exponent):
         raise Declined()
 
 
+def guard_powers():
+    # every power of an integer or fraction SymPy builds, whether typed, split from a free exponent or made by a
+    # rewrite, is refused before it is evaluated when its digits would pass POWER_DIGITS. Installed once per
+    # interpreter, so repeated runs do not stack wrappers. ponytail: products of already-bounded integers are not
+    # guarded; add a bound on the product if a case gets through.
+    if getattr(sp, 'POWER_GUARDED', False):
+        return
+    for cls in (sp.Integer, sp.Rational):
+        original = cls._eval_power
+
+        def guarded(self, expt, original=original):
+            if expt.is_Rational and abs(expt.p) * math.log10(max(abs(self.p), self.q, 2)) > POWER_DIGITS * expt.q:
+                raise Declined()
+            return original(self, expt)
+
+        cls._eval_power = guarded
+    sp.POWER_GUARDED = True
+
+
+guard_powers()
+
+
 def check_factorial(arg):
     value = sp.N(arg, 30)
     if not arg.free_symbols and value.is_real and bool(value > FACTORIAL_LIMIT):
@@ -340,33 +362,12 @@ def agrees(candidate, value):
     return True
 
 
-def log_coefficient(value):
-    # the product of the integers and fractions of a value with a logarithm, each counted where it occurs: simplify
-    # gathers them into the power of one logarithm, which can be a big integer no budget stops
-    if not value.has(sp.log):
-        return False
-    size = 1
-    for node in sp.preorder_traversal(value):
-        if isinstance(node, sp.Rational):
-            size *= max(abs(node.p), 1) * node.q
-    return size > BIG_RATIONAL
-
-
-def uncontrolled(value):
-    # simplify and expand combine the logarithms and powers of a value, which can build big integers no budget stops
-    if big_rational(value) or log_coefficient(value):
-        return True
-    if any(power.exp.free_symbols for power in value.atoms(sp.Pow)):
-        return True
-    return any(term.args[0].free_symbols for term in value.atoms(sp.exp))
-
-
 def prettiest(value):
     # the plain value, or its expansion (closed values) or simplification (few operations) when it agrees with the
     # value and fits in the plain text's length or 80 characters: the fewest powers of sums, then the fewest
     # operations, then the shortest text. The attempts share one second; one that raises, runs out of time or is
     # not accepted is dropped.
-    if value.is_Number or uncontrolled(value):
+    if value.is_Number:
         return value
     end = time.monotonic() + PRETTY_SECONDS
     limit = max(len(Calc().doprint(value)), 80)
