@@ -184,8 +184,12 @@ const str = (n: MathNode) => n.toString({ parenthesis: 'all' })
 const box = (node: MathNode, bound: Bound) => ce.expr(toMathJson(node, bound), { form: 'raw' })
 
 /** The function stored under `name`, if it is one. */
-export function funcOf(vars: Vars, name: string): FunctionAssignmentNode | undefined {
-  const node = Object.hasOwn(vars, name) ? parse(vars[name]) : undefined
+export function funcOf(
+  vars: Vars,
+  name: string,
+  read: (text: string) => MathNode = parse,
+): FunctionAssignmentNode | undefined {
+  const node = Object.hasOwn(vars, name) ? read(vars[name]) : undefined
   return node && isFunctionAssignmentNode(node) ? node : undefined
 }
 
@@ -234,34 +238,41 @@ function reserveTrigNames(input: string) {
 // the brackets round a value put in for a name or parameter, which the echo leaves out where the text reads back
 const substitutions = new WeakSet<MathNode>()
 
-function substitution(text: string): MathNode {
-  const node = parse(`(${text})`)
+function substitution(text: string, read: (text: string) => MathNode = parse): MathNode {
+  const node = read(`(${text})`)
   substitutions.add(node)
   return node
 }
 
 /** `expand`, then fraction and bignumber calls written as the plain arithmetic a symbolic step reads exactly. */
-export function expand(node: MathNode, vars: Vars): MathNode {
+export function expand(
+  node: MathNode,
+  vars: Vars,
+  read: (text: string) => MathNode = parse,
+): MathNode {
   return node.transform((n, path) => {
     if (isFunctionNode(n)) {
-      const f = funcOf(vars, n.fn.name)
+      const f = funcOf(vars, n.fn.name, read)
       if (f) {
         if (f.params.length !== n.args.length)
           throw fail(
             `${f.name} takes ${f.params.length} argument${f.params.length === 1 ? '' : 's'}, got ${n.args.length}`,
             `Call it like ${f.name}(${f.params.join(', ')}).`,
           )
-        const args = n.args.map((a) => expand(a, vars))
+        const args = n.args.map((a) => expand(a, vars, read))
         const body = f.expr.transform((m, p) => {
           const i = isSymbolNode(m) && p !== 'fn' ? f.params.indexOf(m.name) : -1
-          return i < 0 ? m : substitution(str(args[i]))
+          return i < 0 ? m : substitution(str(args[i]), read)
         })
-        return expand(body, vars)
+        return expand(body, vars, read)
       }
     }
     if (isSymbolNode(n) && path !== 'fn' && n.name === ANS) readAns(vars)
-    return isSymbolNode(n) && path !== 'fn' && Object.hasOwn(vars, n.name) && !funcOf(vars, n.name)
-      ? substitution(vars[n.name])
+    return isSymbolNode(n) &&
+      path !== 'fn' &&
+      Object.hasOwn(vars, n.name) &&
+      !funcOf(vars, n.name, read)
+      ? substitution(vars[n.name], read)
       : n
   })
 }
@@ -1062,7 +1073,12 @@ function solve(lhs: string, rhs: string, offset: number, vars: Vars, store: bool
       'Define all but one first, e.g. y = 2, then solve again.',
     )
   if (!free.length)
-    return checkedEquation([exactL, exactR], inputTex, exactVerdict([lhs, rhs], vars), [lhs, rhs])
+    return checkedEquation(
+      [exactL, exactR],
+      inputTex,
+      exactVerdict([lhs, rhs], vars),
+      exactTextsOf([lhs, rhs], vars),
+    )
   refuseUnits('an equation', 'x = 3', [l, r])
   return solutionFor(l, r, free[0], inputTex, canStore(free[0], vars, store)).result
 }
@@ -1072,9 +1088,9 @@ function checkedEquation(
   sides: readonly [MathNode, MathNode],
   inputTex: string,
   exact: boolean | undefined,
-  texts: readonly [string, string],
+  exactTexts: readonly [string, string],
 ): Result {
-  const ok = String(exact ?? equalSides(...sides, texts))
+  const ok = String(exact ?? equalSides(...sides, exactTexts))
   return { inputTex, kind: 'eq', numeric: '', symbolic: ok, symbolicTex: `\\text{${ok}}` }
 }
 
@@ -1102,11 +1118,20 @@ function exactVerdict([lhs, rhs]: readonly [string, string], vars: Vars): boolea
   return equalExactly(sides)
 }
 
-/** A side that names Infinity keeps the tolerant comparison, which is its answer. */
+/** A side that names Infinity, after its variables and functions are put in, keeps the tolerant comparison, which is its answer. */
 const namesInfinity = (text: string): boolean => /\bInfinity\b/.test(text)
 
-/** A side as its exactly parsed text, so a long literal keeps every digit the double would round away. */
-const exactText = (text: string): string => str(parseExactly(text))
+/**
+ * Both sides as exact text: variables and functions put in as typed, every literal kept at full precision, so a long
+ * literal keeps the digits the double would round away.
+ */
+const exactTextsOf = (
+  [lhs, rhs]: readonly [string, string],
+  vars: Vars,
+): readonly [string, string] => [
+  str(expand(parseExactly(lhs), vars, parseExactly)),
+  str(expand(parseExactly(rhs), vars, parseExactly)),
+]
 
 const isInfinite = (x: number) => x === Infinity || x === -Infinity
 
@@ -1119,18 +1144,23 @@ function infinityKey(value: unknown): string | undefined {
   return undefined
 }
 
-/** Whether some entry of the two values is the same infinity on both sides, where a double finds them equal. */
+/**
+ * Whether some entry the two values pair up, as math.js equal pairs them with broadcasting, is the same infinity on
+ * both sides. Each infinity gets one id and every other entry its own, so only shared infinities can match.
+ */
 function sharesInfinity(left: unknown, right: unknown): boolean {
-  const flatten = (value: unknown): unknown[] =>
-    isMatrix(value) ? (value.toArray() as unknown[]).flat(Infinity) : [value]
-  const [xs, ys] = [flatten(left), flatten(right)]
-  return (
-    xs.length === ys.length &&
-    xs.some((x, i) => {
-      const key = infinityKey(x)
-      return key !== undefined && key === infinityKey(ys[i])
-    })
-  )
+  const ids = new Map<string, number>()
+  let fresh = 0
+  const tag = (x: unknown): number => {
+    const key = infinityKey(x)
+    if (key === undefined) return -++fresh
+    if (!ids.has(key)) ids.set(key, ids.size + 1)
+    return ids.get(key) as number
+  }
+  const tagged = (value: unknown) =>
+    isMatrix(value) ? value.map((x: unknown) => tag(x)) : tag(value)
+  const same: unknown = equal(tagged(left) as MathNode, tagged(right) as MathNode)
+  return (isMatrix(same) ? (same.toArray() as unknown[]).flat(Infinity) : [same]).some(Boolean)
 }
 
 /** A side that is a bare unit on its own counts as one of it, as it does inside a sum. */
@@ -1143,11 +1173,7 @@ function equalSides(l: MathNode, r: MathNode, texts: readonly [string, string]) 
   try {
     const same = equal(left, right)
     // Written differently, but both overflow to the same infinity: a double cannot tell them apart, so they are not compared.
-    if (
-      sharesInfinity(left, right) &&
-      !texts.some(namesInfinity) &&
-      exactText(texts[0]) !== exactText(texts[1])
-    )
+    if (sharesInfinity(left, right) && !texts.some(namesInfinity) && texts[0] !== texts[1])
       throw fail(
         `Can't compare ${str(l)} with ${str(r)}: too large or infinite to compare`,
         'Both sides are too large for a number, so they overflow to the same value. Write them as smaller values.',
@@ -2139,7 +2165,7 @@ function runCommand(call: Call, vars: Vars, storeSolutions: boolean): Result {
         plan.exactSides,
         plan.inputTex,
         exactVerdict(plan.sideTexts, vars),
-        plan.sideTexts,
+        exactTextsOf(plan.sideTexts, vars),
       )
     const store = canStore(plan.variable, vars, storeSolutions)
     const { result, roots } = solutionFor(plan.lhs, plan.rhs, plan.variable, plan.inputTex, store)
