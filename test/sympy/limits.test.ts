@@ -107,6 +107,9 @@ test('factors next to a logarithm do not multiply into an unstoppable integer po
     ['5000*ln(2)*(5000*ln(3)+1)', product],
     ['9000*ln(2)*(9000*ln(3)+9000)', 9000 * Math.log(2) * (9000 * Math.log(3) + 9000)],
     ['(5000*sqrt(2)+1)*(5000*sqrt(2)*ln(3))+x'],
+    // closed powers and powers SymPy only forms while it simplifies
+    ['(sqrt(2)+1)^20*sqrt(2)*ln(3)+x'],
+    ['(9*sin(x)^2+9*cos(x)^2)^8*ln(3)'],
   ]
   for (const [input, want] of cases) {
     const { result, ms } = await timed(input, 10_000)
