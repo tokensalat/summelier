@@ -10,9 +10,9 @@ import {
 import { nameAtHandle, pasteText } from '../../src/recall.ts'
 import { freshApp } from './harness.ts'
 
-test('with the defaults, ,, then p, 2, b pastes the body of the second variable', () => {
+test('with the defaults, ,, then p, 2, b pastes the body of the second variable', async () => {
   const app = freshApp()
-  app.run(['x = 2+4', 'y = 3'])
+  await app.run(['x = 2+4', 'y = 3'])
   const keys = defaultKeys()
 
   assert.equal(leaderHit('a,', 2, ',', DEFAULT_LEADER), true)
@@ -35,16 +35,16 @@ test('a single typed comma does not start a command', () => {
   assert.equal(leaderHit('a', 1, ',', DEFAULT_LEADER), false)
 })
 
-test('after a variable is deleted, the variables after it take its handles', () => {
+test('after a variable is deleted, the variables after it take its handles', async () => {
   const app = freshApp()
-  app.run(['a = 1', 'b = 2', 'c = 3'])
+  await app.run(['a = 1', 'b = 2', 'c = 3'])
   app.calc.remove('b')
   assert.equal(nameAtHandle(Object.keys(app.calc.vars), '2'), 'c')
 })
 
-test(',, d 2 deletes the second variable, and the next one moves up to handle 2', () => {
+test(',, d 2 deletes the second variable, and the next one moves up to handle 2', async () => {
   const app = freshApp()
-  app.run(['a = 1', 'b = 2', 'c = 3'])
+  await app.run(['a = 1', 'b = 2', 'c = 3'])
   const keys = defaultKeys()
   let step = commandStep({ cmd: 'await' }, 'd', keys)
   step = commandStep(step.state, '2', keys)

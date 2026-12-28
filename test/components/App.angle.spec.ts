@@ -47,12 +47,12 @@ describe('App angle unit', () => {
 
   it('the preview refreshes when the switch flips', async () => {
     await typeText(app.wrapper, 'sin(30)')
-    vi.advanceTimersByTime(PREVIEW_DELAY_MS)
+    await vi.advanceTimersByTimeAsync(PREVIEW_DELAY_MS)
     await nextTick()
     expect(app.wrapper.find('.preview').text()).toContain('-0.98803162409286')
     await toggle().trigger('click')
     await nextTick()
-    vi.advanceTimersByTime(PREVIEW_DELAY_MS)
+    await vi.advanceTimersByTimeAsync(PREVIEW_DELAY_MS)
     await nextTick()
     expect(app.wrapper.find('.preview').text()).toContain('0.5')
   })

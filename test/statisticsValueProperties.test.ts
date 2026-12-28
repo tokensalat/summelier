@@ -10,7 +10,7 @@ const RUNS = propertyRuns(120)
 const RELATIVE_TOLERANCE = 1e-12
 const NO_VARS = {}
 
-const numericOf = (input: string) => calculate(input, NO_VARS).numeric
+const numericOf = async (input: string) => (await calculate(input, NO_VARS)).numeric
 
 const agrees = (actual: number, expected: number) =>
   Math.abs(actual - expected) <= RELATIVE_TOLERANCE * Math.max(1, Math.abs(expected))
@@ -31,46 +31,52 @@ const sampleVarianceOf = (xs: readonly number[]) => {
   return sumOf(xs.map((x) => (x - mean) ** 2)) / (xs.length - 1)
 }
 
-test('sum, mean, min and max of a list of whole numbers are their values', () => {
-  fc.assert(
-    fc.property(values, (xs) => {
+test('sum, mean, min and max of a list of whole numbers are their values', async () => {
+  await fc.assert(
+    fc.asyncProperty(values, async (xs) => {
       const list = listOf(xs)
-      assert.equal(Number(numericOf(`sum(${list})`)), sumOf(xs), list)
-      assert.ok(agrees(Number(numericOf(`mean(${list})`)), meanOf(xs)), list)
-      assert.equal(Number(numericOf(`min(${list})`)), Math.min(...xs), list)
-      assert.equal(Number(numericOf(`max(${list})`)), Math.max(...xs), list)
+      assert.equal(Number(await numericOf(`sum(${list})`)), sumOf(xs), list)
+      assert.ok(agrees(Number(await numericOf(`mean(${list})`)), meanOf(xs)), list)
+      assert.equal(Number(await numericOf(`min(${list})`)), Math.min(...xs), list)
+      assert.equal(Number(await numericOf(`max(${list})`)), Math.max(...xs), list)
     }),
     { seed: SEED, numRuns: RUNS },
   )
 })
 
-test('the median of a list of whole numbers is the middle value, or the mean of the two middle ones', () => {
-  fc.assert(
-    fc.property(values, (xs) => {
-      assert.ok(agrees(Number(numericOf(`median(${listOf(xs)})`)), medianOf(xs)), listOf(xs))
+test('the median of a list of whole numbers is the middle value, or the mean of the two middle ones', async () => {
+  await fc.assert(
+    fc.asyncProperty(values, async (xs) => {
+      assert.ok(agrees(Number(await numericOf(`median(${listOf(xs)})`)), medianOf(xs)), listOf(xs))
     }),
     { seed: SEED, numRuns: RUNS },
   )
 })
 
-test('the sample variance and standard deviation of a list are the n minus 1 forms', () => {
-  fc.assert(
-    fc.property(
+test('the sample variance and standard deviation of a list are the n minus 1 forms', async () => {
+  await fc.assert(
+    fc.asyncProperty(
       values.filter((xs) => xs.length >= 2),
-      (xs) => {
+      async (xs) => {
         const variance = sampleVarianceOf(xs)
-        assert.ok(agrees(Number(numericOf(`variance(${listOf(xs)})`)), variance), listOf(xs))
-        assert.ok(agrees(Number(numericOf(`std(${listOf(xs)})`)), Math.sqrt(variance)), listOf(xs))
+        assert.ok(agrees(Number(await numericOf(`variance(${listOf(xs)})`)), variance), listOf(xs))
+        assert.ok(
+          agrees(Number(await numericOf(`std(${listOf(xs)})`)), Math.sqrt(variance)),
+          listOf(xs),
+        )
       },
     ),
     { seed: SEED, numRuns: RUNS },
   )
 })
 
-test('the sum of a list does not depend on the order of its values', () => {
-  fc.assert(
-    fc.property(values, (xs) => {
-      assert.equal(numericOf(`sum(${listOf(xs)})`), numericOf(`sum(${listOf([...xs].reverse())})`))
+test('the sum of a list does not depend on the order of its values', async () => {
+  await fc.assert(
+    fc.asyncProperty(values, async (xs) => {
+      assert.equal(
+        await numericOf(`sum(${listOf(xs)})`),
+        await numericOf(`sum(${listOf([...xs].reverse())})`),
+      )
     }),
     { seed: SEED, numRuns: RUNS },
   )
@@ -81,8 +87,8 @@ test(
   {
     todo: 'prod of an empty list throws, though sum of an empty list is 0',
   },
-  () => {
-    assert.equal(numericOf('prod([])'), '1')
+  async () => {
+    assert.equal(await numericOf('prod([])'), '1')
   },
 )
 
@@ -91,7 +97,7 @@ test(
   {
     todo: 'mean of two values near the top of the double range shows Infinity',
   },
-  () => {
-    assert.equal(Number(numericOf('mean([1e308, 1e308])')), 1e308)
+  async () => {
+    assert.equal(Number(await numericOf('mean([1e308, 1e308])')), 1e308)
   },
 )

@@ -31,9 +31,9 @@ const expression = fc.letrec((tie) => ({
 })).node
 
 // the shown result, or undefined when the command refuses the input as it cannot solve it
-const resultOf = (input: string, vars: Vars = VARS) => {
+const resultOf = async (input: string, vars: Vars = VARS) => {
   try {
-    return calculate(input, vars)
+    return await calculate(input, vars)
   } catch (e) {
     if (e instanceof Error && e.message.startsWith("Can't")) return undefined
     throw e
@@ -52,10 +52,10 @@ const valueOf = (text: string, scope: Record<string, number>): number | undefine
 const agrees = (actual: number, expected: number) =>
   Math.abs(actual - expected) <= RELATIVE_TOLERANCE * (1 + Math.abs(expected))
 
-test('diff agrees with a central difference of the expression at sample points', () => {
-  fc.assert(
-    fc.property(expression, (input) => {
-      const result = resultOf(`diff(${input}, x)`)
+test('diff agrees with a central difference of the expression at sample points', async () => {
+  await fc.assert(
+    fc.asyncProperty(expression, async (input) => {
+      const result = await resultOf(`diff(${input}, x)`)
       if (!result) return
       for (const x of POINTS) {
         const above = valueOf(input, { ...SCOPE, x: x + STEP })
@@ -70,10 +70,10 @@ test('diff agrees with a central difference of the expression at sample points',
   )
 })
 
-test('an indefinite integral differentiates back to its integrand at sample points', () => {
-  fc.assert(
-    fc.property(expression, (input) => {
-      const result = resultOf(`integrate(${input}, x)`)
+test('an indefinite integral differentiates back to its integrand at sample points', async () => {
+  await fc.assert(
+    fc.asyncProperty(expression, async (input) => {
+      const result = await resultOf(`integrate(${input}, x)`)
       if (!result) return
       for (const x of POINTS) {
         const above = valueOf(result.symbolic, { ...SCOPE, x: x + STEP })
@@ -102,10 +102,10 @@ const simpson = (f: (x: number) => number | undefined, lower: number, upper: num
   return (sum * step) / 3
 }
 
-test('a definite integral equals the Simpson quadrature of the expression between its bounds', () => {
-  fc.assert(
-    fc.property(expression, (input) => {
-      const result = resultOf(`integrate(${input}, x, 0.2, 1.5)`)
+test('a definite integral equals the Simpson quadrature of the expression between its bounds', async () => {
+  await fc.assert(
+    fc.asyncProperty(expression, async (input) => {
+      const result = await resultOf(`integrate(${input}, x, 0.2, 1.5)`)
       if (!result) return
       const want = simpson((x) => valueOf(input, { ...SCOPE, x }), 0.2, 1.5)
       const got = valueOf(result.symbolic, SCOPE)
@@ -116,10 +116,10 @@ test('a definite integral equals the Simpson quadrature of the expression betwee
   )
 })
 
-test('a limit at a point equals the expression at points a tiny step either side', () => {
-  fc.assert(
-    fc.property(expression, fc.constantFrom(0, 1, -2), (input, point) => {
-      const result = resultOf(`limit(${input}, x, ${point})`)
+test('a limit at a point equals the expression at points a tiny step either side', async () => {
+  await fc.assert(
+    fc.asyncProperty(expression, fc.constantFrom(0, 1, -2), async (input, point) => {
+      const result = await resultOf(`limit(${input}, x, ${point})`)
       if (!result) return
       const above = valueOf(input, { ...SCOPE, x: point + 1e-7 })
       const below = valueOf(input, { ...SCOPE, x: point - 1e-7 })
@@ -139,13 +139,13 @@ test('a limit at a point equals the expression at points a tiny step either side
 
 const valueAtHalf = (symbolic: string) => valueOf(symbolic, { x: 0.5 })
 
-test('diff of sinh(x) is cosh(x), not a refusal', () => {
-  const shown = calculate('diff(sinh(x), x)', {}).symbolic
+test('diff of sinh(x) is cosh(x), not a refusal', async () => {
+  const shown = (await calculate('diff(sinh(x), x)', {})).symbolic
   assert.ok(agrees(valueAtHalf(shown) ?? NaN, Math.cosh(0.5)), shown)
 })
 
-test('solve of sinh(x)=1 shows x = asinh(1), not a math.js error', () => {
-  const { roots } = calculate('solve(sinh(x) = 1, x)', {}, false)
+test('solve of sinh(x)=1 shows x = asinh(1), not a math.js error', async () => {
+  const { roots } = await calculate('solve(sinh(x) = 1, x)', {}, false)
   assert.ok(
     roots?.some((root) => agrees(root, Math.asinh(1))),
     `roots ${roots}`,
@@ -158,11 +158,11 @@ const HYPERBOLIC_CALLS = fc.tuple(
   fc.constantFrom('x', '2*x', 'x + 1', '0.5*x - 0.3'),
 )
 
-test('diff of a hyperbolic or reciprocal call agrees with a central difference', () => {
-  fc.assert(
-    fc.property(HYPERBOLIC_CALLS, ([fn, inner]) => {
+test('diff of a hyperbolic or reciprocal call agrees with a central difference', async () => {
+  await fc.assert(
+    fc.asyncProperty(HYPERBOLIC_CALLS, async ([fn, inner]) => {
       const input = `${fn}(${inner})`
-      const result = resultOf(`diff(${input}, x)`)
+      const result = await resultOf(`diff(${input}, x)`)
       assert.ok(result, `diff(${input}) is refused`)
       for (const x of POINTS) {
         const above = valueOf(input, { ...SCOPE, x: x + STEP })
@@ -177,46 +177,48 @@ test('diff of a hyperbolic or reciprocal call agrees with a central difference',
   )
 })
 
-test('the integral of cosh(x) from 0 to 1 is sinh(1)', () => {
-  assert.ok(agrees(Number(calculate('integrate(cosh(x), x, 0, 1)', {}).numeric), Math.sinh(1)))
+test('the integral of cosh(x) from 0 to 1 is sinh(1)', async () => {
+  assert.ok(
+    agrees(Number((await calculate('integrate(cosh(x), x, 0, 1)', {})).numeric), Math.sinh(1)),
+  )
 })
 
-test('the limit of sinh(x)/x at 0 is 1', () => {
-  assert.ok(agrees(Number(calculate('limit(sinh(x)/x, x, 0)', {}).numeric), 1))
+test('the limit of sinh(x)/x at 0 is 1', async () => {
+  assert.ok(agrees(Number((await calculate('limit(sinh(x)/x, x, 0)', {})).numeric), 1))
 })
 
-test('solve of cosh(x)=2 includes x = acosh(2)', () => {
-  const { roots } = calculate('solve(cosh(x) = 2, x)', {}, false)
+test('solve of cosh(x)=2 includes x = acosh(2)', async () => {
+  const { roots } = await calculate('solve(cosh(x) = 2, x)', {}, false)
   assert.ok(
     roots?.some((root) => agrees(root, Math.acosh(2))),
     `roots ${roots}`,
   )
 })
 
-test('solve of cosh(x)=2 shows acosh, which math.js reads back', () => {
-  const { symbolic } = calculate('solve(cosh(x) = 2, x)', {})
+test('solve of cosh(x)=2 shows acosh, which math.js reads back', async () => {
+  const { symbolic } = await calculate('solve(cosh(x) = 2, x)', {})
   assert.ok(symbolic.includes('acosh(2)') && !symbolic.includes('arcosh'), symbolic)
 })
 
-test('solve of sec(x)=2 in radians includes x = pi/3', () => {
-  const { roots } = calculate('solve(sec(x) = 2, x)', {}, false)
+test('solve of sec(x)=2 in radians includes x = pi/3', async () => {
+  const { roots } = await calculate('solve(sec(x) = 2, x)', {}, false)
   assert.ok(
     roots?.some((root) => agrees(root, Math.PI / 3)),
     `roots ${roots}`,
   )
 })
 
-test('the sec, csc and cot of a degree input read in degrees in degree mode', () => {
-  assert.ok(agrees(Number(calculate('sec(60)', {}, false, 'deg').numeric), 2))
-  assert.ok(agrees(Number(calculate('csc(30)', {}, false, 'deg').numeric), 2))
-  assert.ok(agrees(Number(calculate('cot(45)', {}, false, 'deg').numeric), 1))
+test('the sec, csc and cot of a degree input read in degrees in degree mode', async () => {
+  assert.ok(agrees(Number((await calculate('sec(60)', {}, false, 'deg')).numeric), 2))
+  assert.ok(agrees(Number((await calculate('csc(30)', {}, false, 'deg')).numeric), 2))
+  assert.ok(agrees(Number((await calculate('cot(45)', {}, false, 'deg')).numeric), 1))
 })
 
 test(
   'the definite integral of abs(x) from -1 to 2 is 5/2, not a refusal',
   { todo: 'a definite integral across the kink of abs with a negative lower bound is refused' },
-  () => {
-    const shown = calculate('integrate(abs(x), x, -1, 2)', {}).numeric
+  async () => {
+    const shown = (await calculate('integrate(abs(x), x, -1, 2)', {})).numeric
     assert.ok(agrees(Number(shown), 2.5), shown)
   },
 )

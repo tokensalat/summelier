@@ -61,8 +61,8 @@ const power = (z: Complex, n: number): Complex => {
   return result
 }
 
-const assertAllRoots = (input: string, n: number, c: number) => {
-  const { symbolic } = calculate(input, {}, false)
+const assertAllRoots = async (input: string, n: number, c: number) => {
+  const { symbolic } = await calculate(input, {}, false)
   const texts = members(symbolic)
   assert.equal(texts.length, n, `${input} -> ${symbolic}`)
   const values = texts.map((text) => typedBack(text))
@@ -77,8 +77,8 @@ const assertAllRoots = (input: string, n: number, c: number) => {
   })
 }
 
-const assertValues = (input: string, expected: readonly Complex[]) => {
-  const { symbolic } = calculate(input, {}, false)
+const assertValues = async (input: string, expected: readonly Complex[]) => {
+  const { symbolic } = await calculate(input, {}, false)
   const values = members(symbolic).map((text) => typedBack(text))
   assert.equal(values.length, expected.length, symbolic)
   for (const want of expected)
@@ -88,16 +88,16 @@ const assertValues = (input: string, expected: readonly Complex[]) => {
     )
 }
 
-test('x^3 = [-3] shows the three cube roots of -3', () => {
-  assertValues('x^3 = [-3]', [
+test('x^3 = [-3] shows the three cube roots of -3', async () => {
+  await assertValues('x^3 = [-3]', [
     { re: -(3 ** (1 / 3)), im: 0 },
     { re: 0.7211247851537, im: 1.2490247664834 },
     { re: 0.7211247851537, im: -1.2490247664834 },
   ])
 })
 
-test('sqrt(1) = pi + aa^3 shows the three cube roots of 1 - pi', () => {
-  assertValues('sqrt(1) = pi + aa^3', [
+test('sqrt(1) = pi + aa^3 shows the three cube roots of 1 - pi', async () => {
+  await assertValues('sqrt(1) = pi + aa^3', [
     { re: -1.2889783497123, im: 0 },
     { re: 0.64448917485617, im: 1.116287995779 },
     { re: 0.64448917485617, im: -1.116287995779 },
@@ -130,12 +130,12 @@ const quotient = fc
       .map(([k, [name, d]]) => ({ text: `(${k}-${m}*pi)/${name}`, c: (k - m * Math.PI) / d })),
   )
 
-test('x^n = c with a negative c shows n distinct nth roots of c', () => {
-  fc.assert(
-    fc.property(
+test('x^n = c with a negative c shows n distinct nth roots of c', async () => {
+  await fc.assert(
+    fc.asyncProperty(
       fc.integer({ min: 3, max: 7 }),
       fc.oneof(literal, matrix, symbolic, quotient),
-      (n, { text, c }) => assertAllRoots(`x^${n} = ${text}`, n, c),
+      async (n, { text, c }) => await assertAllRoots(`x^${n} = ${text}`, n, c),
     ),
     {
       seed: SEED,
@@ -149,14 +149,14 @@ test('x^n = c with a negative c shows n distinct nth roots of c', () => {
   )
 })
 
-test('forms that were already right stay right', () => {
-  assertAllRoots('x^3 = -3', 3, -3)
-  assertAllRoots('x^3 = [3]', 3, 3)
-  assertAllRoots('x^3 = [-8]', 3, -8)
-  assertAllRoots('x^3 = -pi', 3, -Math.PI)
-  assertAllRoots('x^3 = 8', 3, 8)
-  assertAllRoots('x^4 = [16]', 4, 16)
-  assertAllRoots('x^5 = pi', 5, Math.PI)
+test('forms that were already right stay right', async () => {
+  await assertAllRoots('x^3 = -3', 3, -3)
+  await assertAllRoots('x^3 = [3]', 3, 3)
+  await assertAllRoots('x^3 = [-8]', 3, -8)
+  await assertAllRoots('x^3 = -pi', 3, -Math.PI)
+  await assertAllRoots('x^3 = 8', 3, 8)
+  await assertAllRoots('x^4 = [16]', 4, 16)
+  await assertAllRoots('x^5 = pi', 5, Math.PI)
 })
 
 const quotients: ReadonlyArray<readonly [string, number]> = [
@@ -174,8 +174,8 @@ const quotients: ReadonlyArray<readonly [string, number]> = [
 ]
 
 for (const [text, c] of quotients)
-  test(`x^n = ${text} shows n distinct nth roots for odd n`, () => {
-    for (const n of [3, 5, 7]) assertAllRoots(`x^${n} = ${text}`, n, c)
+  test(`x^n = ${text} shows n distinct nth roots for odd n`, async () => {
+    for (const n of [3, 5, 7]) await assertAllRoots(`x^${n} = ${text}`, n, c)
   })
 
 // Compute Engine writes these radicands as a fractional power of a negative base
@@ -190,13 +190,13 @@ const powers: ReadonlyArray<readonly [number, string, number]> = [
 ]
 
 for (const [n, text, c] of powers)
-  test(`x^${n} = ${text} shows ${n} distinct nth roots`, () => {
-    assertAllRoots(`x^${n} = ${text}`, n, c)
+  test(`x^${n} = ${text} shows ${n} distinct nth roots`, async () => {
+    await assertAllRoots(`x^${n} = ${text}`, n, c)
   })
 
 // outside solve a power of a negative base keeps the principal value math.js gives the typed input
-const assertKeepsValue = (input: string, expected: string) => {
-  const { symbolic } = calculate(input, {}, false)
+const assertKeepsValue = async (input: string, expected: string) => {
+  const { symbolic } = await calculate(input, {}, false)
   const got = typedBack(symbolic, { x: 1 })
   const want = typedBack(expected, { x: 1 })
   assert.ok(
@@ -221,19 +221,19 @@ const elsewhere: ReadonlyArray<readonly [string, string]> = [
 ]
 
 for (const [input, expected] of elsewhere)
-  test(`${input} keeps the principal root`, () => {
-    assertKeepsValue(input, expected)
+  test(`${input} keeps the principal root`, async () => {
+    await assertKeepsValue(input, expected)
   })
 
-test('diff, expand and factor keep the principal value of a power of a negative base', () => {
-  fc.assert(
-    fc.property(
+test('diff, expand and factor keep the principal value of a power of a negative base', async () => {
+  await fc.assert(
+    fc.asyncProperty(
       fc.constantFrom(...commands),
       fc
         .integer({ min: 1, max: 4 })
         .chain((m) => fc.integer({ min: 1, max: 3 * m }).map((k) => `(${k}-${m}*pi)`)),
       fc.constantFrom('(1/3)', '(2/3)', '(1/5)', '(3/5)'),
-      (command, base, exponent) => assertKeepsValue(...command(`${base}^${exponent}`)),
+      async (command, base, exponent) => await assertKeepsValue(...command(`${base}^${exponent}`)),
     ),
     { seed: SEED, numRuns: RUNS },
   )
@@ -264,16 +264,16 @@ const around: ReadonlyArray<(call: string, value: number) => readonly [string, n
 
 // the space is small, so every function, odd n and form is checked rather than sampled
 for (const [call, value] of mathjsCalls)
-  test(`x^n = -${call} shows n distinct nth roots for odd n`, () => {
+  test(`x^n = -${call} shows n distinct nth roots for odd n`, async () => {
     for (const n of [3, 5, 7])
       for (const form of around) {
         const [text, c] = form(call, value)
-        assertAllRoots(`x^${n} = ${text}`, n, c)
+        await assertAllRoots(`x^${n} = ${text}`, n, c)
       }
   })
 
-test('a negative difference with a math.js call shows every root', () => {
-  assertAllRoots('x^3 = 1-cbrt(5)', 3, 1 - Math.cbrt(5))
+test('a negative difference with a math.js call shows every root', async () => {
+  await assertAllRoots('x^3 = 1-cbrt(5)', 3, 1 - Math.cbrt(5))
 })
 
 // calls that are negative as typed, with no minus in front of them
@@ -298,29 +298,29 @@ const products: readonly string[] = [
 ]
 
 for (const side of [...negativeCalls, ...products])
-  test(`x^n = ${side} shows n distinct nth roots for odd n`, () => {
+  test(`x^n = ${side} shows n distinct nth roots for odd n`, async () => {
     const c = typedBack(side).re
     assert.ok(c < 0, side)
-    for (const n of [3, 5, 7]) assertAllRoots(`x^${n} = ${side}`, n, c)
+    for (const n of [3, 5, 7]) await assertAllRoots(`x^${n} = ${side}`, n, c)
   })
 
 // math.js reads these as real, so a result must not turn them into the principal root
-test('diff, expand and factor never turn a real odd root into a complex one', () => {
+test('diff, expand and factor never turn a real odd root into a complex one', async () => {
   for (const command of commands)
     for (const call of ['cbrt(-2)', 'nthRoot(-2,3)'])
       try {
-        assertKeepsValue(...command(call))
+        await assertKeepsValue(...command(call))
       } catch (error) {
         assert.match((error as Error).message, /^Can't /)
       }
 })
 
 // these commands may refuse a name they do not know, but what they do show keeps the value
-test('diff, expand and factor keep the principal value with a math.js call', () => {
+test('diff, expand and factor keep the principal value with a math.js call', async () => {
   for (const command of commands)
     for (const [call] of mathjsCalls)
       try {
-        assertKeepsValue(...command(`(-${call})^(1/3)`))
+        await assertKeepsValue(...command(`(-${call})^(1/3)`))
       } catch (error) {
         assert.match((error as Error).message, /^Can't /)
       }
@@ -340,12 +340,14 @@ const trigSides: ReadonlyArray<readonly [number, string, number, ('rad' | 'deg')
 ]
 
 for (const [n, side, c, angle = 'rad'] of trigSides)
-  test(`x^${n} = ${side} (${angle}) shows roots the calculator reads back`, () => {
+  test(`x^${n} = ${side} (${angle}) shows roots the calculator reads back`, async () => {
     const input = `x^${n} = ${side}`
-    const { symbolic } = calculate(input, {}, false, angle)
+    const { symbolic } = await calculate(input, {}, false, angle)
     const texts = members(symbolic)
     assert.equal(texts.length, n, `${input} -> ${symbolic}`)
-    const values = texts.map((text) => typedBack(calculate(text, {}, false, angle).numeric))
+    const values = await Promise.all(
+      texts.map(async (text) => typedBack((await calculate(text, {}, false, angle)).numeric)),
+    )
     values.forEach((value, i) => {
       assert.ok(
         gap(power(value, n), { re: c, im: 0 }) <= TOLERANCE,
@@ -358,18 +360,18 @@ for (const [n, side, c, angle = 'rad'] of trigSides)
 
 // values past 2^53, which Compute Engine gives as a number object
 for (const side of ['-gamma(20)', 'gamma(20)', '[-gamma(20)]', '-gamma(25)/pi', '-zeta(30)'])
-  test(`x^3 = ${side} shows roots that can be typed back`, () => {
+  test(`x^3 = ${side} shows roots that can be typed back`, async () => {
     const c = typedBack(side).re
-    assertAllRoots(`x^3 = ${side}`, 3, c)
+    await assertAllRoots(`x^3 = ${side}`, 3, c)
   })
 
 // math.js gives no finite number for these calls, so they must never turn into a value: solving
 // refuses them, or echoes them unevaluated after some earlier inputs (sum-afi)
 for (const side of ['nthRoot(-2,2.5)', 'nthRoot(-2,5/2)', 'nthRoot(-2,1.5)', 'gamma(200)'])
-  test(`x+1 = ${side} gives no value for the call`, () => {
+  test(`x+1 = ${side} gives no value for the call`, async () => {
     let shown: string
     try {
-      shown = calculate(`x+1 = ${side}`, {}, false).symbolic
+      shown = (await calculate(`x+1 = ${side}`, {}, false)).symbolic
     } catch (error) {
       assert.match((error as Error).message, /^Can't /)
       return
@@ -379,8 +381,8 @@ for (const side of ['nthRoot(-2,2.5)', 'nthRoot(-2,5/2)', 'nthRoot(-2,1.5)', 'ga
 
 // a parameter leaves the branch of one root open, so none of the set may be rewritten to the real root
 for (const input of ['x^3=-2a', 'a*x^3=-2', 'x^3+3a=0', 'a*x^5=-3', 'x^3=-3a^2', 'a^2*x^3+4=0'])
-  test(`solve(${input}, x) shows distinct roots for a positive parameter`, () => {
-    const { symbolic } = calculate(`solve(${input}, x)`, {}, false)
+  test(`solve(${input}, x) shows distinct roots for a positive parameter`, async () => {
+    const { symbolic } = await calculate(`solve(${input}, x)`, {}, false)
     const values = members(symbolic).map((text) => typedBack(text, { a: 2 }))
     values.forEach((value, i) => {
       for (const other of values.slice(i + 1))
@@ -388,8 +390,11 @@ for (const input of ['x^3=-2a', 'a*x^3=-2', 'x^3+3a=0', 'a*x^5=-3', 'x^3=-3a^2',
     })
   })
 
-test('a large whole root has no trailing .0', () => {
-  assert.equal(calculate('x^2 = 1e20', {}, false).symbolic, 'x in {10000000000, -10000000000}')
+test('a large whole root has no trailing .0', async () => {
+  assert.equal(
+    (await calculate('x^2 = 1e20', {}, false)).symbolic,
+    'x in {10000000000, -10000000000}',
+  )
 })
 
 // a subtree walked twice at each depth takes seconds here, against milliseconds when walked once

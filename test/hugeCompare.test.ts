@@ -10,10 +10,10 @@ const SEED = propertySeed(20261228)
 const RUNS = propertyRuns(100, process.env, 10)
 
 /** Never a 'true' anywhere: either a 'too large' error with a hint, or an answer that is false. */
-function assertNeverTrue(input: string, vars: Record<string, string> = {}) {
+async function assertNeverTrue(input: string, vars: Record<string, string> = {}) {
   let symbolic: string
   try {
-    symbolic = calculate(input, vars).symbolic
+    symbolic = (await calculate(input, vars)).symbolic
   } catch (e) {
     const { message, hint } = e as Error & { hint?: string }
     assert.match(message, /too large/i, input)
@@ -45,7 +45,7 @@ const DIFFERENT_OVERFLOWING = [
 ]
 
 for (const input of DIFFERENT_OVERFLOWING) {
-  test(`${input} is not true`, () => assertNeverTrue(input))
+  test(`${input} is not true`, async () => await assertNeverTrue(input))
 }
 
 // results of the unchanged code, which the change must keep
@@ -85,7 +85,8 @@ const KEPT: readonly (readonly [string, string])[] = [
 ]
 
 for (const [input, expected] of KEPT) {
-  test(`${input} stays ${expected}`, () => assert.equal(calculate(input, {}).symbolic, expected))
+  test(`${input} stays ${expected}`, async () =>
+    assert.equal((await calculate(input, {})).symbolic, expected))
 }
 
 // math.js equal broadcasts a scalar or a smaller matrix over the other side
@@ -98,11 +99,11 @@ const BROADCAST = [
 ]
 
 for (const input of BROADCAST) {
-  test(`${input} has no true entry`, () => assertNeverTrue(input))
+  test(`${input} has no true entry`, async () => await assertNeverTrue(input))
 }
 
-test('[2^2000, 2^2000] = 5 stays [false, false]', () =>
-  assert.equal(calculate('[2^2000, 2^2000] = 5', {}).symbolic, '[false, false]'))
+test('[2^2000, 2^2000] = 5 stays [false, false]', async () =>
+  assert.equal((await calculate('[2^2000, 2^2000] = 5', {})).symbolic, '[false, false]'))
 
 // stored variables and functions are compared by what they stand for, not by their names
 // (a bare `a = ...` would assign to a instead of comparing it)
@@ -123,8 +124,8 @@ const STORED_TRUE: readonly (readonly [string, Record<string, string>])[] = [
 ]
 
 for (const [input, vars] of STORED_TRUE) {
-  test(`${input} with ${JSON.stringify(vars)} stays true`, () =>
-    assert.equal(calculate(input, vars).symbolic, 'true'))
+  test(`${input} with ${JSON.stringify(vars)} stays true`, async () =>
+    assert.equal((await calculate(input, vars)).symbolic, 'true'))
 }
 
 const STORED_DIFFERENT: readonly (readonly [string, Record<string, string>])[] = [
@@ -134,45 +135,46 @@ const STORED_DIFFERENT: readonly (readonly [string, Record<string, string>])[] =
 ]
 
 for (const [input, vars] of STORED_DIFFERENT) {
-  test(`${input} with ${JSON.stringify(vars)} is not true`, () => assertNeverTrue(input, vars))
+  test(`${input} with ${JSON.stringify(vars)} is not true`, async () =>
+    await assertNeverTrue(input, vars))
 }
 
 const base = fc.integer({ min: 2, max: 9 })
 // 2^1100 already overflows a double
 const hugeExponent = fc.integer({ min: 1100, max: 5000 })
 
-test('different powers that both overflow are never true, identical ones always are', () => {
-  fc.assert(
-    fc.property(base, hugeExponent, hugeExponent, (b, m, n) => {
+test('different powers that both overflow are never true, identical ones always are', async () => {
+  await fc.assert(
+    fc.asyncProperty(base, hugeExponent, hugeExponent, async (b, m, n) => {
       fc.pre(m !== n)
-      assertNeverTrue(`${b}^${m} = ${b}^${n}`)
-      assert.equal(calculate(`${b}^${m} = ${b}^${m}`, {}).symbolic, 'true')
+      await assertNeverTrue(`${b}^${m} = ${b}^${n}`)
+      assert.equal((await calculate(`${b}^${m} = ${b}^${m}`, {})).symbolic, 'true')
     }),
     { seed: SEED, numRuns: RUNS },
   )
 })
 
-test('stored and broadcast powers that overflow follow the same rule', () => {
-  fc.assert(
-    fc.property(base, hugeExponent, hugeExponent, (b, m, n) => {
+test('stored and broadcast powers that overflow follow the same rule', async () => {
+  await fc.assert(
+    fc.asyncProperty(base, hugeExponent, hugeExponent, async (b, m, n) => {
       fc.pre(m !== n)
       const vars = { a: `${b}^${m}`, f: `f(x) = ${b}^x` }
-      assertNeverTrue(`(a) = ${b}^${n}`, vars)
-      assertNeverTrue(`f(${m}) = f(${n})`, vars)
-      assertNeverTrue(`[${b}^${m}, ${b}^${m}] = ${b}^${n}`)
-      assert.equal(calculate(`(a) = ${b}^${m}`, vars).symbolic, 'true')
-      assert.equal(calculate(`f(${m}) = ${b}^${m}`, vars).symbolic, 'true')
+      await assertNeverTrue(`(a) = ${b}^${n}`, vars)
+      await assertNeverTrue(`f(${m}) = f(${n})`, vars)
+      await assertNeverTrue(`[${b}^${m}, ${b}^${m}] = ${b}^${n}`)
+      assert.equal((await calculate(`(a) = ${b}^${m}`, vars)).symbolic, 'true')
+      assert.equal((await calculate(`f(${m}) = ${b}^${m}`, vars)).symbolic, 'true')
     }),
     { seed: SEED, numRuns: RUNS },
   )
 })
 
-test('small powers compare as their BigInt values', () => {
+test('small powers compare as their BigInt values', async () => {
   const exponent = fc.integer({ min: 0, max: 30 })
-  fc.assert(
-    fc.property(base, exponent, base, exponent, (a, m, b, n) => {
+  await fc.assert(
+    fc.asyncProperty(base, exponent, base, exponent, async (a, m, b, n) => {
       const expected = String(BigInt(a) ** BigInt(m) === BigInt(b) ** BigInt(n))
-      assert.equal(calculate(`${a}^${m} = ${b}^${n}`, {}).symbolic, expected)
+      assert.equal((await calculate(`${a}^${m} = ${b}^${n}`, {})).symbolic, expected)
     }),
     { seed: SEED, numRuns: RUNS },
   )

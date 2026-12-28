@@ -4,10 +4,10 @@ import { plan } from '../../src/graph.ts'
 import { useGraphStore } from '../../src/stores/graph.ts'
 import { freshApp } from './harness.ts'
 
-test('submitted expressions become curves in the order typed', () => {
+test('submitted expressions become curves in the order typed', async () => {
   const { calc } = freshApp()
   const graph = useGraphStore()
-  graph.submit('a*x^2; sin(x)')
+  await graph.submit('a*x^2; sin(x)')
   assert.deepEqual(
     graph.curves.map((c) => c.src),
     ['a*x^2', 'sin(x)'],
@@ -16,10 +16,10 @@ test('submitted expressions become curves in the order typed', () => {
   assert.equal(calc.history.length, 0)
 })
 
-test('a defined function is plotted by its name, and plan can evaluate it', () => {
+test('a defined function is plotted by its name, and plan can evaluate it', async () => {
   const { calc } = freshApp()
   const graph = useGraphStore()
-  graph.submit('f(x) = x^2 + 1')
+  await graph.submit('f(x) = x^2 + 1')
   assert.deepEqual(
     graph.curves.map((c) => c.src),
     ['f'],
@@ -28,28 +28,28 @@ test('a defined function is plotted by its name, and plan can evaluate it', () =
   assert.equal(curve.at(3, {}), 10)
 })
 
-test('an unfinished expression is not offered as a curve; the reason is shown', () => {
+test('an unfinished expression is not offered as a curve; the reason is shown', async () => {
   freshApp()
   const graph = useGraphStore()
-  graph.submit('x^2 + (')
+  await graph.submit('x^2 + (')
   assert.deepEqual(graph.curves, [])
   assert.notEqual(graph.error, '')
   assert.throws(() => plan('x^2 + (', {}))
 })
 
-test('malformed input with two = signs is rejected, not plotted', () => {
+test('malformed input with two = signs is rejected, not plotted', async () => {
   const { calc } = freshApp()
   const graph = useGraphStore()
-  graph.submit('y = 1 = 2')
+  await graph.submit('y = 1 = 2')
   assert.deepEqual(graph.curves, [])
   assert.notEqual(graph.error, '')
   assert.deepEqual(calc.vars, {})
 })
 
-test('a valid equation that is not a definition goes to the calculator, not the graph', () => {
+test('a valid equation that is not a definition goes to the calculator, not the graph', async () => {
   const { calc } = freshApp()
   const graph = useGraphStore()
-  graph.submit('x + 2 = 4')
+  await graph.submit('x + 2 = 4')
   assert.deepEqual(graph.curves, [])
   assert.equal(graph.error, '')
   assert.equal(calc.history.length, 1)
@@ -58,11 +58,11 @@ test('a valid equation that is not a definition goes to the calculator, not the 
   assert.deepEqual(calc.vars, {})
 })
 
-test('a valid input after an invalid one clears the error and plots only the valid curve', () => {
+test('a valid input after an invalid one clears the error and plots only the valid curve', async () => {
   freshApp()
   const graph = useGraphStore()
-  graph.submit('x^2 + (')
-  graph.submit('sin(x)')
+  await graph.submit('x^2 + (')
+  await graph.submit('sin(x)')
   assert.equal(graph.error, '')
   assert.deepEqual(
     graph.curves.map((c) => c.src),
@@ -70,37 +70,37 @@ test('a valid input after an invalid one clears the error and plots only the val
   )
 })
 
-test('free names other than x become sliders', () => {
+test('free names other than x become sliders', async () => {
   const { calc } = freshApp()
   const graph = useGraphStore()
-  graph.submit('a*x^2 + k')
+  await graph.submit('a*x^2 + k')
   const [curve] = graph.curves
   const { x, free } = plan(curve.src, calc.vars)
   assert.equal(x, 'x')
   assert.deepEqual(free, ['a', 'k'])
 })
 
-test('a single-letter unit name such as b (bit) is offered as a slider', () => {
+test('a single-letter unit name such as b (bit) is offered as a slider', async () => {
   const { calc } = freshApp()
   const graph = useGraphStore()
-  graph.submit('a*x^2 + b')
+  await graph.submit('a*x^2 + b')
   const [curve] = graph.curves
   assert.deepEqual(plan(curve.src, calc.vars).free, ['a', 'b'])
 })
 
-test('a name already defined in the calculator is not a slider', () => {
+test('a name already defined in the calculator is not a slider', async () => {
   const { calc } = freshApp()
   const graph = useGraphStore()
-  graph.submit('a = 2')
-  graph.submit('a*x^2 + k')
+  await graph.submit('a = 2')
+  await graph.submit('a*x^2 + k')
   const [curve] = graph.curves
   assert.deepEqual(plan(curve.src, calc.vars).free, ['k'])
 })
 
-test('each curve gets a different colour until the palette wraps, then the seventh reuses the first', () => {
+test('each curve gets a different colour until the palette wraps, then the seventh reuses the first', async () => {
   freshApp()
   const graph = useGraphStore()
-  graph.submit('x; 2*x; 3*x; 4*x; 5*x; 6*x; 7*x')
+  await graph.submit('x; 2*x; 3*x; 4*x; 5*x; 6*x; 7*x')
   const colours = graph.curves.map((c) => c.color)
   assert.equal(colours.length, 7)
   assert.equal(new Set(colours.slice(0, 6)).size, 6)
@@ -110,8 +110,8 @@ test('each curve gets a different colour until the palette wraps, then the seven
 test('plotted curves and their input history survive a reload', async () => {
   const { reload } = freshApp()
   const graph = useGraphStore()
-  graph.submit('sin(x)')
-  graph.submit('cos(x)')
+  await graph.submit('sin(x)')
+  await graph.submit('cos(x)')
   await reload()
   const restored = useGraphStore()
   assert.deepEqual(
@@ -124,7 +124,7 @@ test('plotted curves and their input history survive a reload', async () => {
 test('removing a curve is saved across a reload', async () => {
   const { reload } = freshApp()
   const graph = useGraphStore()
-  graph.submit('sin(x); cos(x)')
+  await graph.submit('sin(x); cos(x)')
   graph.remove(0)
   await reload()
   assert.deepEqual(
@@ -136,7 +136,7 @@ test('removing a curve is saved across a reload', async () => {
 test('only the last 200 inputs are saved; the session keeps them all', async () => {
   const { reload } = freshApp()
   const graph = useGraphStore()
-  for (let i = 1; i <= 201; i++) graph.submit(`x+${i}`)
+  for (let i = 1; i <= 201; i++) await graph.submit(`x+${i}`)
   assert.equal(graph.history.length, 201)
   await reload()
   const restored = useGraphStore()
@@ -148,7 +148,7 @@ test('only the last 200 inputs are saved; the session keeps them all', async () 
 test('a function defined before a reload still plots after it', async () => {
   const { reload } = freshApp()
   const graph = useGraphStore()
-  graph.submit('f(x) = 2*x')
+  await graph.submit('f(x) = 2*x')
   const { calc } = await reload()
   const restored = useGraphStore()
   assert.deepEqual(

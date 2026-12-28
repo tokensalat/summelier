@@ -44,34 +44,38 @@ const typed = (rows: readonly (readonly string[])[]) =>
   `[${rows.map((row) => row.join(', ')).join('; ')}]`
 
 // the solution set of x^2 = M, element-wise, must read back as the same symbolic text
-const assertReadsBack = (input: string, vars: Record<string, string>, mode: 'rad' | 'deg') => {
-  const { symbolic } = calculate(input, vars, false, mode)
+const assertReadsBack = async (
+  input: string,
+  vars: Record<string, string>,
+  mode: 'rad' | 'deg',
+) => {
+  const { symbolic } = await calculate(input, vars, false, mode)
   fc.pre(symbolic.startsWith('x in {'))
-  assert.equal(calculate(symbolic, {}, false, mode).symbolic, symbolic, input)
+  assert.equal((await calculate(symbolic, {}, false, mode)).symbolic, symbolic, input)
 }
 
-test('the solution set of x^2 = a matrix reads back with the same text, in any shape', () => {
-  fc.assert(
-    fc.property(matrixOf, angle, (rows, mode) => {
-      assertReadsBack(`x^2 = ${typed(rows)}`, {}, mode)
+test('the solution set of x^2 = a matrix reads back with the same text, in any shape', async () => {
+  await fc.assert(
+    fc.asyncProperty(matrixOf, angle, async (rows, mode) => {
+      await assertReadsBack(`x^2 = ${typed(rows)}`, {}, mode)
     }),
     { seed: SEED, numRuns: RUNS },
   )
 })
 
-test('the solution set of x^2 = a matrix held by a variable reads back with the same text', () => {
-  fc.assert(
-    fc.property(matrixOf, angle, (rows, mode) => {
-      assertReadsBack('x^2 = A', { A: typed(rows) }, mode)
+test('the solution set of x^2 = a matrix held by a variable reads back with the same text', async () => {
+  await fc.assert(
+    fc.asyncProperty(matrixOf, angle, async (rows, mode) => {
+      await assertReadsBack('x^2 = A', { A: typed(rows) }, mode)
     }),
     { seed: SEED, numRuns: RUNS },
   )
 })
 
-test('the solution set of x^2 = a vector reads back with the same text', () => {
-  fc.assert(
-    fc.property(fc.array(cell, { minLength: 1, maxLength: 3 }), angle, (cells, mode) => {
-      assertReadsBack(`x^2 = [${cells.join(', ')}]`, {}, mode)
+test('the solution set of x^2 = a vector reads back with the same text', async () => {
+  await fc.assert(
+    fc.asyncProperty(fc.array(cell, { minLength: 1, maxLength: 3 }), angle, async (cells, mode) => {
+      await assertReadsBack(`x^2 = [${cells.join(', ')}]`, {}, mode)
     }),
     { seed: SEED, numRuns: RUNS },
   )

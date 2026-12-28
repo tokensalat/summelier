@@ -156,8 +156,8 @@ test('a string after a percent of is an operand, so the string is kept', () => {
   assert.equal(typedText('20% of "abc" + 80', {}).text, '20/100 * "abc" + 80')
 })
 
-test('a string operand makes the calculation an error, not a number', () => {
-  assert.throws(() => calculate('20% of "abc" + 80', {}))
+test('a string operand makes the calculation an error, not a number', async () => {
+  await assert.rejects(async () => await calculate('20% of "abc" + 80', {}))
 })
 
 test('a string before a unary sign is an operand, so the sign stays binary', () => {

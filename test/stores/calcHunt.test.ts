@@ -18,8 +18,8 @@ beforeEach(() => {
   setActivePinia(createPinia())
 })
 
-const lastNumeric = (store: ReturnType<typeof useCalcStore>, input: string) =>
-  store.evaluate(input).at(-1)?.numeric
+const lastNumeric = async (store: ReturnType<typeof useCalcStore>, input: string) =>
+  (await store.evaluate(input)).at(-1)?.numeric
 
 test(
   'ans from before a reload is still ans when 200 later entries pushed it out of the save',
@@ -28,11 +28,11 @@ test(
   },
   async () => {
     const store = useCalcStore()
-    store.evaluate('7')
-    store.evaluate(Array.from({ length: 200 }, (_, i) => `f${i}(x) = x`).join(';'))
+    await store.evaluate('7')
+    await store.evaluate(Array.from({ length: 200 }, (_, i) => `f${i}(x) = x`).join(';'))
     await nextTick()
     setActivePinia(createPinia()) // a fresh page load
-    assert.equal(lastNumeric(useCalcStore(), 'ans'), '7')
+    assert.equal(await lastNumeric(useCalcStore(), 'ans'), '7')
   },
 )
 
@@ -41,10 +41,10 @@ test(
   {
     todo: 'the store keeps variables in a reactive proxy, which reads hasOwnProperty as the built-in method',
   },
-  () => {
+  async () => {
     const store = useCalcStore()
-    store.evaluate('hasOwnProperty = 2')
-    assert.equal(lastNumeric(store, 'hasOwnProperty + 1'), '3')
+    await store.evaluate('hasOwnProperty = 2')
+    assert.equal(await lastNumeric(store, 'hasOwnProperty + 1'), '3')
   },
 )
 
@@ -53,10 +53,10 @@ test(
   {
     todo: 'assigning __proto__ on the variables object sets the prototype, so the value is dropped silently',
   },
-  () => {
+  async () => {
     const store = useCalcStore()
-    store.evaluate('__proto__ = 3')
-    assert.equal(lastNumeric(store, '__proto__ + 1'), '4')
+    await store.evaluate('__proto__ = 3')
+    assert.equal(await lastNumeric(store, '__proto__ + 1'), '4')
   },
 )
 
@@ -65,9 +65,9 @@ test(
   {
     todo: 'restore keeps a saved variable named ans, so ans reads it with no result to use',
   },
-  () => {
+  async () => {
     saved.set(KEY, JSON.stringify({ version: 2, history: [], vars: { ans: '5' } }))
     const store = useCalcStore()
-    assert.match(store.evaluate('ans').at(-1)?.error ?? '', /No previous result/)
+    assert.match((await store.evaluate('ans')).at(-1)?.error ?? '', /No previous result/)
   },
 )

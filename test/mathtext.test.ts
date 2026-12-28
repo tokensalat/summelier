@@ -46,16 +46,16 @@ test('a matrix is written in brackets, with a root in a cell written as a power'
   assert.equal(mathText(['List', ['List', ['Root', 'aa', 4], 2]]), '[[aa^(1/4), 2]]')
 })
 
-test('a result with a matrix that holds a root reads back as the same matrix', () => {
-  const { symbolic } = calculate('limit([sqrt(sqrt(aa)) / 2, 1; 1, 1], x, 0)', {})
+test('a result with a matrix that holds a root reads back as the same matrix', async () => {
+  const { symbolic } = await calculate('limit([sqrt(sqrt(aa)) / 2, 1; 1, 1], x, 0)', {})
   assert.ok(!symbolic.includes('root'), symbolic)
-  assert.equal(calculate(symbolic, {}).symbolic, '[[1 / 2 * aa ^ (1 / 4), 1], [1, 1]]')
+  assert.equal((await calculate(symbolic, {})).symbolic, '[[1 / 2 * aa ^ (1 / 4), 1], [1, 1]]')
 })
 
-test('a limit that is a root reads back as the same power', () => {
-  const { symbolic } = calculate('limit((aa+x)^(1/4), x, 0)', {})
+test('a limit that is a root reads back as the same power', async () => {
+  const { symbolic } = await calculate('limit((aa+x)^(1/4), x, 0)', {})
   assert.equal(symbolic, 'aa^(1/4)')
-  assert.equal(calculate(symbolic, {}).symbolic, symbolic)
+  assert.equal((await calculate(symbolic, {})).symbolic, symbolic)
 })
 
 test('inverse hyperbolic names are written as math.js reads them', () => {
@@ -63,8 +63,8 @@ test('inverse hyperbolic names are written as math.js reads them', () => {
   assert.equal(mathText(['Artanh', 'x']), 'atanh(x)')
 })
 
-test('an integral that is an inverse hyperbolic reads back at its point', () => {
-  const { symbolic } = calculate('integrate(1/sqrt(x^2-1), x)', {})
+test('an integral that is an inverse hyperbolic reads back at its point', async () => {
+  const { symbolic } = await calculate('integrate(1/sqrt(x^2-1), x)', {})
   // Compute Engine may write it as acosh(x) or as a log, which differ by at most a constant
   const offset = (x: number) => (evaluate(symbolic, { x }) as number) - Math.acosh(x)
   for (const x of [1.5, 2, 10]) assert.ok(Math.abs(offset(x) - offset(3)) < 1e-12, symbolic)

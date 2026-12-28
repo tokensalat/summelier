@@ -81,30 +81,30 @@ const ratio = fc.record({ numerator, denominator })
 const smallNumerator = fc.integer({ min: -(10 ** 7), max: 10 ** 7 }).map((value) => BigInt(value))
 const smallRatio = fc.record({ numerator: smallNumerator, denominator })
 
-test('a quotient rounds to 14 digits from its exact value, not from its double', () => {
-  assert.equal(calculate('371989872616/634', {}).numeric, '586734814.85174')
+test('a quotient rounds to 14 digits from its exact value, not from its double', async () => {
+  assert.equal((await calculate('371989872616/634', {})).numeric, '586734814.85174')
 })
 
-test('a definition of a quotient rounds to 14 digits from its exact value', () => {
-  assert.equal(calculate('x = 371989872616/634', {}).numeric, '586734814.85174')
+test('a definition of a quotient rounds to 14 digits from its exact value', async () => {
+  assert.equal((await calculate('x = 371989872616/634', {})).numeric, '586734814.85174')
 })
 
-test('a sum with a fraction rounds to 14 digits from its exact value', () => {
-  assert.equal(calculate('371989872616/634 + 1/2', {}).numeric, '586734815.35174')
+test('a sum with a fraction rounds to 14 digits from its exact value', async () => {
+  assert.equal((await calculate('371989872616/634 + 1/2', {})).numeric, '586734815.35174')
 })
 
-test('rounding a quotient to 14 digits leaves its symbolic fraction as it is', () => {
-  assert.equal(calculate('371989872616/634', {}).symbolic, '185994936308/317')
+test('rounding a quotient to 14 digits leaves its symbolic fraction as it is', async () => {
+  assert.equal((await calculate('371989872616/634', {})).symbolic, '185994936308/317')
 })
 
-test('a quotient that already shows its 14 digits keeps its numeric text', () => {
-  assert.equal(calculate('1/3', {}).numeric, '0.33333333333333')
+test('a quotient that already shows its 14 digits keeps its numeric text', async () => {
+  assert.equal((await calculate('1/3', {})).numeric, '0.33333333333333')
 })
 
-test('a numeric quotient matches the exact value rounded half up to 14 digits', () => {
-  fc.assert(
-    fc.property(ratio, (value) => {
-      const shown = calculate(ratioText(value), {}).numeric
+test('a numeric quotient matches the exact value rounded half up to 14 digits', async () => {
+  await fc.assert(
+    fc.asyncProperty(ratio, async (value) => {
+      const shown = (await calculate(ratioText(value), {})).numeric
       const expected = expectedNumeric(value.numerator, value.denominator)
       assertNumeric(shown, expected, ratioText(value))
     }),
@@ -112,63 +112,63 @@ test('a numeric quotient matches the exact value rounded half up to 14 digits', 
   )
 })
 
-test('a sum of two quotients matches the exact sum rounded half up to 14 digits', () => {
-  fc.assert(
-    fc.property(ratio, ratio, (first, second) => {
+test('a sum of two quotients matches the exact sum rounded half up to 14 digits', async () => {
+  await fc.assert(
+    fc.asyncProperty(ratio, ratio, async (first, second) => {
       const sum = {
         numerator: first.numerator * second.denominator + second.numerator * first.denominator,
         denominator: first.denominator * second.denominator,
       }
       const text = `${ratioText(first)} + ${ratioText(second)}`
-      const shown = calculate(text, {}).numeric
+      const shown = (await calculate(text, {})).numeric
       assertNumeric(shown, expectedNumeric(sum.numerator, sum.denominator), text)
     }),
     { seed: SEED, numRuns: RUNS },
   )
 })
 
-test('a product of two quotients matches the exact product rounded half up to 14 digits', () => {
-  fc.assert(
-    fc.property(smallRatio, smallRatio, (first, second) => {
+test('a product of two quotients matches the exact product rounded half up to 14 digits', async () => {
+  await fc.assert(
+    fc.asyncProperty(smallRatio, smallRatio, async (first, second) => {
       const product = {
         numerator: first.numerator * second.numerator,
         denominator: first.denominator * second.denominator,
       }
       const text = `${ratioText(first)} * ${ratioText(second)}`
-      const shown = calculate(text, {}).numeric
+      const shown = (await calculate(text, {})).numeric
       assertNumeric(shown, expectedNumeric(product.numerator, product.denominator), text)
     }),
     { seed: SEED, numRuns: RUNS },
   )
 })
 
-test('a quotient that is whole and within 2^53 shows all its digits', () => {
-  assert.equal(calculate('(186391)/(1) * (-536518121)/(1)', {}).numeric, '-100002149091311')
+test('a quotient that is whole and within 2^53 shows all its digits', async () => {
+  assert.equal((await calculate('(186391)/(1) * (-536518121)/(1)', {})).numeric, '-100002149091311')
 })
 
-test('a sum with a decimal part keeps its whole numeric text when the double is whole', () => {
-  assert.equal(calculate('5e15+1234.1', {}).numeric, '5000000000001234')
-  assert.equal(calculate('860000000002194+0.01', {}).numeric, '860000000002194')
-  assert.equal(calculate('5000000000000001+0.1', {}).numeric, '5000000000000001')
+test('a sum with a decimal part keeps its whole numeric text when the double is whole', async () => {
+  assert.equal((await calculate('5e15+1234.1', {})).numeric, '5000000000001234')
+  assert.equal((await calculate('860000000002194+0.01', {})).numeric, '860000000002194')
+  assert.equal((await calculate('5000000000000001+0.1', {})).numeric, '5000000000000001')
 })
 
-test('a difference that is whole in its numeric text stays 0, as its symbolic does', () => {
-  assert.equal(calculate('2-1.9999999999999999', {}).numeric, '0')
+test('a difference that is whole in its numeric text stays 0, as its symbolic does', async () => {
+  assert.equal((await calculate('2-1.9999999999999999', {})).numeric, '0')
 })
 
-test('a fraction call keeps its fraction numeric text', () => {
-  assert.equal(calculate('fraction(1,3)', {}).numeric, '1/3')
-  assert.equal(calculate('fraction(2,3)', {}).numeric, '2/3')
-  assert.equal(calculate('fraction(1,3)+1', {}).numeric, '4/3')
-  assert.equal(calculate('x = fraction(1,3)', {}).numeric, '1/3')
+test('a fraction call keeps its fraction numeric text', async () => {
+  assert.equal((await calculate('fraction(1,3)', {})).numeric, '1/3')
+  assert.equal((await calculate('fraction(2,3)', {})).numeric, '2/3')
+  assert.equal((await calculate('fraction(1,3)+1', {})).numeric, '4/3')
+  assert.equal((await calculate('x = fraction(1,3)', {})).numeric, '1/3')
 })
 
-test('a whole sum with a tenth past 2^52 keeps its whole numeric text', () => {
+test('a whole sum with a tenth past 2^52 keeps its whole numeric text', async () => {
   const whole = fc.integer({ min: 2 ** 52, max: Number.MAX_SAFE_INTEGER - 1 })
   const tenth = fc.integer({ min: 1, max: 9 })
-  fc.assert(
-    fc.property(whole, tenth, (value, digit) => {
-      const shown = calculate(`${value} + 0.${digit}`, {}).numeric
+  await fc.assert(
+    fc.asyncProperty(whole, tenth, async (value, digit) => {
+      const shown = (await calculate(`${value} + 0.${digit}`, {})).numeric
       assert.ok(/^\d+$/.test(shown), `${value} + 0.${digit}: ${shown}`)
       assert.ok(Math.abs(Number(shown) - (value + digit / 10)) < 1, shown)
     }),
@@ -176,12 +176,12 @@ test('a whole sum with a tenth past 2^52 keeps its whole numeric text', () => {
   )
 })
 
-test('a fraction that does not end keeps its fraction or repeating numeric text', () => {
+test('a fraction that does not end keeps its fraction or repeating numeric text', async () => {
   const thirdsAndUp = fc.constantFrom(3, 7, 9, 11, 13, 21, 33, 99)
-  fc.assert(
-    fc.property(thirdsAndUp, (divisor) => {
+  await fc.assert(
+    fc.asyncProperty(thirdsAndUp, async (divisor) => {
       const text = `fraction(1, ${divisor})`
-      const shown = calculate(text, {}).numeric
+      const shown = (await calculate(text, {})).numeric
       assert.ok(shown.includes('/') || shown.includes('('), `${text}: ${shown}`)
     }),
     { seed: SEED, numRuns: RUNS },

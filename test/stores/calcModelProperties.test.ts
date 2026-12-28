@@ -152,8 +152,12 @@ function loadPage(storage: Map<string, string>) {
 const showsValue = (shown: string | undefined, want: number): boolean =>
   shown !== undefined && shown !== '' && Number(shown) + 0 === want + 0
 
-function expectNumeric(store: ReturnType<typeof useCalcStore>, statement: string, want: number) {
-  const entry: Entry | undefined = store.evaluate(statement).at(-1)
+async function expectNumeric(
+  store: ReturnType<typeof useCalcStore>,
+  statement: string,
+  want: number,
+) {
+  const entry: Entry | undefined = (await store.evaluate(statement)).at(-1)
   assert.equal(entry?.error, undefined, statement)
   assert.ok(showsValue(entry?.numeric, want), `${statement} -> ${entry?.symbolic} want ${want}`)
 }
@@ -173,7 +177,7 @@ async function runProgram(program: readonly Step[]): Promise<void> {
     if (step.kind === 'define') {
       if (namesIn(step.body).some((name) => name !== PARAMETER && !values.has(name))) continue
       const statement = `${step.name}(${PARAMETER}) = ${render(step.body)}`
-      const entry = store.evaluate(statement).at(-1)
+      const entry = (await store.evaluate(statement)).at(-1)
       assert.equal(entry?.error, undefined, statement)
       closures.set(step.name, { body: step.body, values: new Map(values) })
       continue
@@ -183,24 +187,25 @@ async function runProgram(program: readonly Step[]): Promise<void> {
       const argument = valueOf(step.argument, values)
       if (!closure || argument === undefined) continue
       const want = valueOf(closure.body, new Map([...closure.values, [PARAMETER, argument]]))
-      if (want !== undefined) expectNumeric(store, `${step.name}(${render(step.argument)})`, want)
+      if (want !== undefined)
+        await expectNumeric(store, `${step.name}(${render(step.argument)})`, want)
       continue
     }
     const want = valueOf(step.expression, values)
     if (want === undefined) continue
     if (step.kind === 'set') {
-      expectNumeric(store, `${step.name} = ${render(step.expression)}`, want)
+      await expectNumeric(store, `${step.name} = ${render(step.expression)}`, want)
       values.set(step.name, want)
     } else {
-      expectNumeric(store, render(step.expression), want)
+      await expectNumeric(store, render(step.expression), want)
     }
   }
   await nextTick()
   store = loadPage(storage)
-  for (const [name, value] of values) expectNumeric(store, name, value)
+  for (const [name, value] of values) await expectNumeric(store, name, value)
   for (const [name, closure] of closures) {
     const want = valueOf(closure.body, new Map([...closure.values, [PARAMETER, 2]]))
-    if (want !== undefined) expectNumeric(store, `${name}(2)`, want)
+    if (want !== undefined) await expectNumeric(store, `${name}(2)`, want)
   }
 }
 

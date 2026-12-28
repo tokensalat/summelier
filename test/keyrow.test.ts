@@ -50,9 +50,9 @@ test('the minus key shows a true minus sign but inserts an ASCII hyphen', () => 
   assert.equal(key('−').insert, '-')
 })
 
-test('the plus and minus keys inside an expression evaluate', () => {
-  assert.equal(calculate(`2${key('+').insert}3`, {}).numeric, '5')
-  assert.equal(calculate(`2${key('−').insert}3`, {}).numeric, '-1')
+test('the plus and minus keys inside an expression evaluate', async () => {
+  assert.equal((await calculate(`2${key('+').insert}3`, {})).numeric, '5')
+  assert.equal((await calculate(`2${key('−').insert}3`, {})).numeric, '-1')
 })
 
 test('the multiply key shows a cross and inserts a star', () => {
@@ -66,18 +66,21 @@ test('the variable keys are set in italic, while constants such as pi stay uprig
   assert.notEqual(key('π').italic, true)
 })
 
-test('every key inserts text the engine accepts in a valid expression', () => {
+test('every key inserts text the engine accepts in a valid expression', async () => {
   // a comma only separates function arguments, so it is tried inside max()
   const contextOf = (insert: string) => (insert === ',' ? `max(2${insert}3)` : `2${insert}2`)
   for (const k of KEYROW.filter((k) => !/[()]/.test(k.insert))) {
-    assert.doesNotThrow(() => calculate(contextOf(k.insert), {}), `key ${k.label}`)
+    await assert.doesNotReject(
+      async () => await calculate(contextOf(k.insert), {}),
+      `key ${k.label}`,
+    )
   }
 })
 
-test('the function keys insert names the engine knows', () => {
-  assert.equal(calculate('sqrt(4)', {}).symbolic, '2')
-  assert.equal(calculate('abs(-3)', {}).symbolic, '3')
-  assert.equal(calculate(key('π').insert, {}).numeric, '3.1415926535898')
+test('the function keys insert names the engine knows', async () => {
+  assert.equal((await calculate('sqrt(4)', {})).symbolic, '2')
+  assert.equal((await calculate('abs(-3)', {})).symbolic, '3')
+  assert.equal((await calculate(key('π').insert, {})).numeric, '3.1415926535898')
 })
 
 test('a letter key after a letter gets a star, so the two do not fuse', () => {
@@ -91,9 +94,9 @@ test('a letter key before a letter gets a star after it', () => {
   assert.deepEqual(insertKey('ab', 1, 1, key('x')), { text: 'a*x*b', caret: 3 })
 })
 
-test('a letter key after a name ending in digits gets a star, so x1 does not fuse with pi', () => {
+test('a letter key after a name ending in digits gets a star, so x1 does not fuse with pi', async () => {
   assert.deepEqual(insertKey('x1', 2, 2, key('π')), { text: 'x1*pi', caret: 5 })
-  assert.doesNotThrow(() => calculate('x1*pi', {}))
+  await assert.doesNotReject(async () => await calculate('x1*pi', {}))
 })
 
 test('a letter key after an underscore gets a star, so a_x is not one name', () => {
