@@ -5,6 +5,8 @@ export type Integrand = (x: number) => number | undefined
 const SPAN = 3.2
 const STEPS = [1 / 32, 1 / 64] as const
 const TOLERANCE = 1e-9
+// about fifty ulps of the pieces' mass: the rounding of a sum of pieces that cancel
+const ROUNDING = 1e-14
 
 /**
  * The tanh-sinh sum over [a, b] at step h, or undefined when the integrand is not a finite number at an
@@ -35,16 +37,9 @@ function value(f: Integrand, x: number): number | undefined {
   return y === undefined || !Number.isFinite(y) ? undefined : y
 }
 
-/** The tanh-sinh integral over [a, b], or undefined when the two step sizes do not agree on it. */
-function smoothIntegral(f: Integrand, a: number, b: number): number | undefined {
-  const [coarse, fine] = STEPS.map((h) => sumAt(f, a, b, h))
-  if (coarse === undefined || fine === undefined) return undefined
-  if (Math.abs(fine - coarse) > TOLERANCE * (1 + Math.abs(fine))) return undefined
-  return fine
-}
-
-// ponytail: a uniform scan cannot see a feature narrower than a cell, a narrow smooth peak, or a box far
-// off on an infinite range; no point sampling rules those out. Upgrade: refine wherever the scan is unsure.
+// ponytail: a uniform scan cannot see a feature about two cells wide or narrower (a box that falls between
+// grid points reads as 0), a narrow smooth peak, or a box far off on an infinite range; no point sampling
+// rules those out. Upgrade: refine wherever the scan is unsure.
 const GRID = 2 ** 15
 const MAX_JUMPS = 64
 const JUMP_RATIO = 8
@@ -148,11 +143,12 @@ function neighbourChanges(
   return before === undefined || after === undefined ? undefined : { before, after }
 }
 
-/** The integral over the finite [a, b], split at its jumps; undefined when a piece does not settle. */
-function finiteIntegral(f: Integrand, a: number, b: number): number | undefined {
-  const jumps = findJumps(f, a, b)
-  if (jumps === undefined) return undefined
-  if (jumps.length === 0) return smoothIntegral(f, a, b)
+/** The finite range [a, b] cut at the jumps, as the pieces between them. */
+function piecesBetween(
+  a: number,
+  b: number,
+  jumps: readonly [number, number][],
+): [number, number][] {
   const pieces: [number, number][] = []
   let start = a
   for (const [lo, hi] of jumps) {
@@ -160,14 +156,31 @@ function finiteIntegral(f: Integrand, a: number, b: number): number | undefined 
     start = hi
   }
   pieces.push([start, b])
+  return pieces.filter(([l, r]) => r > l)
+}
+
+/**
+ * The integral over the finite [a, b], split at its jumps. The two step sizes are compared once over the
+ * whole range: a smooth integrand split at its inflection points has pieces that cancel to near 0, and
+ * judging each piece by its own size would reject rounding error that is tiny against the total. Each
+ * piece adds its own rounding, which a small total can hide, so the rounding is judged against the mass
+ * of the pieces too.
+ */
+function finiteIntegral(f: Integrand, a: number, b: number): number | undefined {
+  const jumps = findJumps(f, a, b)
+  if (jumps === undefined) return undefined
   let total = 0
-  for (const [l, r] of pieces) {
-    if (r <= l) continue
-    const part = smoothIntegral(f, l, r)
-    if (part === undefined) return undefined
-    total += part
+  let mass = 0
+  let disagreement = 0
+  for (const [l, r] of piecesBetween(a, b, jumps)) {
+    const [coarse, fine] = STEPS.map((h) => sumAt(f, l, r, h))
+    if (coarse === undefined || fine === undefined) return undefined
+    total += fine
+    mass += Math.abs(fine)
+    disagreement += Math.abs(fine - coarse)
   }
-  return total
+  const allowed = TOLERANCE * (1 + Math.abs(total)) + ROUNDING * mass
+  return disagreement > allowed ? undefined : total
 }
 
 /** `f` seen through a change of variable: `x(s)` with its derivative `jacobian(s)`. */

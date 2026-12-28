@@ -37,6 +37,47 @@ test('the integral of a polynomial over a finite range is its antiderivative dif
   )
 })
 
+// large amplitudes make the rounding of each split piece big in absolute terms, even where f is smooth
+test('a large-amplitude sine over a finite range has its antiderivative difference', () => {
+  const amplitude = fc.constantFrom(1e6, 1e8, 1e10)
+  const frequency = fc.integer({ min: 1, max: 3 })
+  const upper = fc.integer({ min: 10, max: 500 }).map((n) => n / 10)
+  fc.assert(
+    fc.property(amplitude, frequency, upper, (A, k, b) => {
+      const want = (A * (1 - Math.cos(k * b))) / k
+      const got = integral((x) => A * Math.sin(k * x), 0, b)
+      assert.ok(
+        got !== undefined && Math.abs(got - want) <= 1e-8 * Math.max(1, Math.abs(want)),
+        `got ${got} want ${want} for ${A} sin(${k}x) on [0, ${b}]`,
+      )
+    }),
+    { seed: SEED, numRuns: RUNS },
+  )
+})
+
+test('large-amplitude sines over longer ranges keep their values', () => {
+  const cases: [number, number, number][] = [
+    [1e8, 20, 5],
+    [1e8, 10, 10],
+    [1e10, 1, 50],
+  ]
+  for (const [A, k, b] of cases) {
+    const want = (A * (1 - Math.cos(k * b))) / k
+    const got = integral((x) => A * Math.sin(k * x), 0, b)
+    assert.ok(
+      got !== undefined && Math.abs(got - want) <= 1e-8 * Math.max(1, Math.abs(want)),
+      `got ${got} want ${want} for ${A} sin(${k}x) on [0, ${b}]`,
+    )
+  }
+})
+
+// the pieces add up to about 3e5 in size while the total is about 0.12, so the rounding of the split shows
+test('a large sine that nearly cancels over its range keeps its small total', () => {
+  const got = integral((x) => 1e6 * Math.sin(13 * x), 0, 5.8)
+  const want = (1e6 * (1 - Math.cos(13 * 5.8))) / 13
+  assert.ok(got !== undefined && Math.abs(got - want) <= 1e-8, `got ${got} want ${want}`)
+})
+
 test('reversing the bounds negates the integral', () => {
   fc.assert(
     fc.property(polynomial, bound, bound, (coefficients, a, b) => {
