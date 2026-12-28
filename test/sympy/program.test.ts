@@ -3,10 +3,10 @@ import { test } from 'node:test'
 import { withAns, type Vars } from '../../src/engine.ts'
 import { WARM_UP } from '../../src/sympy/program.ts'
 import { close, compute } from './compute.ts'
-import { execute } from './pyodide.ts'
+import { runPython } from './pyodide.ts'
 
-test('WARM_UP runs', async () => {
-  await execute(WARM_UP)
+test('WARM_UP runs and simplifies sin(x)^2+cos(x)^2 to 1', async () => {
+  assert.equal(await runPython(`${WARM_UP}\nstr(_warm)`), '1')
 })
 
 test('typed expressions have the right value', async () => {
