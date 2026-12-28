@@ -325,6 +325,56 @@ header {
   align-items: baseline;
 }
 
+/* Overlaid at the top, out of the page flow, so the page layout is the same while SymPy loads and once it is ready */
+.sympy {
+  position: fixed;
+  top: calc(env(safe-area-inset-top) + 0.25rem);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  max-width: calc(100% - 1.5rem);
+  padding: 0.25rem 0.75rem;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--dim);
+  font-size: 0.8rem;
+  pointer-events: none;
+}
+
+/* only the Retry button takes taps; the rest of the overlay lets them through to the page */
+.sympy .retry {
+  pointer-events: auto;
+}
+
+.sympy.failed {
+  color: var(--rose-ink);
+}
+
+.spinner {
+  width: 0.9rem;
+  height: 0.9rem;
+  border: 2px solid var(--line);
+  border-top-color: var(--accent-ink);
+  border-radius: 50%;
+  animation: spin 0.9s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation: none;
+  }
+}
+
 :root[data-short] header {
   display: none;
 }
@@ -1642,4 +1692,12 @@ nav button span {
   .calc.on-graph .keyhint:not(.active) {
     display: none;
   }
+}
+
+/* a long SymPy reason is cut to two lines, so it cannot cover the page */
+.sympy > span:not(.spinner) {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
