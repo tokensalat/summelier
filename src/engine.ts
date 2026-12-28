@@ -17,6 +17,7 @@ import {
   isConstantNode,
   isFunctionAssignmentNode,
   isFunctionNode,
+  isMatrix,
   isOperatorNode,
   isParenthesisNode,
   isSymbolNode,
@@ -1061,7 +1062,7 @@ function solve(lhs: string, rhs: string, offset: number, vars: Vars, store: bool
       'Define all but one first, e.g. y = 2, then solve again.',
     )
   if (!free.length)
-    return checkedEquation([exactL, exactR], inputTex, exactVerdict([lhs, rhs], vars))
+    return checkedEquation([exactL, exactR], inputTex, exactVerdict([lhs, rhs], vars), [lhs, rhs])
   refuseUnits('an equation', 'x = 3', [l, r])
   return solutionFor(l, r, free[0], inputTex, canStore(free[0], vars, store)).result
 }
@@ -1071,8 +1072,9 @@ function checkedEquation(
   sides: readonly [MathNode, MathNode],
   inputTex: string,
   exact: boolean | undefined,
+  texts: readonly [string, string],
 ): Result {
-  const ok = String(exact ?? equalSides(...sides))
+  const ok = String(exact ?? equalSides(...sides, texts))
   return { inputTex, kind: 'eq', numeric: '', symbolic: ok, symbolicTex: `\\text{${ok}}` }
 }
 
@@ -1100,15 +1102,57 @@ function exactVerdict([lhs, rhs]: readonly [string, string], vars: Vars): boolea
   return equalExactly(sides)
 }
 
+/** A side that names Infinity keeps the tolerant comparison, which is its answer. */
+const namesInfinity = (text: string): boolean => /\bInfinity\b/.test(text)
+
+/** A side as its exactly parsed text, so a long literal keeps every digit the double would round away. */
+const exactText = (text: string): string => str(parseExactly(text))
+
+const isInfinite = (x: number) => x === Infinity || x === -Infinity
+
+/** The infinite parts of one value, as a key; undefined when it has none, so NaN never matches. */
+function infinityKey(value: unknown): string | undefined {
+  if (isUnit(value)) return infinityKey(value.value)
+  if (typeof value === 'number') return isInfinite(value) ? String(value) : undefined
+  if (isComplex(value))
+    return isInfinite(value.re) || isInfinite(value.im) ? `${value.re},${value.im}` : undefined
+  return undefined
+}
+
+/** Whether some entry of the two values is the same infinity on both sides, where a double finds them equal. */
+function sharesInfinity(left: unknown, right: unknown): boolean {
+  const flatten = (value: unknown): unknown[] =>
+    isMatrix(value) ? (value.toArray() as unknown[]).flat(Infinity) : [value]
+  const [xs, ys] = [flatten(left), flatten(right)]
+  return (
+    xs.length === ys.length &&
+    xs.some((x, i) => {
+      const key = infinityKey(x)
+      return key !== undefined && key === infinityKey(ys[i])
+    })
+  )
+}
+
 /** A side that is a bare unit on its own counts as one of it, as it does inside a sum. */
 const evaluateSide = (node: MathNode) =>
   evaluateWithUnits(countBareUnit(node, NO_BOUND) ?? node, NO_BOUND)
 
 /** Units compare only with units of the same kind; a unit against a number has no answer, so it is refused. */
-function equalSides(l: MathNode, r: MathNode) {
+function equalSides(l: MathNode, r: MathNode, texts: readonly [string, string]) {
   const [left, right] = [evaluateSide(l), evaluateSide(r)]
   try {
-    return equal(left, right)
+    const same = equal(left, right)
+    // Written differently, but both overflow to the same infinity: a double cannot tell them apart, so they are not compared.
+    if (
+      sharesInfinity(left, right) &&
+      !texts.some(namesInfinity) &&
+      exactText(texts[0]) !== exactText(texts[1])
+    )
+      throw fail(
+        `Can't compare ${str(l)} with ${str(r)}: too large or infinite to compare`,
+        'Both sides are too large for a number, so they overflow to the same value. Write them as smaller values.',
+      )
+    return same
   } catch (e) {
     if (!(e instanceof TypeError)) throw e
     throw fail(
@@ -2091,7 +2135,12 @@ function runCommand(call: Call, vars: Vars, storeSolutions: boolean): Result {
   const plan = planOf(call, vars)
   if (plan.name === 'solve') {
     if (plan.variable === undefined)
-      return checkedEquation(plan.exactSides, plan.inputTex, exactVerdict(plan.sideTexts, vars))
+      return checkedEquation(
+        plan.exactSides,
+        plan.inputTex,
+        exactVerdict(plan.sideTexts, vars),
+        plan.sideTexts,
+      )
     const store = canStore(plan.variable, vars, storeSolutions)
     const { result, roots } = solutionFor(plan.lhs, plan.rhs, plan.variable, plan.inputTex, store)
     return withPlot(result, equationCurves(plan), rootsShown(roots))
