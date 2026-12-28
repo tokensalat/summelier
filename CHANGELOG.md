@@ -1,4 +1,4 @@
-## × and ÷ are read as * and /
+## × and ÷ are read as * and / (#96)
 
 - Typed `×` and `÷` work as `*` and `/`, so `2×3` gives 6 and `6÷3` gives 2, in the calculator, its typeset input and preview, and on the Graph tab.
 - A `×` or `÷` inside a string or a comment is left as typed.
