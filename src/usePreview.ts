@@ -24,10 +24,13 @@ export function usePreview(input: Ref<string>, { scope, wanted, angle }: Preview
   // the text the shown preview was made from
   let shownFrom = ''
   let timer: ReturnType<typeof setTimeout> | undefined
+  // bumped whenever a result is no longer wanted; a computation that settles under an older one is dropped
+  let generation = 0
 
   function cancel() {
     clearTimeout(timer)
     timer = undefined
+    generation++
   }
 
   function schedule() {
@@ -39,13 +42,19 @@ export function usePreview(input: Ref<string>, { scope, wanted, angle }: Preview
     timer = setTimeout(() => {
       timer = undefined
       const text = input.value
-      const next = preview(text, scope(), angle())
-      if (next) {
-        shown.value = next
-        shownFrom = text
-      } else if (!isEditOf(shownFrom, text)) {
-        shown.value = null
-      }
+      const current = generation
+      preview(text, scope(), angle())
+        // a rejected preview counts as no preview
+        .catch(() => null)
+        .then((next) => {
+          if (current !== generation) return
+          if (next) {
+            shown.value = next
+            shownFrom = text
+          } else if (!isEditOf(shownFrom, text)) {
+            shown.value = null
+          }
+        })
     }, PREVIEW_DELAY_MS)
   }
 
