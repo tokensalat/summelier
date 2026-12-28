@@ -44,6 +44,8 @@ import {
   type Angle,
   type Owned,
 } from './degrees.ts'
+
+export type { Angle } from './degrees.ts'
 import type {
   Fraction,
   FunctionAssignmentNode,
