@@ -1,3 +1,8 @@
+## Values too large to compare are refused, not called equal
+
+- `9^9^9 = 9^9^8`, `2^2000 = 2^2001`, `200! = 201!` and `exp(1000) = exp(1001)` no longer say `true`: both sides are too large for a number, so they are refused with "too large or infinite to compare" and a hint, the same for `solve` and for units, complex values and matrices such as `2^2000 km = 2^2001 km` and `[2^2000] = [2^2001]`.
+- `1/0 = 2/0` is refused the same way, while `1/0 = 1/0`, `2^2000 = 2^2000` and `Infinity*2 = Infinity` keep their answers, and `2^2000 = -2^2000` and `9^9^9 = 1` stay `false`.
+
 ## × and ÷ are read as * and / (#96)
 
 - Typed `×` and `÷` work as `*` and `/`, so `2×3` gives 6 and `6÷3` gives 2, in the calculator, its typeset input and preview, and on the Graph tab.
