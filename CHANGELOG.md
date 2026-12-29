@@ -1,7 +1,8 @@
 ## Compute Engine 0.238.0-sumeral.6: roots of x^4 = -8 and x^12 = -32 (#105)
 
 - The app runs on the `0.238.0-sumeral.6` Compute Engine build from our fork.
-- `solve(x^4 = -8, x)` shows four distinct roots, `2^(1/4)` times `1 + i`, `1 - i`, `-1 + i` and `-1 - i`, where it showed the two real roots twice each and no imaginary ones.
+- `solve(x^4 = -8, x)` shows four distinct roots, `2^(1/4)` times `1 + i`, `1 - i`, `-1 + i` and `-1 - i`, where it showed `2^(1/4)` and `-2^(1/4)` twice each, which are not roots, and no imaginary ones.
+- `solve(x^8 = 8, x)` and `solve(x^8 = 64, x)` show eight distinct roots, each of which raises to 8 or 64, where they showed two values that are not roots twice each, in place of four roots.
 - `solve(x^12 = -32, x)` shows twelve distinct roots, each of which raises to -32, where it showed `1/2^(1/12)` and `-(1/2^(1/12))` twice each, values that are not roots, in place of four roots.
 
 ## Values too large to compare are refused, not called equal
