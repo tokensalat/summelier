@@ -89,8 +89,10 @@ test('diff agrees with a central difference of the expression at sample points',
 // point is compared; the derivative is instead checked against that of the quotient alone
 test('diff of a quotient plus exp(27) matches the derivative of the quotient', () => {
   const quotient = '(x) / ((x)^2 + 1)'
-  const result = resultOf(`diff((${quotient}) + (exp((3)^3)), x)`)
+  const input = `(${quotient}) + (exp((3)^3))`
+  const result = resultOf(`diff(${input}, x)`)
   assert.ok(result, 'diff of the quotient plus exp(27) is refused')
+  assert.equal(derivativeMismatch(input, result.symbolic), undefined)
   const reduced = calculate(`diff(${quotient}, x)`, VARS)
   for (const x of POINTS) {
     const got = valueOf(result.symbolic, { ...SCOPE, x })
