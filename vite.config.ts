@@ -23,8 +23,6 @@ const full = sha ? `${version.replace(/\.\d+$/, '')}.${count}+${sha}` : version
 export default defineConfig({
   define: { __APP_VERSION__: JSON.stringify(full), __APP_COMMIT__: JSON.stringify(sha) },
   base: process.env.BASE ?? '/', // served from the domain root; set BASE for a subpath
-  // the Pyodide runtime is staged as plain files (see scripts/fetch-pyodide.ts), not bundled
-  optimizeDeps: { exclude: ['pyodide'] },
   plugins: [
     vue(),
     VitePWA({
@@ -40,9 +38,8 @@ export default defineConfig({
         background_color: '#f7f5fb',
       },
       workbox: {
-        // mathjs, Compute Engine + KaTeX fonts push the bundle past the 2 MiB default;
-        // pyodide/ holds the Python runtime, SymPy and its wheels, so offline use works
-        globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}', 'pyodide/*'],
+        // mathjs, Compute Engine + KaTeX fonts push the bundle past the 2 MiB default
+        globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'],
         maximumFileSizeToCacheInBytes: 10 * 1024 * 1024,
       },
     }),

@@ -52,10 +52,10 @@ const rootedPolynomial = fc
     }
   })
 
-test('a polynomial with whole roots shows exactly its distinct roots, however they repeat', async () => {
-  await fc.assert(
-    fc.asyncProperty(rootedPolynomial, async ({ input, roots }) => {
-      const { symbolic, roots: shown } = await calculate(input, {}, false)
+test('a polynomial with whole roots shows exactly its distinct roots, however they repeat', () => {
+  fc.assert(
+    fc.property(rootedPolynomial, ({ input, roots }) => {
+      const { symbolic, roots: shown } = calculate(input, {}, false)
       assert.ok(sameNumbers(shown ?? shownRoots(symbolic), roots), `${input} -> ${symbolic}`)
     }),
     { seed: SEED, numRuns: RUNS },
@@ -67,8 +67,8 @@ test('a polynomial with whole roots shows exactly its distinct roots, however th
 test(
   'a triple root under a decimal leading coefficient, 0.5*(x-1)^3=0, shows x = 1',
   { todo: 'solve refuses a triple root when the leading coefficient is a decimal' },
-  async () => {
-    const { roots } = await calculate('solve(0.5*(x-1)^3 = 0, x)', {}, false)
+  () => {
+    const { roots } = calculate('solve(0.5*(x-1)^3 = 0, x)', {}, false)
     assert.ok(
       roots?.some((root) => Math.abs(root - 1) < TOLERANCE),
       `roots ${roots}`,
@@ -76,8 +76,8 @@ test(
   },
 )
 
-test('the parametric roots of x^2+bx=0 include 0 at a negative b', async () => {
-  const { symbolic } = await calculate('solve(x^2 + b*x = 0, x)', {})
+test('the parametric roots of x^2+bx=0 include 0 at a negative b', () => {
+  const { symbolic } = calculate('solve(x^2 + b*x = 0, x)', {})
   const roots = symbolic
     .replace(/^x\s*in\s*\{/, '')
     .replace(/\}$/, '')
@@ -92,8 +92,8 @@ test('the parametric roots of x^2+bx=0 include 0 at a negative b', async () => {
 test(
   'an exponential equation with one base, 2^x+2^(x+1)=12, shows x = 2',
   { todo: 'solve refuses a sum of powers of one base, though it reduces to 3*2^x = 12' },
-  async () => {
-    const { roots } = await calculate('solve(2^x + 2^(x+1) = 12, x)', {}, false)
+  () => {
+    const { roots } = calculate('solve(2^x + 2^(x+1) = 12, x)', {}, false)
     assert.ok(
       roots?.some((root) => Math.abs(root - 2) < TOLERANCE),
       `roots ${roots}`,
@@ -104,8 +104,8 @@ test(
 test(
   'the trigonometric equation 2*sin(x)*cos(x)=1 shows the root pi/4',
   { todo: 'solve refuses a product of sin and cos that reduces to sin(2x) = 1 by an identity' },
-  async () => {
-    const { roots } = await calculate('solve(2*sin(x)*cos(x) = 1, x)', {}, false)
+  () => {
+    const { roots } = calculate('solve(2*sin(x)*cos(x) = 1, x)', {}, false)
     assert.ok(
       roots?.some((root) => Math.abs(root - Math.PI / 4) < TOLERANCE),
       `roots ${roots}`,

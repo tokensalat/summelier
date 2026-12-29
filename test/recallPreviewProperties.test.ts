@@ -46,14 +46,14 @@ const valueOf = (text: string): number | undefined => {
 const agrees = (actual: number, expected: number) =>
   Math.abs(actual - expected) <= RELATIVE_TOLERANCE * Math.max(1, Math.abs(expected))
 
-test('a preview shows the same typeset input, exact result and value as calculate', async () => {
-  await fc.assert(
-    fc.asyncProperty(expression, angle, async (input, mode) => {
-      const shown = await preview(input, VARS, mode)
+test('a preview shows the same typeset input, exact result and value as calculate', () => {
+  fc.assert(
+    fc.property(expression, angle, (input, mode) => {
+      const shown = preview(input, VARS, mode)
       fc.pre(shown !== null)
       // a bare number or name previews with no result, by design, so only a shown result is compared
       fc.pre(shown.symbolic !== '')
-      const { numeric, symbolic } = await calculate(input, VARS, false, mode)
+      const { numeric, symbolic } = calculate(input, VARS, false, mode)
       assert.equal(shown.symbolic, symbolic, input)
       assert.equal(shown.numeric, numeric, input)
     }),
@@ -61,14 +61,14 @@ test('a preview shows the same typeset input, exact result and value as calculat
   )
 })
 
-test('the exact result recalled from a calculation calculates to the same value', async () => {
-  await fc.assert(
-    fc.asyncProperty(expression, angle, async (input, mode) => {
-      const result = await calculate(input, VARS, false, mode)
+test('the exact result recalled from a calculation calculates to the same value', () => {
+  fc.assert(
+    fc.property(expression, angle, (input, mode) => {
+      const result = calculate(input, VARS, false, mode)
       const value = valueOf(result.numeric)
       fc.pre(value !== undefined)
       const piece = exactResultPiece({ input, ...result })
-      const recalled = await calculate(piece, withAns(VARS, result.ans), false, mode)
+      const recalled = calculate(piece, withAns(VARS, result.ans), false, mode)
       const back = valueOf(recalled.numeric)
       assert.ok(
         back !== undefined && agrees(back, value),

@@ -24,10 +24,8 @@ export function freshApp() {
   })
   let calc = useCalcStore()
 
-  async function run(lines: readonly string[]): Promise<Entry[]> {
-    const entries: Entry[] = []
-    for (const line of lines) entries.push(...(await calc.evaluate(line)))
-    return entries
+  function run(lines: readonly string[]): Entry[] {
+    return lines.flatMap((line) => calc.evaluate(line))
   }
 
   /** Simulates a page reload: the next store read starts from what was saved. */

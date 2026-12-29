@@ -15,8 +15,8 @@ const nonzero = fc
 
 const near = (a: number, b: number): boolean => Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(b))
 
-test('the parametric roots of x^2+a*x=0 are 0 and -a for any nonzero a', async () => {
-  const { symbolic } = await calculate('solve(x^2 + a*x = 0, x)', {})
+test('the parametric roots of x^2+a*x=0 are 0 and -a for any nonzero a', () => {
+  const { symbolic } = calculate('solve(x^2 + a*x = 0, x)', {})
   const roots = symbolic
     .replace(/^x\s*(=|in)\s*/, '')
     .replace(/[{}]/g, '')
@@ -35,15 +35,15 @@ test('the parametric roots of x^2+a*x=0 are 0 and -a for any nonzero a', async (
   )
 })
 
-test('the symbolic text of a log10 expression reads back with base 10', async () => {
-  await fc.assert(
-    fc.asyncProperty(
+test('the symbolic text of a log10 expression reads back with base 10', () => {
+  fc.assert(
+    fc.property(
       fc.integer({ min: 1, max: 9 }),
       fc.integer({ min: -9, max: 9 }),
       fc.double({ min: 0.001, max: 1000, noNaN: true }),
-      async (scale, shift, x) => {
+      (scale, shift, x) => {
         const input = `${scale}*log10(x)+(${shift})`
-        const { symbolic } = await calculate(input, {})
+        const { symbolic } = calculate(input, {})
         const value = evaluate(symbolic, { x }) as number
         assert.ok(near(value, scale * Math.log10(x) + shift), `${input} -> ${symbolic} at ${x}`)
       },
@@ -52,8 +52,8 @@ test('the symbolic text of a log10 expression reads back with base 10', async ()
   )
 })
 
-test('the antiderivative of 1/sqrt(x^2-1) differs from acosh(x) by a constant for x > 1', async () => {
-  const { symbolic } = await calculate('integrate(1/sqrt(x^2-1), x)', {})
+test('the antiderivative of 1/sqrt(x^2-1) differs from acosh(x) by a constant for x > 1', () => {
+  const { symbolic } = calculate('integrate(1/sqrt(x^2-1), x)', {})
   const offset = (x: number) => (evaluate(symbolic, { x }) as number) - Math.acosh(x)
   fc.assert(
     fc.property(fc.double({ min: 1.001, max: 1000, noNaN: true }), (x) => {

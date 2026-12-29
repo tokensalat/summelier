@@ -26,18 +26,18 @@ const matrix = fc
   .map(([a, b, c, d]) => `[[${a}, ${b}], [${c}, ${d}]]`)
 
 // the whole result or the error it raised, so two calls compare as one value
-const outcomeOf = async (input: string, vars: Vars = NO_VARS) => {
+const outcomeOf = (input: string, vars: Vars = NO_VARS) => {
   try {
-    return await calculate(input, vars)
+    return calculate(input, vars)
   } catch (e) {
     return { error: e instanceof Error ? e.message : String(e) }
   }
 }
 
 // the shown value that matters: its symbolic and numeric text, and whether it raised
-const shownOf = async (input: string, vars: Vars = NO_VARS) => {
+const shownOf = (input: string, vars: Vars = NO_VARS) => {
   try {
-    const { symbolic, numeric } = await calculate(input, vars)
+    const { symbolic, numeric } = calculate(input, vars)
     return { symbolic, numeric, raised: false }
   } catch {
     return { symbolic: '', numeric: '', raised: true }
@@ -69,12 +69,12 @@ const statement = fc.oneof(
   matrix.map((m) => `sqrtm(${m})`),
 )
 
-test('the same input and vars give the same result on every call, with another input between', async () => {
-  await fc.assert(
-    fc.asyncProperty(statement, async (input) => {
-      const first = await outcomeOf(input, VARS)
-      await outcomeOf('2*3', VARS)
-      assert.deepEqual(await outcomeOf(input, VARS), first, input)
+test('the same input and vars give the same result on every call, with another input between', () => {
+  fc.assert(
+    fc.property(statement, (input) => {
+      const first = outcomeOf(input, VARS)
+      outcomeOf('2*3', VARS)
+      assert.deepEqual(outcomeOf(input, VARS), first, input)
     }),
     { seed: SEED, numRuns: RUNS },
   )
@@ -88,26 +88,22 @@ const COMMANDS = [
 ]
 const command = fc.constantFrom(...COMMANDS)
 
-test('brackets around a command argument change nothing', async () => {
-  await fc.assert(
-    fc.asyncProperty(expression, command, async (arg, wrap) => {
-      assert.deepEqual(
-        await shownOf(wrap(`(${arg})`), VARS),
-        await shownOf(wrap(arg), VARS),
-        wrap(arg),
-      )
+test('brackets around a command argument change nothing', () => {
+  fc.assert(
+    fc.property(expression, command, (arg, wrap) => {
+      assert.deepEqual(shownOf(wrap(`(${arg})`), VARS), shownOf(wrap(arg), VARS), wrap(arg))
     }),
     { seed: SEED, numRuns: RUNS },
   )
 })
 
 // a command must stand alone, so brackets around a whole input are for plain expressions only
-test('brackets around a whole expression change nothing', async () => {
-  await fc.assert(
-    fc.asyncProperty(expression, async (input) => {
-      const plain = await shownOf(input, VARS)
-      assert.deepEqual(await shownOf(`(${input})`, VARS), plain, input)
-      assert.deepEqual(await shownOf(`((${input}))`, VARS), plain, input)
+test('brackets around a whole expression change nothing', () => {
+  fc.assert(
+    fc.property(expression, (input) => {
+      const plain = shownOf(input, VARS)
+      assert.deepEqual(shownOf(`(${input})`, VARS), plain, input)
+      assert.deepEqual(shownOf(`((${input}))`, VARS), plain, input)
     }),
     { seed: SEED, numRuns: RUNS },
   )
@@ -130,12 +126,12 @@ const namedAndInline = fc
     inline: [first[1], ...rest.flatMap(([op, term]) => [op, term[1]])].join(''),
   }))
 
-test('a name with a value gives the same result as the value written inline, in a command too', async () => {
-  await fc.assert(
-    fc.asyncProperty(namedAndInline, command, async ({ named, inline }, wrap) => {
+test('a name with a value gives the same result as the value written inline, in a command too', () => {
+  fc.assert(
+    fc.property(namedAndInline, command, ({ named, inline }, wrap) => {
       assert.deepEqual(
-        await shownOf(wrap(named), VARS),
-        await shownOf(wrap(inline), NO_VARS),
+        shownOf(wrap(named), VARS),
+        shownOf(wrap(inline), NO_VARS),
         `${wrap(named)} vs ${wrap(inline)}`,
       )
     }),
@@ -145,14 +141,14 @@ test('a name with a value gives the same result as the value written inline, in 
 
 // a wrapper keeps its own display, so only the value it shows is compared
 const numberLiteral = fc.constantFrom('0.1', '0.25', '2', '1/8', '3.75', '1e3')
-test('bignumber(), number() and fraction() of a number have the same value as the number', async () => {
-  await fc.assert(
-    fc.asyncProperty(
+test('bignumber(), number() and fraction() of a number have the same value as the number', () => {
+  fc.assert(
+    fc.property(
       numberLiteral,
       fc.constantFrom('bignumber', 'number', 'fraction'),
-      async (literal, wrapper) => {
-        const bare = valueOf((await calculate(literal, NO_VARS)).numeric)
-        const wrapped = valueOf((await calculate(`${wrapper}(${literal})`, NO_VARS)).numeric)
+      (literal, wrapper) => {
+        const bare = valueOf(calculate(literal, NO_VARS).numeric)
+        const wrapped = valueOf(calculate(`${wrapper}(${literal})`, NO_VARS).numeric)
         assert.ok(bare !== undefined && wrapped !== undefined, `${wrapper}(${literal})`)
         assert.ok(agrees(wrapped, bare), `${wrapper}(${literal}): ${wrapped} != ${bare}`)
       },
@@ -161,12 +157,12 @@ test('bignumber(), number() and fraction() of a number have the same value as th
   )
 })
 
-test('a wrapper around an expression has the value of the expression', async () => {
-  await fc.assert(
-    fc.asyncProperty(expression, fc.constantFrom('number', 'bignumber'), async (input, wrapper) => {
-      const bare = valueOf((await calculate(input, VARS)).numeric)
+test('a wrapper around an expression has the value of the expression', () => {
+  fc.assert(
+    fc.property(expression, fc.constantFrom('number', 'bignumber'), (input, wrapper) => {
+      const bare = valueOf(calculate(input, VARS).numeric)
       if (bare === undefined) return
-      const wrapped = valueOf((await calculate(`${wrapper}(${input})`, VARS)).numeric)
+      const wrapped = valueOf(calculate(`${wrapper}(${input})`, VARS).numeric)
       assert.ok(wrapped !== undefined, `${wrapper}(${input})`)
       assert.ok(agrees(wrapped, bare), `${wrapper}(${input}): ${wrapped} != ${bare}`)
     }),
@@ -183,22 +179,22 @@ const implicitPair = fc.tuple(
   fc.constantFrom('(x+1)', '(a-1)', '(x-2)', '(b+x)'),
   fc.constantFrom('x', 'a', 'b'),
 )
-test('implicit multiplication gives the same result as the explicit one', async () => {
-  await fc.assert(
-    fc.asyncProperty(implicitPair, command, async ([n, factor, other, name], wrap) => {
+test('implicit multiplication gives the same result as the explicit one', () => {
+  fc.assert(
+    fc.property(implicitPair, command, ([n, factor, other, name], wrap) => {
       assert.deepEqual(
-        await shownOf(wrap(`${n}${factor}`), VARS),
-        await shownOf(wrap(`${n}*${factor}`), VARS),
+        shownOf(wrap(`${n}${factor}`), VARS),
+        shownOf(wrap(`${n}*${factor}`), VARS),
         `${wrap(`${n}${factor}`)} vs ${wrap(`${n}*${factor}`)}`,
       )
       assert.deepEqual(
-        await shownOf(`(${factor})${other}`, VARS),
-        await shownOf(`(${factor})*${other}`, VARS),
+        shownOf(`(${factor})${other}`, VARS),
+        shownOf(`(${factor})*${other}`, VARS),
         `(${factor})${other}`,
       )
       assert.deepEqual(
-        await shownOf(wrap(`${name}(${name}+1)`), VARS),
-        await shownOf(wrap(`${name}*(${name}+1)`), VARS),
+        shownOf(wrap(`${name}(${name}+1)`), VARS),
+        shownOf(wrap(`${name}*(${name}+1)`), VARS),
         `${wrap(`${name}(${name}+1)`)} vs ${wrap(`${name}*(${name}+1)`)}`,
       )
     }),
@@ -206,39 +202,39 @@ test('implicit multiplication gives the same result as the explicit one', async 
   )
 })
 
-test('the numeric text of a result reads back to the same value', async () => {
-  await fc.assert(
-    fc.asyncProperty(expression, async (input) => {
-      const { numeric } = await calculate(input, VARS)
+test('the numeric text of a result reads back to the same value', () => {
+  fc.assert(
+    fc.property(expression, (input) => {
+      const { numeric } = calculate(input, VARS)
       const value = valueOf(numeric)
       if (value === undefined) return
-      const back = valueOf((await calculate(numeric, NO_VARS)).numeric)
+      const back = valueOf(calculate(numeric, NO_VARS).numeric)
       assert.ok(back !== undefined && agrees(back, value), `${input} -> ${numeric} -> ${back}`)
     }),
     { seed: SEED, numRuns: RUNS },
   )
 })
 
-test('ans holds a result that reads back to the same value, alone and in a sum', async () => {
-  await fc.assert(
-    fc.asyncProperty(expression, async (input) => {
-      const first = await calculate(input, VARS)
+test('ans holds a result that reads back to the same value, alone and in a sum', () => {
+  fc.assert(
+    fc.property(expression, (input) => {
+      const first = calculate(input, VARS)
       const value = valueOf(first.numeric)
       if (value === undefined || first.ans === undefined || first.ans === '') return
-      const alone = valueOf((await calculate('ans', withAns(VARS, first.ans))).numeric)
+      const alone = valueOf(calculate('ans', withAns(VARS, first.ans)).numeric)
       assert.ok(alone !== undefined && agrees(alone, value), `ans of ${input}: ${first.ans}`)
-      const summed = valueOf((await calculate('ans + 1', withAns(VARS, first.ans))).numeric)
+      const summed = valueOf(calculate('ans + 1', withAns(VARS, first.ans)).numeric)
       assert.ok(summed !== undefined && agrees(summed, value + 1), `ans + 1 of ${input}`)
     }),
     { seed: SEED, numRuns: RUNS },
   )
 })
 
-test('a name right before a bracket is a product, as x*(x+1) is', async () => {
-  assert.deepEqual(await shownOf('x(x+1)', NO_VARS), await shownOf('x*(x+1)', NO_VARS))
+test('a name right before a bracket is a product, as x*(x+1) is', () => {
+  assert.deepEqual(shownOf('x(x+1)', NO_VARS), shownOf('x*(x+1)', NO_VARS))
 })
 
-test('a defined number before a bracket is a product, as a*(a-1) is', async () => {
-  assert.deepEqual(await shownOf('a(a-1)', VARS), await shownOf('a*(a-1)', VARS))
-  assert.equal((await calculate('a(a-1)', VARS)).numeric, '6')
+test('a defined number before a bracket is a product, as a*(a-1) is', () => {
+  assert.deepEqual(shownOf('a(a-1)', VARS), shownOf('a*(a-1)', VARS))
+  assert.equal(calculate('a(a-1)', VARS).numeric, '6')
 })
