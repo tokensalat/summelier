@@ -471,6 +471,116 @@ test('CE operator names stay free variables', () => {
   assert.equal(calculate('D + D', {}).symbolic, '2D')
 })
 
+// inputs for which Compute Engine hands back an Error(...) node: the typed expression is shown instead
+const ERROR_ECHOES: readonly (readonly [string, string])[] = [
+  ['_%i', '_ % i'],
+  ['_ mod i', '_ mod i'],
+  ['x%i', 'x % i'],
+  ['i%x', 'i % x'],
+  ['x%(2i)', 'x % (2 i)'],
+  ['_%i + 1', '_ % i + 1'],
+  ['1+1+x%i', '1 + 1 + x % i'],
+  ['2x%i', '2 x % i'],
+  ['2*(x%i)', '2 * (x % i)'],
+  ['x = y%i', 'y % i'],
+  ['f(x) = x%i', 'x % i'],
+  ['lim(x%i, x, 0)', 'lim(x % i, x, 0)'],
+  ['Sum + 1', 'Sum + 1'],
+  ['Product+1', 'Product + 1'],
+  ['-Sum', '-Sum'],
+  ['Sum^2', 'Sum ^ 2'],
+  ['2^Sum', '2 ^ Sum'],
+  // Compute Engine writes a coefficient straight against the Error: 2Error(...)
+  ['2*Sum', '2 * Sum'],
+  ['2Sum', '2 Sum'],
+  ['0*Sum', '0 * Sum'],
+  ['(2*Sum)!', '(2 * Sum)!'],
+  ['2*(Sum)*x', '2 * (Sum) * x'],
+  ['x = 2Sum', '2 Sum'],
+  ['g(x) = 2*Sum', '2 * Sum'],
+  ['sqrt(x,i)', 'sqrt(x, i)'],
+  ['log(x,1,2)', 'log(x, 1, 2)'],
+]
+
+// in degree mode the echo names the degree functions, as ans does
+const ANGLE_ECHOES = [
+  ['sin(x,1)', 'sin(x, 1)', 'sin_deg(x, 1)'],
+  ['3*sin(x,1)', '3 * sin(x, 1)', '3 * sin_deg(x, 1)'],
+] as const
+
+test('a Compute Engine Error node is never shown: the typed expression is', () => {
+  const cases = [
+    ...ERROR_ECHOES.flatMap(([input, shown]) => [
+      [input, 'rad', shown] as const,
+      [input, 'deg', shown] as const,
+    ]),
+    ...ANGLE_ECHOES.flatMap(([input, rad, deg]) => [
+      [input, 'rad', rad] as const,
+      [input, 'deg', deg] as const,
+    ]),
+    // atan2 only meets the Error in degree mode
+    ['atan2(x, i)', 'deg', 'atan2_deg(x, i)'] as const,
+  ]
+  for (const [input, angle, shown] of cases) {
+    const { symbolic, numeric, symbolicTex } = calculate(input, {}, false, angle)
+    assert.equal(symbolic, shown, `${angle} ${input}`)
+    assert.equal(numeric, '', `${angle} ${input}`)
+    assert.doesNotMatch(symbolicTex, /Error|\\error/, `${angle} ${input}`)
+  }
+})
+
+test('a result without an Error node is shown as before', () => {
+  // [input, symbolic in rad, symbolic in deg where it differs]
+  const unchanged: readonly (readonly [string, string, string?])[] = [
+    ['abs(sin(y),2)', '|sin(y)|', '|sin_rad(1/180 * pi * y)|'],
+    ['_%2', 'mod(_, 2)'],
+    ['x%2', 'mod(x, 2)'],
+    ['mod(x,i)', 'mod(x, i)'],
+    ['myError(x)+myError(x)', '2myError(x)'],
+    ['myError(y)', 'myError(y)'],
+    ['x + x', '2x'],
+    ['pi + pi', '2 * pi'],
+    ['D + D', '2D'],
+    ['2*x', '2x'],
+    ['2x*x', '2x^2'],
+    ['(x+1)!', 'factorial(x + 1)'],
+    ['i*x', 'i * x'],
+    ['x%(-3)', 'mod(x, -3)'],
+    ['sin(x)', 'sin(x)', 'sin_rad(1/180 * pi * x)'],
+    ['sqrt(x)', 'sqrt(x)'],
+    ['log(x,2)', 'log(x, 2)'],
+    ['log(x)', 'log(x)'],
+    ['lim(x%2, x, 0)', 'lim(mod(x, 2), x, 0)'],
+    ['f(x) = x%2', 'mod(x, 2)'],
+    ['x = y%2', 'mod(y, 2)'],
+    ['sum(x, 1)', 'sum(x, 1)'],
+    ['0*x', '0'],
+    ['2*(y)*x', '2x * y'],
+    ['gcd(x,i)', 'gcd(x, i)'],
+    ['round(x, i)', 'round(x, i)'],
+    ['x! + i!', 'factorial(x) + factorial(i)'],
+    ['[x%i]', '[x % i]'],
+    ['Error(y)', 'Error(y)'],
+    ['2+3', '5'],
+    ['1/3 + x', 'x + 1/3'],
+    ['3%2', '1'],
+    ['sqrt(-4)', '2i'],
+    ['50 % of x', '1/2 * x'],
+    ['a*b', 'a * b'],
+    ['2 km to m', '2 km to m'],
+    ['x^2 = 4', 'x in {2, -2}'],
+    ['expand((x+1)^2)', 'x^2 + 2x + 1'],
+    ['diff(x^2)', '2x'],
+  ]
+  for (const [input, rad, deg = rad] of unchanged) {
+    assert.equal(calculate(input, {}).symbolic, rad, `rad ${input}`)
+    assert.equal(calculate(input, {}, false, 'deg').symbolic, deg, `deg ${input}`)
+  }
+  // rad only: deg leaks, see above
+  assert.equal(calculate('atan2(x, i)', {}).symbolic, 'atan2(x, i)')
+  assert.throws(() => calculate('a%i', { a: '3' }), /takes real numbers/)
+})
+
 test('a root that leaves either side undefined is not a solution', () => {
   assert.throws(() => calculate('(x-2)/(x-2) = x-1', {}), /Can't solve for x/)
   assert.throws(() => calculate('(x-2)/(x-2) = x-1', {}, true), /Can't solve for x/)

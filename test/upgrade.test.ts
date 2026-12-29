@@ -139,10 +139,10 @@ test('the changelog says that the two limits answer again, above the upgrade ent
   assert.ok((fix.pr ?? 0) > 90, `the new entry needs a PR number above 90, got ${fix.pr}`)
 })
 
-test('the changelog says the newest entry (#105) moves to the build that fixes the roots of x^4=-8', () => {
+test('the changelog says the #105 entry moves to the build that fixes the roots of x^4=-8', () => {
   const entries = parseChangelog(read('CHANGELOG.md'))
-  const newest = entries[0]
-  assert.equal(newest.pr, 105, `the top entry is #${newest.pr}`)
-  const text = `${newest.title}\n${newest.items.join('\n')}`.replaceAll(' ', '')
+  const entry = entries.find((candidate) => candidate.pr === 105)
+  assert.ok(entry, 'no changelog entry (#105)')
+  const text = `${entry.title}\n${entry.items.join('\n')}`.replaceAll(' ', '')
   for (const part of [VERSION, 'solve(x^4=-8,x)', 'x^12=-32']) assert.ok(text.includes(part), part)
 })
