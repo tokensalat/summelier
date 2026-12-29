@@ -29,25 +29,20 @@ const unknownWord = fc
 // the tex without its commands, so \mathit and \cdot never count as a name written out
 const namesOnly = (tex: string) => tex.replace(/\s+/g, '').replace(/\\[A-Za-z]+/g, '')
 
-test('a result with unknown names reads back as the same result text', async () => {
-  await fc.assert(
-    fc.asyncProperty(
-      fc.integer({ min: 1, max: 999 }),
-      unknownWord,
-      unknownWord,
-      async (k, a, b) => {
-        const { symbolic } = await calculate(`${k} ${a} * ${b}`, {})
-        assert.equal((await calculate(symbolic, {})).symbolic, symbolic)
-      },
-    ),
+test('a result with unknown names reads back as the same result text', () => {
+  fc.assert(
+    fc.property(fc.integer({ min: 1, max: 999 }), unknownWord, unknownWord, (k, a, b) => {
+      const { symbolic } = calculate(`${k} ${a} * ${b}`, {})
+      assert.equal(calculate(symbolic, {}).symbolic, symbolic)
+    }),
     { seed: SEED, numRuns: propertyRuns(100) },
   )
 })
 
-test('unknown names in a product typeset as KaTeX and are never glued together', async () => {
-  await fc.assert(
-    fc.asyncProperty(unknownWord, unknownWord, async (a, b) => {
-      const { symbolicTex } = await calculate(`${a} * ${b}`, {})
+test('unknown names in a product typeset as KaTeX and are never glued together', () => {
+  fc.assert(
+    fc.property(unknownWord, unknownWord, (a, b) => {
+      const { symbolicTex } = calculate(`${a} * ${b}`, {})
       assert.ok(parsesTex(symbolicTex), symbolicTex)
       assert.ok(!namesOnly(symbolicTex).includes(a + b), symbolicTex)
       assert.ok(!namesOnly(symbolicTex).includes(b + a), symbolicTex)
@@ -74,11 +69,11 @@ const expression = fc.letrec<{ expr: string }>((tie) => ({
   ),
 })).expr
 
-test('a result has the same value as its input at every sample of the names', async () => {
-  await fc.assert(
-    fc.asyncProperty(expression, async (input) => {
+test('a result has the same value as its input at every sample of the names', () => {
+  fc.assert(
+    fc.property(expression, (input) => {
       const expected = evaluate(input, SAMPLES) as unknown
-      const { symbolic, symbolicTex } = await calculate(input, {})
+      const { symbolic, symbolicTex } = calculate(input, {})
       assert.ok(parsesTex(symbolicTex), `${input}: ${symbolicTex}`)
       const actual = evaluate(symbolic, SAMPLES) as unknown
       assert.equal(typeof actual, 'number', `${input} -> ${symbolic}`)
@@ -94,11 +89,11 @@ test('a result has the same value as its input at every sample of the names', as
 // ordinary words, each made of letters that happen to spell a unit or a unit's prefix
 const ORDINARY = fc.constantFrom('drag', 'lift', 'speed', 'mint', 'dragon', 'lifted', 'bitter')
 
-test('an ordinary name gets no unit hint, alone or beside a number', async () => {
-  await fc.assert(
-    fc.asyncProperty(fc.integer({ min: 1, max: 9 }), ORDINARY, async (k, name) => {
-      assert.equal((await calculate(name, {})).hint, undefined, name)
-      assert.equal((await calculate(`${k} ${name}`, {})).hint, undefined, `${k} ${name}`)
+test('an ordinary name gets no unit hint, alone or beside a number', () => {
+  fc.assert(
+    fc.property(fc.integer({ min: 1, max: 9 }), ORDINARY, (k, name) => {
+      assert.equal(calculate(name, {}).hint, undefined, name)
+      assert.equal(calculate(`${k} ${name}`, {}).hint, undefined, `${k} ${name}`)
     }),
     { seed: SEED, numRuns: propertyRuns(100) },
   )
@@ -155,15 +150,12 @@ const statement: fc.Arbitrary<string> = fc.oneof(
 )
 
 // every error calculate and preview throw is one the app made: it has a hint or a syntax position
-test('arbitrary text and generated inputs only throw errors the app made', async () => {
-  await fc.assert(
-    fc.asyncProperty(fc.oneof(fc.string({ maxLength: 24 }), statement), async (input) => {
-      for (const run of [
-        async () => await calculate(input, {}),
-        async () => await preview(input, {}),
-      ]) {
+test('arbitrary text and generated inputs only throw errors the app made', () => {
+  fc.assert(
+    fc.property(fc.oneof(fc.string({ maxLength: 24 }), statement), (input) => {
+      for (const run of [() => calculate(input, {}), () => preview(input, {})]) {
         try {
-          await run()
+          run()
         } catch (error) {
           assert.ok(isAppError(error), `${JSON.stringify(input)}: ${String(error)}`)
         }
@@ -174,9 +166,9 @@ test('arbitrary text and generated inputs only throw errors the app made', async
 })
 
 // the result of an input, or undefined when the input fails
-const resultOf = async (input: string) => {
+const resultOf = (input: string) => {
   try {
-    return await calculate(input, {})
+    return calculate(input, {})
   } catch {
     return undefined
   }
@@ -234,14 +226,14 @@ const meansSame = (text: string, other: string) => {
 }
 
 // a true or false check and a single root such as x = 2 are not read back as a set; a solution set is, and must read back as the same text
-test('a result typed back means the same, units included', async () => {
+test('a result typed back means the same, units included', () => {
   let checked = 0
-  await fc.assert(
-    fc.asyncProperty(statement, async (input) => {
-      const first = await resultOf(input)
+  fc.assert(
+    fc.property(statement, (input) => {
+      const first = resultOf(input)
       if (!first || (first.kind === 'eq' && !isSolutionSet(first.symbolic))) return
       checked++
-      const again = await calculate(first.symbolic, {})
+      const again = calculate(first.symbolic, {})
       if (first.kind === 'eq') {
         assert.equal(again.symbolic, first.symbolic, input)
         return
@@ -257,14 +249,14 @@ test('a result typed back means the same, units included', async () => {
 })
 
 // a plain expression, read back, means what it meant as typed
-test('a plain expression typed back means the same as its input', async () => {
+test('a plain expression typed back means the same as its input', () => {
   let checked = 0
-  await fc.assert(
-    fc.asyncProperty(operand, async (input) => {
-      const first = await resultOf(input)
+  fc.assert(
+    fc.property(operand, (input) => {
+      const first = resultOf(input)
       if (!first || !hasValueAtSamples(input)) return
       checked++
-      const again = await calculate(first.symbolic, {})
+      const again = calculate(first.symbolic, {})
       assert.ok(
         meansSame(input, again.symbolic),
         `${input} -> ${first.symbolic} -> ${again.symbolic}`,
@@ -288,14 +280,14 @@ const nestedProduct = fc.letrec<{ expr: string }>((tie) => ({
 })).expr
 
 // a result of a nested product reads back as the same result, or the input's own error is not hidden
-test('a nested implicit product or division reads back as the same result', async () => {
+test('a nested implicit product or division reads back as the same result', () => {
   let checked = 0
-  await fc.assert(
-    fc.asyncProperty(nestedProduct, async (input) => {
-      const first = await resultOf(input)
+  fc.assert(
+    fc.property(nestedProduct, (input) => {
+      const first = resultOf(input)
       if (!first) return
       checked++
-      const again = await calculate(first.symbolic, {})
+      const again = calculate(first.symbolic, {})
       if (!hasValueAtSamples(input)) return
       assert.ok(
         meansSame(input, again.symbolic),
@@ -331,11 +323,11 @@ const USES_MATH_JS = /@|\[|\bto\b|\b(?:cm|km|bit|byte)\b(?!\s*\()/
 const UNIT_BEFORE_BRACKET = /(?:@\w+|\b(?:cm|km|bit|byte))\s*\(/
 
 // an echoed result groups its operands as its input does, and its tex is typeset as the text reads
-test('an echoed result groups as its input does, and its tex parses', async () => {
+test('an echoed result groups as its input does, and its tex parses', () => {
   let checked = 0
-  await fc.assert(
-    fc.asyncProperty(groupedInput, async (input) => {
-      const first = await resultOf(input)
+  fc.assert(
+    fc.property(groupedInput, (input) => {
+      const first = resultOf(input)
       if (!first || first.numeric !== '' || !USES_MATH_JS.test(input)) return
       if (UNIT_BEFORE_BRACKET.test(input)) return
       checked++
@@ -380,10 +372,10 @@ const typesetOf = (name: string) => {
   return GREEK.includes(name) ? `\\${name}` : `\\mathit{${name}}`
 }
 
-test('an upright unit in typeset output is a unit and an italic name is a variable', async () => {
-  await fc.assert(
-    fc.asyncProperty(NUMBER, unitWord, variableTerm, async (k, unit, name) => {
-      const { inputTex, symbolicTex } = await calculate(`${k} ${unit} * ${name}`, {})
+test('an upright unit in typeset output is a unit and an italic name is a variable', () => {
+  fc.assert(
+    fc.property(NUMBER, unitWord, variableTerm, (k, unit, name) => {
+      const { inputTex, symbolicTex } = calculate(`${k} ${unit} * ${name}`, {})
       const unitName = unit.replace(/^@/, '')
       for (const tex of [inputTex, symbolicTex]) {
         assert.ok(tex.includes(`\\mathrm{${unitName}}`), tex)
@@ -411,7 +403,7 @@ test('saving and restoring the calculator state changes nothing', async () => {
         })
         setActivePinia(createPinia())
         const before = useCalcStore()
-        await before.evaluate(statements.join('; '))
+        before.evaluate(statements.join('; '))
         await nextTick()
         setActivePinia(createPinia())
         const after = useCalcStore()
@@ -438,11 +430,11 @@ const integrand = fc.oneof(
   fc.tuple(POLYNOMIAL, WAVE).map(([p, w]) => `${p} + ${w}`),
 )
 
-test('differentiating an integral gives back the integrand at sample points', async () => {
-  await fc.assert(
-    fc.asyncProperty(integrand, async (f) => {
-      const antiderivative = (await calculate(`integrate(${f}, x)`, {})).symbolic
-      const derivative = (await calculate(`diff(${antiderivative}, x)`, {})).symbolic
+test('differentiating an integral gives back the integrand at sample points', () => {
+  fc.assert(
+    fc.property(integrand, (f) => {
+      const antiderivative = calculate(`integrate(${f}, x)`, {}).symbolic
+      const derivative = calculate(`diff(${antiderivative}, x)`, {}).symbolic
       for (const x of [0.31, -0.57, 1.13, -1.77]) {
         const expected = evaluate(f, { x }) as number
         const actual = evaluate(derivative, { x }) as number

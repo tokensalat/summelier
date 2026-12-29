@@ -42,12 +42,12 @@ const isAppError = (error: unknown): boolean => {
   return hint !== undefined || pos !== undefined
 }
 
-test('a base prefix input only throws errors the app made, from calculate and from typesetting', async () => {
-  await fc.assert(
-    fc.asyncProperty(generated, async (input) => {
-      for (const run of [async () => await calculate(input, {}), () => typesetInput(input, {})]) {
+test('a base prefix input only throws errors the app made, from calculate and from typesetting', () => {
+  fc.assert(
+    fc.property(generated, (input) => {
+      for (const run of [() => calculate(input, {}), () => typesetInput(input, {})]) {
         try {
-          await run()
+          run()
         } catch (error) {
           assert.ok(isAppError(error), input)
         }
@@ -57,11 +57,11 @@ test('a base prefix input only throws errors the app made, from calculate and fr
   )
 })
 
-test('a base prefix input that is not a number throws an error with a hint', async () => {
-  await fc.assert(
-    fc.asyncProperty(knownInvalid, async (input) => {
-      await assert.rejects(
-        async () => await calculate(input, {}),
+test('a base prefix input that is not a number throws an error with a hint', () => {
+  fc.assert(
+    fc.property(knownInvalid, (input) => {
+      assert.throws(
+        () => calculate(input, {}),
         (error: { hint?: unknown }) => error.hint !== undefined,
         input,
       )

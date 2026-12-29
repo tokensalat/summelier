@@ -111,9 +111,9 @@ const angle = fc.constantFrom<Angle>('rad', 'deg')
 type Failure = { readonly error: string; readonly hint?: string; readonly pos?: number }
 
 /** calculate's whole result, or the error message and hint it throws. */
-async function outcomeOf(input: string, mode: Angle = 'rad'): Promise<Result | Failure> {
+function outcomeOf(input: string, mode: Angle = 'rad'): Result | Failure {
   try {
-    return await calculate(input, NO_VARS, false, mode)
+    return calculate(input, NO_VARS, false, mode)
   } catch (error) {
     const { message, hint, pos } = error as Error & { hint?: string; pos?: number }
     return { error: message, hint, pos }
@@ -141,59 +141,49 @@ function insideBrackets(input: string): number[] {
 // the minimum share of generated inputs that must calculate, so a generator that fails every time cannot pass
 const MIN_SUCCESSES = RUNS / 2
 
-test('a comment after a statement never changes what calculate returns', async () => {
+test('a comment after a statement never changes what calculate returns', () => {
   let calculated = 0
-  await fc.assert(
-    fc.asyncProperty(statement, commentText, angle, async (input, comment, mode) => {
-      const expected = await outcomeOf(input, mode)
+  fc.assert(
+    fc.property(statement, commentText, angle, (input, comment, mode) => {
+      const expected = outcomeOf(input, mode)
       if (!('error' in expected)) calculated++
-      assert.deepEqual(await outcomeOf(`${input} #${comment}`, mode), expected, input)
+      assert.deepEqual(outcomeOf(`${input} #${comment}`, mode), expected, input)
     }),
     { seed: SEED, numRuns: RUNS },
   )
   assert.ok(calculated >= MIN_SUCCESSES, `only ${calculated} of ${RUNS} statements calculated`)
 })
 
-test('a comment on a line inside brackets reads as the line break it replaces', async () => {
+test('a comment on a line inside brackets reads as the line break it replaces', () => {
   let applied = 0
-  await fc.assert(
-    fc.asyncProperty(
-      statement,
-      commentText,
-      fc.nat(),
-      angle,
-      async (input, comment, pick, mode) => {
-        const places = insideBrackets(input)
-        if (places.length === 0) return
-        applied++
-        const at = places[pick % places.length]
-        const plain = `${input.slice(0, at)}\n${input.slice(at)}`
-        const commented = `${input.slice(0, at)} #${comment}\n${input.slice(at)}`
-        assert.deepEqual(
-          withoutPos(await outcomeOf(commented, mode)),
-          withoutPos(await outcomeOf(plain, mode)),
-          commented,
-        )
-        assert.deepEqual(
-          await preview(commented, NO_VARS, mode),
-          await preview(plain, NO_VARS, mode),
-          commented,
-        )
-      },
-    ),
+  fc.assert(
+    fc.property(statement, commentText, fc.nat(), angle, (input, comment, pick, mode) => {
+      const places = insideBrackets(input)
+      if (places.length === 0) return
+      applied++
+      const at = places[pick % places.length]
+      const plain = `${input.slice(0, at)}\n${input.slice(at)}`
+      const commented = `${input.slice(0, at)} #${comment}\n${input.slice(at)}`
+      assert.deepEqual(
+        withoutPos(outcomeOf(commented, mode)),
+        withoutPos(outcomeOf(plain, mode)),
+        commented,
+      )
+      assert.deepEqual(preview(commented, NO_VARS, mode), preview(plain, NO_VARS, mode), commented)
+    }),
     { seed: SEED, numRuns: RUNS },
   )
   assert.ok(applied >= MIN_SUCCESSES, `only ${applied} of ${RUNS} statements had brackets`)
 })
 
-test('a comment on a line of its own is not a statement, and a comment before a line break keeps its statement', async () => {
-  await fc.assert(
-    fc.asyncProperty(statement, statement, commentText, async (first, second, comment) => {
+test('a comment on a line of its own is not a statement, and a comment before a line break keeps its statement', () => {
+  fc.assert(
+    fc.property(statement, statement, commentText, (first, second, comment) => {
       assert.deepEqual(splitStatements(`#${comment}\n${first}`), [first])
       const [before, after] = splitStatements(`${first} #${comment}\n${second}`)
       assert.equal(before, `${first} #${comment}`.trim())
-      assert.deepEqual(await outcomeOf(before), await outcomeOf(first), before)
-      assert.deepEqual(await outcomeOf(after), await outcomeOf(second), after)
+      assert.deepEqual(outcomeOf(before), outcomeOf(first), before)
+      assert.deepEqual(outcomeOf(after), outcomeOf(second), after)
     }),
     { seed: SEED, numRuns: RUNS },
   )
@@ -296,14 +286,14 @@ test('a comment never makes a command out of the input', () => {
   )
 })
 
-test('a comment never changes what the preview shows, and expressions show a value', async () => {
+test('a comment never changes what the preview shows, and expressions show a value', () => {
   let shown = 0
-  await fc.assert(
-    fc.asyncProperty(expression, commentText, angle, async (text, comment, mode) => {
+  fc.assert(
+    fc.property(expression, commentText, angle, (text, comment, mode) => {
       const commented = `${text} #${comment}`
-      const expected = await preview(text, NO_VARS, mode)
+      const expected = preview(text, NO_VARS, mode)
       if (expected?.numeric || expected?.symbolic) shown++
-      assert.deepEqual(await preview(commented, NO_VARS, mode), expected, commented)
+      assert.deepEqual(preview(commented, NO_VARS, mode), expected, commented)
     }),
     { seed: SEED, numRuns: RUNS },
   )
@@ -339,7 +329,7 @@ test('a comment-only line is refused as a curve, as it is as a calculation', () 
   )
 })
 
-test('the reported comment cases calculate as they do without the comment', async () => {
+test('the reported comment cases calculate as they do without the comment', () => {
   const cases: readonly [string, string][] = [
     ['2+3 # x = 4', '2+3'],
     ['map([30], tan) # a = 2', 'map([30], tan)'],
@@ -356,14 +346,14 @@ test('the reported comment cases calculate as they do without the comment', asyn
     ['f(x # c\n) = 2x', 'f(x \n) = 2x'],
   ]
   for (const [commented, plain] of cases) {
-    assert.deepEqual(await outcomeOf(commented), await outcomeOf(plain), commented)
+    assert.deepEqual(outcomeOf(commented), outcomeOf(plain), commented)
   }
 })
 
-test('a comment inside a solve shows the same preview as the line break it replaces', async () => {
+test('a comment inside a solve shows the same preview as the line break it replaces', () => {
   assert.deepEqual(
-    await preview('solve(# hi\n x^2 = 4, x)', NO_VARS),
-    await preview('solve(\n x^2 = 4, x)', NO_VARS),
+    preview('solve(# hi\n x^2 = 4, x)', NO_VARS),
+    preview('solve(\n x^2 = 4, x)', NO_VARS),
   )
 })
 
@@ -398,8 +388,7 @@ const pastInput = fc.oneof(
   expression,
   fc.tuple(variable, expression).map(([name, body]) => `${name} = ${body}`),
 )
-const resultsOf = (text: string) =>
-  Promise.all(splitStatements(text).map(async (part) => await outcomeOf(part)))
+const resultsOf = (text: string) => splitStatements(text).map((part) => outcomeOf(part))
 const calculated = (results: readonly (Result | Failure)[]) =>
   results.length > 0 && results.every((result) => !('error' in result))
 
@@ -429,27 +418,27 @@ test('a transpose quote never opens a string, so the text after it is code', () 
   )
 })
 
-test('a transpose after factorial is read the same in degree mode as its bracketed form', async () => {
+test('a transpose after factorial is read the same in degree mode as its bracketed form', () => {
   const vars = { A: '[1, 2; 3, 4]' }
   assert.deepEqual(
-    await calculate("A!'*sin(30)", vars, false, 'deg'),
-    await calculate("(A!)'*sin(30)", vars, false, 'deg'),
+    calculate("A!'*sin(30)", vars, false, 'deg'),
+    calculate("(A!)'*sin(30)", vars, false, 'deg'),
   )
 })
 
-test('a comment after an error at the end of the input keeps the error position', async () => {
+test('a comment after an error at the end of the input keeps the error position', () => {
   let refused = 0
-  await fc.assert(
-    fc.asyncProperty(
+  fc.assert(
+    fc.property(
       expression,
       fc.constantFrom('+', '*', '^', '-', '/'),
       commentText,
       angle,
-      async (body, operator, comment, mode) => {
+      (body, operator, comment, mode) => {
         const input = `${body}${operator}`
-        const expected = await outcomeOf(input, mode)
+        const expected = outcomeOf(input, mode)
         if ('error' in expected) refused++
-        assert.deepEqual(await outcomeOf(`${input} #${comment}`, mode), expected, input)
+        assert.deepEqual(outcomeOf(`${input} #${comment}`, mode), expected, input)
       },
     ),
     { seed: SEED, numRuns: RUNS },
@@ -457,69 +446,59 @@ test('a comment after an error at the end of the input keeps the error position'
   assert.ok(refused >= MIN_SUCCESSES, `only ${refused} of ${RUNS} inputs were refused`)
 })
 
-test('a recalled input with a comment pastes as the input without it does', async () => {
+test('a recalled input with a comment pastes as the input without it does', () => {
   let pasted = 0
-  await fc.assert(
-    fc.asyncProperty(typedText, pastInput, commentText, async (typed, past, comment) => {
+  fc.assert(
+    fc.property(typedText, pastInput, commentText, (typed, past, comment) => {
       const at = typed.length
       const expected = inputInsert(past)(typed, at, at).text
       const actual = inputInsert(`${past} #${comment}`)(typed, at, at).text
-      assert.deepEqual(await resultsOf(actual), await resultsOf(expected), actual)
-      if (calculated(await resultsOf(expected))) pasted++
+      assert.deepEqual(resultsOf(actual), resultsOf(expected), actual)
+      if (calculated(resultsOf(expected))) pasted++
     }),
     { seed: SEED, numRuns: RUNS },
   )
   assert.ok(pasted >= MIN_SUCCESSES, `only ${pasted} of ${RUNS} pastes calculated`)
 })
 
-test('a recalled input pasted after typed text with a comment starts on the next line', async () => {
-  await fc.assert(
-    fc.asyncProperty(expression, pastInput, commentText, async (typed, past, comment) => {
+test('a recalled input pasted after typed text with a comment starts on the next line', () => {
+  fc.assert(
+    fc.property(expression, pastInput, commentText, (typed, past, comment) => {
       const commentedTyped = `${typed} #${comment}`
       const pasted = inputInsert(past)(commentedTyped, commentedTyped.length, commentedTyped.length)
-      assert.deepEqual(
-        await resultsOf(pasted.text),
-        await resultsOf(`${typed}\n${past}`),
-        pasted.text,
-      )
+      assert.deepEqual(resultsOf(pasted.text), resultsOf(`${typed}\n${past}`), pasted.text)
     }),
     { seed: SEED, numRuns: RUNS },
   )
 })
 
-test('a recalled input pasted with the caret inside a comment stays inside that comment', async () => {
-  await fc.assert(
-    fc.asyncProperty(
-      expression,
-      expression,
-      commentText,
-      commentText,
-      async (typed, past, comment, tail) => {
-        // a tail that is not blank keeps the caret inside the comment, not at its end
-        const text = `${typed} #${comment}z${tail}`
-        const caret = typed.length + 2 + comment.length
-        const pasted = inputInsert(past)(text, caret, caret).text
-        assert.deepEqual(await resultsOf(pasted), await resultsOf(typed), pasted)
-      },
-    ),
+test('a recalled input pasted with the caret inside a comment stays inside that comment', () => {
+  fc.assert(
+    fc.property(expression, expression, commentText, commentText, (typed, past, comment, tail) => {
+      // a tail that is not blank keeps the caret inside the comment, not at its end
+      const text = `${typed} #${comment}z${tail}`
+      const caret = typed.length + 2 + comment.length
+      const pasted = inputInsert(past)(text, caret, caret).text
+      assert.deepEqual(resultsOf(pasted), resultsOf(typed), pasted)
+    }),
     { seed: SEED, numRuns: RUNS },
   )
 })
 
-test('a recalled input replacing a selection reads as the input without its comment', async () => {
-  await fc.assert(
-    fc.asyncProperty(
+test('a recalled input replacing a selection reads as the input without its comment', () => {
+  fc.assert(
+    fc.property(
       expression,
       expression,
       commentText,
       fc.constantFrom('', ' + 1'),
-      async (before, past, comment, after) => {
+      (before, past, comment, after) => {
         const text = `${before}${past}${after}`
         const start = before.length
         const end = start + past.length
         const plain = inputInsert(past)(text, start, end).text
         const commented = inputInsert(`${past} #${comment}`)(text, start, end).text
-        assert.deepEqual(await resultsOf(commented), await resultsOf(plain), commented)
+        assert.deepEqual(resultsOf(commented), resultsOf(plain), commented)
       },
     ),
     { seed: SEED, numRuns: RUNS },
@@ -538,12 +517,9 @@ test('a recalled body pasted before code keeps that code outside any comment', (
   )
 })
 
-test('the reported comment cases keep their error positions', async () => {
-  assert.equal(
-    ((await outcomeOf('2+ # c')) as Failure).pos,
-    ((await outcomeOf('2+')) as Failure).pos,
-  )
-  assert.equal(((await outcomeOf('2+ # c')) as Failure).pos, 2)
+test('the reported comment cases keep their error positions', () => {
+  assert.equal((outcomeOf('2+ # c') as Failure).pos, (outcomeOf('2+') as Failure).pos)
+  assert.equal((outcomeOf('2+ # c') as Failure).pos, 2)
 })
 
 test('a single-quoted statement after a line that ends a value stays whole, with or without a comment', () => {

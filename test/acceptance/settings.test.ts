@@ -8,19 +8,19 @@ import { defaultKeys, DEFAULT_LEADER } from '../../src/commands.ts'
 const KEY = 'summelier:settings'
 const LEGACY_KEY = 'sumeral:settings'
 
-test('solutions are not stored by default', async () => {
+test('solutions are not stored by default', () => {
   const { calc, run } = freshApp()
-  const [entry] = await run(['x+2 = 4'])
+  const [entry] = run(['x+2 = 4'])
   assert.deepEqual(outputs([entry]), ['x = 2'])
   assert.equal(calc.vars.x, undefined)
 })
 
-test('with storeSolutions on, a solved unknown is stored and used by later lines', async () => {
+test('with storeSolutions on, a solved unknown is stored and used by later lines', () => {
   const { calc, run } = freshApp()
   useSettingsStore().storeSolutions = true
-  await run(['x+2 = 4'])
+  run(['x+2 = 4'])
   assert.equal(calc.vars.x, '2')
-  assert.deepEqual(outputs(await run(['x*3'])), ['6'])
+  assert.deepEqual(outputs(run(['x*3'])), ['6'])
 })
 
 test('the storeSolutions setting survives a reload', async () => {
@@ -85,8 +85,8 @@ test('a corrupt saved value falls back to the default', async () => {
 test('calc variables, history and settings persist together through a reload', async () => {
   const { run, reload } = freshApp()
   useSettingsStore().storeSolutions = true
-  await run(['x = 2+4', 'y+2 = 4'])
-  assert.equal(outputs(await run(['x*2']))[0], '12')
+  run(['x = 2+4', 'y+2 = 4'])
+  assert.equal(outputs(run(['x*2']))[0], '12')
 
   const { calc, settings } = await reload()
   assert.equal(settings.storeSolutions, true)

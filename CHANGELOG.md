@@ -1,8 +1,3 @@
-## SymPy loads in the background with a visible indicator
-
-- A "Loading SymPy…" overlay with a spinner shows while SymPy loads, and the header, input and calculations work as before in the meantime.
-- When it is ready the overlay goes away and the page announces "SymPy ready". If loading fails, it says "SymPy did not load" with the reason and a Retry button.
-
 ## Values too large to compare are refused, not called equal
 
 - `9^9^9 = 9^9^8`, `2^2000 = 2^2001`, `200! = 201!` and `exp(1000) = exp(1001)` no longer say `true`: both sides are too large for a number, so they are refused with "too large or infinite to compare" and a hint, the same for `solve` and for units, complex values and matrices such as `2^2000 km = 2^2001 km` and `[2^2000] = [2^2001]`.

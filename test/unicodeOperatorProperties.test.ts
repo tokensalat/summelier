@@ -4,7 +4,7 @@ import fc from 'fast-check'
 import { propertySeed, propertyRuns } from './propertyOptions.ts'
 import { calculate, typesetInput } from '../src/engine.ts'
 import { preview } from '../src/preview.ts'
-import { settled } from './unicodeOperatorOutcome.ts'
+import { outcome } from './unicodeOperatorOutcome.ts'
 
 // one fixed seed, so every run generates the same inputs
 const SEED = propertySeed(20261228)
@@ -44,15 +44,18 @@ const spellings = fc
   .oneof(expression, soup)
   .map((ascii) => ({ ascii, typed: ascii.replaceAll('*', '×').replaceAll('/', '÷') }))
 
-test('× and ÷ give the outcome of * and /', async () => {
-  await fc.assert(
-    fc.asyncProperty(spellings, fc.constantFrom('rad', 'deg'), async ({ ascii, typed }, angle) => {
+test('× and ÷ give the outcome of * and /', () => {
+  fc.assert(
+    fc.property(spellings, fc.constantFrom('rad', 'deg'), ({ ascii, typed }, angle) => {
       for (const read of [
-        async (input: string) => await calculate(input, {}, false, angle),
+        (input: string) => calculate(input, {}, false, angle),
         (input: string) => typesetInput(input, {}, angle),
-        async (input: string) => await preview(input, {}, angle),
+        (input: string) => preview(input, {}, angle),
       ])
-        assert.deepEqual(await settled(() => read(typed)), await settled(() => read(ascii)))
+        assert.deepEqual(
+          outcome(() => read(typed)),
+          outcome(() => read(ascii)),
+        )
     }),
     { seed: SEED, numRuns: propertyRuns(150, process.env, 20) },
   )

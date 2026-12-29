@@ -3,7 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { useSettingsStore } from './settings.ts'
 import { distinctCurves, drawable } from '../graph.ts'
 import {
-  calculateNow,
+  calculate,
   locate,
   restore,
   splitStatements,
@@ -43,10 +43,10 @@ export const useCalcStore = defineStore('calc', () => {
   /** The variables as statements and plots see them: the last result as ans, never stored. */
   const scope = (): Vars => withAns(vars.value, ans.value)
 
-  function evaluateOne(input: string): Entry {
+  function evaluateOne(input: string) {
     const entry: Entry = { input, inputTex: '', numeric: '', symbolic: '', symbolicTex: '' }
     try {
-      const { define, plot, ...result } = calculateNow(
+      const { define, plot, ...result } = calculate(
         input,
         scope(),
         settings.storeSolutions,
@@ -71,17 +71,9 @@ export const useCalcStore = defineStore('calc', () => {
     return entry
   }
 
-  /** Runs each statement in order, at once; a failing one is reported and the rest still run. */
-  function evaluateNow(input: string): Entry[] {
+  /** Runs each statement in order; a failing one is reported and the rest still run. */
+  function evaluate(input: string) {
     return splitStatements(input).map(evaluateOne)
-  }
-
-  /**
-   * Runs each statement in order; a failing one is reported and the rest still run. The statements run in the
-   * call, so the promise is already resolved: a slow step (SymPy) will make it wait, and callers queue then.
-   */
-  function evaluate(input: string): Promise<Entry[]> {
-    return Promise.resolve(evaluateNow(input))
   }
 
   function save() {
@@ -115,5 +107,5 @@ export const useCalcStore = defineStore('calc', () => {
     delete vars.value[name]
   }
 
-  return { history, vars, ans, scope, evaluate, evaluateNow, remove, clear, clearVars }
+  return { history, vars, ans, scope, evaluate, remove, clear, clearVars }
 })

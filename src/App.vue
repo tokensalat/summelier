@@ -36,7 +36,6 @@ import {
   type CmdState,
 } from './commands'
 import KeyHint from './KeyHint.vue'
-import SympyStatus from './SympyStatus.vue'
 import { funcOf, ownedNames, type Entry } from './engine'
 import { curveLabel } from './graph'
 import { argumentHint } from './argHint'
@@ -577,13 +576,13 @@ function clearVars() {
   if (confirm('Delete all variables and functions? The history is kept.')) store.clearVars()
 }
 
-async function submit() {
+function submit() {
   const text = readField()
   if (!text.trim()) return
-  const done = onGraph.value ? graph.submit(text) : store.evaluate(text)
+  if (onGraph.value) graph.submit(text)
+  else store.evaluate(text)
   writeField('')
   reset()
-  await done
 }
 
 // grow the input with its content
@@ -636,7 +635,6 @@ onMounted(() => field.value?.focus())
         >v{{ version }}</a
       >
     </header>
-    <SympyStatus />
 
     <nav role="tablist">
       <button

@@ -6,6 +6,5 @@ pnpm-lock.yaml
 AGENTS.md
 CLAUDE.md
 coverage
-public/pyodide
 playwright-report/
 test-results/

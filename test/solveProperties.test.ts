@@ -39,10 +39,10 @@ const linearEquation = fc
     return { input, root: (c - offset) / k }
   })
 
-test('a linear equation shows its one root, however it is written', async () => {
-  await fc.assert(
-    fc.asyncProperty(linearEquation, async ({ input, root }) => {
-      const { symbolic, roots } = await calculate(input, {}, false)
+test('a linear equation shows its one root, however it is written', () => {
+  fc.assert(
+    fc.property(linearEquation, ({ input, root }) => {
+      const { symbolic, roots } = calculate(input, {}, false)
       assert.ok(sameNumbers(rootsShown(symbolic), [root]), `${input} -> ${symbolic}`)
       assert.ok(roots !== undefined && sameNumbers(roots, [root]), `${input} roots ${roots}`)
     }),
@@ -65,10 +65,10 @@ const quadraticEquation = fc
     return { input, roots: [...new Set([r1, r2])] }
   })
 
-test('a quadratic with whole roots shows exactly those roots, expanded or factored', async () => {
-  await fc.assert(
-    fc.asyncProperty(quadraticEquation, async ({ input, roots }) => {
-      const { symbolic } = await calculate(input, {}, false)
+test('a quadratic with whole roots shows exactly those roots, expanded or factored', () => {
+  fc.assert(
+    fc.property(quadraticEquation, ({ input, roots }) => {
+      const { symbolic } = calculate(input, {}, false)
       assert.ok(sameNumbers(rootsShown(symbolic), roots), `${input} -> ${symbolic}`)
     }),
     { seed: SEED, numRuns: RUNS },

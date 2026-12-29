@@ -20,9 +20,9 @@ beforeEach(() => {
   setActivePinia(createPinia())
 })
 
-test('statements run in order and definitions carry over', async () => {
+test('statements run in order and definitions carry over', () => {
   const store = useCalcStore()
-  await store.evaluate('x = 2+4; y = x*2\nx+y')
+  store.evaluate('x = 2+4; y = x*2\nx+y')
   assert.deepEqual(
     store.history.map((e) => e.symbolic),
     ['6', '12', '18'],
@@ -30,42 +30,42 @@ test('statements run in order and definitions carry over', async () => {
   assert.equal(store.vars.x, '2 + 4')
 })
 
-test('a failing statement is reported and the rest still run', async () => {
+test('a failing statement is reported and the rest still run', () => {
   const store = useCalcStore()
-  await store.evaluate('1+; 2+3')
+  store.evaluate('1+; 2+3')
   assert.equal(store.history.length, 2)
   assert.ok(store.history[0].error)
   assert.equal(store.history[1].symbolic, '5')
 })
 
-test('errors keep their hint and position', async () => {
+test('errors keep their hint and position', () => {
   const store = useCalcStore()
-  await store.evaluate('a=3, b=4')
+  store.evaluate('a=3, b=4')
   assert.match(store.history[0].hint ?? '', /a=3; b=4/)
-  await store.evaluate('(x+4')
+  store.evaluate('(x+4')
   assert.equal(store.history[1].where?.col, 4)
   assert.equal(store.history[1].where?.before, '(x+4')
 })
 
-test('remove forgets a variable', async () => {
+test('remove forgets a variable', () => {
   const store = useCalcStore()
-  await store.evaluate('x = 1')
+  store.evaluate('x = 1')
   store.remove('x')
   assert.deepEqual(store.vars, {})
 })
 
-test('single solutions are stored only when the setting is on', async () => {
+test('single solutions are stored only when the setting is on', () => {
   const store = useCalcStore()
-  await store.evaluate('x+2 = 4')
+  store.evaluate('x+2 = 4')
   assert.deepEqual(store.vars, {})
 
   useSettingsStore().storeSolutions = true
-  await store.evaluate('x+2 = 4')
+  store.evaluate('x+2 = 4')
   assert.equal(store.vars.x, '2')
 })
 
 test('history and variables survive a reload', async () => {
-  await useCalcStore().evaluate('x = 2+4; x*2')
+  useCalcStore().evaluate('x = 2+4; x*2')
   await nextTick()
 
   setActivePinia(createPinia()) // a fresh "page load"
@@ -79,7 +79,7 @@ test('history and variables survive a reload', async () => {
 
 test('clear empties the history but keeps variables, and that is saved too', async () => {
   const store = useCalcStore()
-  await store.evaluate('x = 1')
+  store.evaluate('x = 1')
   store.clear()
   await nextTick()
   assert.deepEqual(store.history, [])
@@ -92,7 +92,7 @@ test('clear empties the history but keeps variables, and that is saved too', asy
 
 test('only the most recent 200 entries are saved', async () => {
   const store = useCalcStore()
-  await store.evaluate(Array.from({ length: 205 }, (_, i) => String(i)).join(';'))
+  store.evaluate(Array.from({ length: 205 }, (_, i) => String(i)).join(';'))
   await nextTick()
   const { history } = JSON.parse(saved.get(KEY) ?? '{}')
   assert.equal(history.length, 200)
@@ -116,7 +116,7 @@ test('a failing save does not break the app', async () => {
     },
   })
   const store = useCalcStore()
-  await store.evaluate('1+1')
+  store.evaluate('1+1')
   await nextTick()
   assert.equal(store.history[0].symbolic, '2')
 })
@@ -125,69 +125,69 @@ test('a save under the former app name is still loaded, and written under the ne
   saved.set('sumeral:state', JSON.stringify({ history: [], vars: { x: '5' } }))
   const store = useCalcStore()
   assert.deepEqual(store.vars, { x: '5' })
-  await store.evaluate('y = x + 1')
+  store.evaluate('y = x + 1')
   await nextTick()
   assert.deepEqual(JSON.parse(saved.get(KEY) ?? '{}').vars, { x: '5', y: '5 + 1' })
 })
 
 test('functions persist across reload and survive clear', async () => {
   const store = useCalcStore()
-  await store.evaluate('f(x) = x^2')
+  store.evaluate('f(x) = x^2')
   store.clear()
   await nextTick()
   setActivePinia(createPinia()) // a fresh "page load"
   const again = useCalcStore()
-  await again.evaluate('f(3)')
+  again.evaluate('f(3)')
   assert.equal(again.history.at(-1)?.numeric, '9')
 })
 
-test('clearVars forgets variables and functions but keeps the history', async () => {
+test('clearVars forgets variables and functions but keeps the history', () => {
   const store = useCalcStore()
-  await store.evaluate('x = 1; f(y) = y')
+  store.evaluate('x = 1; f(y) = y')
   store.clearVars()
   assert.deepEqual(store.vars, {})
   assert.equal(store.history.length, 2)
 })
 
-test('scope gives calculations and plots the last result as ans, and stores nothing', async () => {
+test('scope gives calculations and plots the last result as ans, and stores nothing', () => {
   const store = useCalcStore()
-  await store.evaluate('2+3')
+  store.evaluate('2+3')
   assert.equal(store.scope().ans, '5')
   assert.equal(store.vars.ans, undefined)
 })
 
-test('a command result keeps the curves it can plot', async () => {
-  const [entry] = await useCalcStore().evaluate('diff(x^2)')
+test('a command result keeps the curves it can plot', () => {
+  const [entry] = useCalcStore().evaluate('diff(x^2)')
   assert.deepEqual(entry.plot, ['x ^ 2', '2 * x'])
 })
 
-test('a plot curve the graph cannot draw is left out, and so is its button', async () => {
-  const [entry] = await useCalcStore().evaluate('limit(sqrt(-x^2-1), 0)')
+test('a plot curve the graph cannot draw is left out, and so is its button', () => {
+  const [entry] = useCalcStore().evaluate('limit(sqrt(-x^2-1), 0)')
   assert.equal(entry.plot, undefined)
 })
 
-test('a definite integral keeps the area it shades with its plot', async () => {
-  const [entry] = await useCalcStore().evaluate('integrate(x^2, x, 0, 1)')
+test('a definite integral keeps the area it shades with its plot', () => {
+  const [entry] = useCalcStore().evaluate('integrate(x^2, x, 0, 1)')
   assert.deepEqual(entry.plot, ['x ^ 2'])
   assert.deepEqual(entry.area, { from: '0', to: '1' })
 })
 
-test('a solve keeps its real roots with its plot', async () => {
-  const [entry] = await useCalcStore().evaluate('solve(x^2 = 4, x)')
+test('a solve keeps its real roots with its plot', () => {
+  const [entry] = useCalcStore().evaluate('solve(x^2 = 4, x)')
   assert.deepEqual(
     [...(entry.roots ?? [])].sort((a, b) => a - b),
     [-2, 2],
   )
 })
 
-test('a solve with a real root keeps no roots when none of its curves can be drawn', async () => {
-  const [entry] = await useCalcStore().evaluate('solve(sqrt(-1)*x + x = 2 + sqrt(-1)*x, x)')
+test('a solve with a real root keeps no roots when none of its curves can be drawn', () => {
+  const [entry] = useCalcStore().evaluate('solve(sqrt(-1)*x + x = 2 + sqrt(-1)*x, x)')
   assert.equal(entry.plot, undefined)
   assert.equal(entry.roots, undefined)
 })
 
-test('a command result plots a curve once when its derivative is the same curve', async () => {
-  const [entry] = await useCalcStore().evaluate('diff(exp(x))')
+test('a command result plots a curve once when its derivative is the same curve', () => {
+  const [entry] = useCalcStore().evaluate('diff(exp(x))')
   assert.deepEqual(entry.plot, ['exp(x)'])
 })
 
@@ -210,7 +210,7 @@ test('a save from before @ is kept under its own key, which the new save does no
   const former = JSON.stringify({ history: [], vars: { y: '3 * m' } })
   saved.set(FORMER_KEY, former)
   const store = useCalcStore()
-  await store.evaluate('z = 1')
+  store.evaluate('z = 1')
   await nextTick()
   assert.equal(saved.get(FORMER_KEY), former)
   assert.equal(JSON.parse(saved.get(KEY) ?? '{}').vars.y, '3 * @m')
@@ -227,19 +227,19 @@ test('a save at a later version than this app knows is loaded as it was written'
   assert.equal(useCalcStore().vars.y, '3 m')
 })
 
-test('the calculator reads trigonometric names in the angle setting', async () => {
+test('the calculator reads trigonometric names in the angle setting', () => {
   const calc = useCalcStore()
   useSettingsStore().angle = 'deg'
-  await calc.evaluate('sin(30)')
+  calc.evaluate('sin(30)')
   assert.equal(calc.history.at(-1)?.numeric, '0.5')
 })
 
-test('a definition typed in degrees keeps its degrees after the setting changes', async () => {
+test('a definition typed in degrees keeps its degrees after the setting changes', () => {
   const calc = useCalcStore()
   const settings = useSettingsStore()
   settings.angle = 'deg'
-  await calc.evaluate('a = sin(30)')
+  calc.evaluate('a = sin(30)')
   settings.angle = 'rad'
-  await calc.evaluate('a')
+  calc.evaluate('a')
   assert.equal(calc.history.at(-1)?.numeric, '0.5')
 })

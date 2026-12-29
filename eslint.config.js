@@ -5,14 +5,7 @@ import vue from 'eslint-plugin-vue'
 import tseslint from 'typescript-eslint'
 
 export default defineConfig(
-  globalIgnores([
-    'dist',
-    'dev-dist',
-    'coverage',
-    'playwright-report',
-    'test-results',
-    'public/pyodide',
-  ]),
+  globalIgnores(['dist', 'dev-dist', 'coverage', 'playwright-report', 'test-results']),
   js.configs.recommended,
   tseslint.configs.recommended,
   vue.configs['flat/recommended'],

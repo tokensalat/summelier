@@ -10,10 +10,10 @@ const RUNS = propertyRuns(120)
 const RELATIVE_TOLERANCE = 1e-12
 const NO_VARS = {}
 
-const numericOf = async (input: string, angle: 'rad' | 'deg' = 'rad') =>
-  (await calculate(input, NO_VARS, false, angle)).numeric
-const symbolicOf = async (input: string, angle: 'rad' | 'deg' = 'rad') =>
-  (await calculate(input, NO_VARS, false, angle)).symbolic
+const numericOf = (input: string, angle: 'rad' | 'deg' = 'rad') =>
+  calculate(input, NO_VARS, false, angle).numeric
+const symbolicOf = (input: string, angle: 'rad' | 'deg' = 'rad') =>
+  calculate(input, NO_VARS, false, angle).symbolic
 
 const agrees = (actual: number, expected: number) =>
   Math.abs(actual - expected) <= RELATIVE_TOLERANCE * Math.max(1, Math.abs(expected))
@@ -25,30 +25,30 @@ const decimalArgument = fc
   .integer({ min: -3000, max: 3000 })
   .map((thousandths) => thousandths / 1000)
 
-test('the sine and cosine of a whole number below 2^53 are the values the double gives', async () => {
-  await fc.assert(
-    fc.asyncProperty(wholeArgument, async (k) => {
-      assert.ok(agrees(Number(await numericOf(`sin(${k})`)), Math.sin(k)), `sin(${k})`)
-      assert.ok(agrees(Number(await numericOf(`cos(${k})`)), Math.cos(k)), `cos(${k})`)
+test('the sine and cosine of a whole number below 2^53 are the values the double gives', () => {
+  fc.assert(
+    fc.property(wholeArgument, (k) => {
+      assert.ok(agrees(Number(numericOf(`sin(${k})`)), Math.sin(k)), `sin(${k})`)
+      assert.ok(agrees(Number(numericOf(`cos(${k})`)), Math.cos(k)), `cos(${k})`)
     }),
     { seed: SEED, numRuns: RUNS },
   )
 })
 
-test('sin squared plus cos squared is 1 for a decimal argument', async () => {
-  await fc.assert(
-    fc.asyncProperty(decimalArgument, async (x) => {
-      const identity = Number(await numericOf(`sin(${x})^2 + cos(${x})^2`))
+test('sin squared plus cos squared is 1 for a decimal argument', () => {
+  fc.assert(
+    fc.property(decimalArgument, (x) => {
+      const identity = Number(numericOf(`sin(${x})^2 + cos(${x})^2`))
       assert.ok(agrees(identity, 1), `${x} gives ${identity}`)
     }),
     { seed: SEED, numRuns: RUNS },
   )
 })
 
-test('the hyperbolic sine of an inverse hyperbolic sine gives back a decimal argument', async () => {
-  await fc.assert(
-    fc.asyncProperty(decimalArgument, async (x) => {
-      assert.ok(agrees(Number(await numericOf(`sinh(asinh(${x}))`)), x), `${x}`)
+test('the hyperbolic sine of an inverse hyperbolic sine gives back a decimal argument', () => {
+  fc.assert(
+    fc.property(decimalArgument, (x) => {
+      assert.ok(agrees(Number(numericOf(`sinh(asinh(${x}))`)), x), `${x}`)
     }),
     { seed: SEED, numRuns: RUNS },
   )
@@ -59,9 +59,9 @@ test(
   {
     todo: 'the numeric path takes the nearest double to 1e25, so its sine is off; the symbolic value is right',
   },
-  async () => {
+  () => {
     // sin(10^25) is -0.74478984874482978551...
-    assert.ok(agrees(Number(await numericOf('sin(1e25)')), -0.7447898487448298))
+    assert.ok(agrees(Number(numericOf('sin(1e25)')), -0.7447898487448298))
   },
 )
 
@@ -70,14 +70,14 @@ test(
   {
     todo: 'the numeric text shows 1.6331239353195e+16 for the pole at pi/2',
   },
-  async () => {
-    const value = await numericOf('tan(pi/2)')
+  () => {
+    const value = numericOf('tan(pi/2)')
     assert.ok(value === '' || !Number.isFinite(Number(value)), value)
   },
 )
 
-test('a sine of a cosine is computed, not an internal error', async () => {
-  assert.ok(agrees(Number(await numericOf('sin(cos(2))')), Math.sin(Math.cos(2))))
+test('a sine of a cosine is computed, not an internal error', () => {
+  assert.ok(agrees(Number(numericOf('sin(cos(2))')), Math.sin(Math.cos(2))))
 })
 
 test(
@@ -85,7 +85,7 @@ test(
   {
     todo: 'degree mode symbolic leaks the internal acos_rad name',
   },
-  async () => {
-    assert.ok(!(await symbolicOf('acos(2)', 'deg')).includes('_rad'))
+  () => {
+    assert.ok(!symbolicOf('acos(2)', 'deg').includes('_rad'))
   },
 )

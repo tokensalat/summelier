@@ -90,14 +90,14 @@ test('a position after an inserted product maps back to the typed input', () => 
   assert.equal(typed.inputPos(5), 4)
 })
 
-test('an error after an inserted product points at the typed input', async () => {
-  await assert.rejects(async () => await calculate('x(x+)', {}), { pos: 4 })
+test('an error after an inserted product points at the typed input', () => {
+  assert.throws(() => calculate('x(x+)', {}), { pos: 4 })
 })
 
-test('the product of a name and a bracket gives the value of the explicit product', async () => {
-  assert.equal((await calculate('a(a-1)', { a: '3' })).numeric, '6')
-  assert.equal((await calculate('2x(x+1)', { x: '2' })).numeric, '12')
-  assert.equal((await calculate('x(x)^2', { x: '3' })).numeric, '27')
+test('the product of a name and a bracket gives the value of the explicit product', () => {
+  assert.equal(calculate('a(a-1)', { a: '3' }).numeric, '6')
+  assert.equal(calculate('2x(x+1)', { x: '2' }).numeric, '12')
+  assert.equal(calculate('x(x)^2', { x: '3' }).numeric, '27')
 })
 
 test('a conversion word before a bracket is no product, as in(mm) and to(mm) read', () => {
@@ -107,11 +107,11 @@ test('a conversion word before a bracket is no product, as in(mm) and to(mm) rea
   assert.equal(text('7 mod(3)'), '7 mod(3)')
 })
 
-test('a defined value keeps its product where Compute Engine also names a function', async () => {
+test('a defined value keeps its product where Compute Engine also names a function', () => {
   assert.equal(text('N(N-1)', { N: '5' }), 'N*(N-1)')
   assert.equal(text('D(D-1)', { D: '5' }), 'D*(D-1)')
-  assert.equal((await calculate('N(N-1)', { N: '5' })).numeric, '20')
-  assert.equal((await calculate('D(D-1)', { D: '5' })).numeric, '20')
+  assert.equal(calculate('N(N-1)', { N: '5' }).numeric, '20')
+  assert.equal(calculate('D(D-1)', { D: '5' }).numeric, '20')
 })
 
 test('a math.js function keeps its call even where a value of that name is defined', () => {

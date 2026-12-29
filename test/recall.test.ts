@@ -292,14 +292,14 @@ test('a tapped result is bracketed only where pasteAt would not bracket it', () 
   assert.equal(resultInsert('7 cm')('', 0, 0).text, '(7 cm)')
 })
 
-test('an approximation that repeats the exact result is not shown, and taps the exact text', async () => {
-  const hidden = entry(await calculate('5 km/(3 hour)', {}))
+test('an approximation that repeats the exact result is not shown, and taps the exact text', () => {
+  const hidden = entry(calculate('5 km/(3 hour)', {}))
   assert.equal(showsNumeric(hidden), false)
   assert.equal(exactResultPiece(hidden), '1.6666666666667 km / hour')
 })
 
-test('an approximation that differs from the exact text is shown', async () => {
-  assert.equal(showsNumeric(entry(await calculate('1/7+1', {}))), true)
+test('an approximation that differs from the exact text is shown', () => {
+  assert.equal(showsNumeric(entry(calculate('1/7+1', {}))), true)
 })
 
 test('a history entry saved before the change, with the same numeric and symbolic text, shows no approximation', () => {
@@ -311,8 +311,8 @@ test('a history entry saved before the change, with the same numeric and symboli
   assert.equal(showsNumeric(saved), false)
 })
 
-test('a decimal that prints the same at display precision shows no approximation and taps its exact value', async () => {
-  const sum = entry(await calculate('0.1+0.2', {}))
+test('a decimal that prints the same at display precision shows no approximation and taps its exact value', () => {
+  const sum = entry(calculate('0.1+0.2', {}))
   assert.equal(showsNumeric(sum), false)
   assert.equal(exactResultPiece(sum), '0.3')
 })

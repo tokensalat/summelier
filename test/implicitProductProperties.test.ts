@@ -11,9 +11,9 @@ const RUNS = propertyRuns(150)
 const VARS: Vars = { a: '3', b: '1/2', x: '2' }
 
 // the shown value of an input, or that it raised, so two inputs compare as one value
-const shownOf = async (input: string, vars: Vars) => {
+const shownOf = (input: string, vars: Vars) => {
   try {
-    const { symbolic, numeric } = await calculate(input, vars)
+    const { symbolic, numeric } = calculate(input, vars)
     return { symbolic, numeric, raised: false }
   } catch {
     return { symbolic: '', numeric: '', raised: true }
@@ -23,12 +23,12 @@ const shownOf = async (input: string, vars: Vars) => {
 const definedName = fc.constantFrom('a', 'b')
 const bracket = fc.constantFrom('(1)', '(2+x)', '(a-1)', '(x*b)', '(-1)', '(3*2)', '(b)')
 
-test('a defined name before a bracket is a product, as the explicit product is', async () => {
-  await fc.assert(
-    fc.asyncProperty(definedName, bracket, async (name, inside) => {
+test('a defined name before a bracket is a product, as the explicit product is', () => {
+  fc.assert(
+    fc.property(definedName, bracket, (name, inside) => {
       assert.deepEqual(
-        await shownOf(`${name}${inside}`, VARS),
-        await shownOf(`${name}*${inside}`, VARS),
+        shownOf(`${name}${inside}`, VARS),
+        shownOf(`${name}*${inside}`, VARS),
         `${name}${inside}`,
       )
     }),
@@ -36,16 +36,12 @@ test('a defined name before a bracket is a product, as the explicit product is',
   )
 })
 
-test('a name used plainly in its own bracket is a product, as the explicit product is', async () => {
+test('a name used plainly in its own bracket is a product, as the explicit product is', () => {
   const used = fc.tuple(fc.constantFrom('x', 'y', 'ab'), fc.constantFrom('1', '2', '1/3'))
-  await fc.assert(
-    fc.asyncProperty(used, async ([name, number]) => {
+  fc.assert(
+    fc.property(used, ([name, number]) => {
       const input = `${name}(${name}+${number})`
-      assert.deepEqual(
-        await shownOf(input, {}),
-        await shownOf(`${name}*(${name}+${number})`, {}),
-        input,
-      )
+      assert.deepEqual(shownOf(input, {}), shownOf(`${name}*(${name}+${number})`, {}), input)
     }),
     { seed: SEED, numRuns: RUNS },
   )
@@ -81,11 +77,11 @@ test('a function definition is read as typed, even where its name is a defined v
   )
 })
 
-test('an error after an inserted product points at the same place as typed', async () => {
-  await fc.assert(
-    fc.asyncProperty(fc.constantFrom('x', 'ab', 'a'), async (name) => {
+test('an error after an inserted product points at the same place as typed', () => {
+  fc.assert(
+    fc.property(fc.constantFrom('x', 'ab', 'a'), (name) => {
       const input = `${name}(${name}+)`
-      await assert.rejects(async () => await calculate(input, VARS), {
+      assert.throws(() => calculate(input, VARS), {
         pos: 2 * name.length + 2,
       })
     }),

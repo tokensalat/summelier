@@ -61,53 +61,53 @@ test('the changelog says what the upgrade changes', () => {
   assert.ok(entries.some((entry) => entry.pr === 89))
 })
 
-test('a sine of a sine is computed', async () => {
-  const numeric = Number((await calculate('sin(sin(10))', {})).numeric)
+test('a sine of a sine is computed', () => {
+  const numeric = Number(calculate('sin(sin(10))', {}).numeric)
   assert.ok(Math.abs(numeric - Math.sin(Math.sin(10))) < 1e-9, String(numeric))
 })
 
-test('0/0 shows NaN', async () => {
-  const shown = await calculate('0/0', {})
+test('0/0 shows NaN', () => {
+  const shown = calculate('0/0', {})
   assert.equal(shown.symbolic, 'NaN')
   assert.equal(shown.symbolicTex, '\\operatorname{NaN}')
 })
 
-test('solve gives the single roots 1/8 for x^(-1/3)=2 and 1/32 for 1/x^(1/5)=2', async () => {
-  assert.equal((await calculate('solve(x^(-1/3)=2,x)', {})).symbolic, 'x = 1/8')
-  assert.equal((await calculate('solve(1/x^(1/5)=2,x)', {})).symbolic, 'x = 1/32')
+test('solve gives the single roots 1/8 for x^(-1/3)=2 and 1/32 for 1/x^(1/5)=2', () => {
+  assert.equal(calculate('solve(x^(-1/3)=2,x)', {}).symbolic, 'x = 1/8')
+  assert.equal(calculate('solve(1/x^(1/5)=2,x)', {}).symbolic, 'x = 1/32')
 })
 
-test('a rational coefficient beside an unknown function keeps its number form', async () => {
-  const shown = await calculate('foo(x)+log10(x)/3', {})
+test('a rational coefficient beside an unknown function keeps its number form', () => {
+  const shown = calculate('foo(x)+log10(x)/3', {})
   assert.equal(shown.symbolic, '1/3 * log(x, 10) + foo(x)')
   assert.ok(!shown.symbolicTex.includes('Rational'), shown.symbolicTex)
 })
 
-test('a complex coefficient beside an unknown function keeps its number form', async () => {
-  const shown = await calculate('foo(x)+log10(x)*(2+3i)', {})
+test('a complex coefficient beside an unknown function keeps its number form', () => {
+  const shown = calculate('foo(x)+log10(x)*(2+3i)', {})
   assert.ok(shown.symbolic.includes('(2 + 3i)'), shown.symbolic)
   assert.ok(shown.symbolic.includes('log(x, 10)'), shown.symbolic)
   assert.ok(!shown.symbolic.includes('Complex'), shown.symbolic)
   assert.ok(!shown.symbolicTex.includes('Complex'), shown.symbolicTex)
 })
 
-test('a conditional root shows its condition, not the If head', async () => {
-  const shown = await calculate('solve(sqrt(x)=a,x)', {})
+test('a conditional root shows its condition, not the If head', () => {
+  const shown = calculate('solve(sqrt(x)=a,x)', {})
   assert.equal(shown.symbolic, 'x = a^2 {0 <= a}')
   assert.ok(shown.symbolicTex.includes('\\left\\{0\\le a\\right\\}'), shown.symbolicTex)
   assert.ok(!shown.symbolicTex.includes('If'), shown.symbolicTex)
 })
 
-test('the roots of sin(x)=a keep arcsin(a) and drop the If head', async () => {
-  const shown = await calculate('solve(sin(x)=a,x)', {})
+test('the roots of sin(x)=a keep arcsin(a) and drop the If head', () => {
+  const shown = calculate('solve(sin(x)=a,x)', {})
   assert.ok(!shown.symbolic.includes('If('), shown.symbolic)
   assert.ok(!shown.symbolicTex.includes('\\mathrm{If}'), shown.symbolicTex)
   assert.ok(shown.symbolic.includes('arcsin(a)'), shown.symbolic)
 })
 
-test('a conditional root keeps base-10 logs in its TeX', async () => {
+test('a conditional root keeps base-10 logs in its TeX', () => {
   for (const input of ['solve(sqrt(x)=log10(a),x)', 'solve(sin(x)=log10(a),x)']) {
-    const shown = await calculate(input, {})
+    const shown = calculate(input, {})
     assert.ok(shown.symbolicTex.includes('\\log_{10}'), shown.symbolicTex)
     assert.ok(!shown.symbolicTex.includes('\\log('), shown.symbolicTex)
   }

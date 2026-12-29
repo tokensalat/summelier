@@ -2459,17 +2459,7 @@ function typesetParts(input: string, vars: Vars): string {
  * anything else is an equation (checked if closed, solved if it has one unknown).
  * Syntax errors carry `pos`, the 0-based index in `input` where parsing failed.
  */
-export async function calculate(
-  raw: string,
-  vars: Vars,
-  storeSolutions = false,
-  angle: Angle = 'rad',
-): Promise<Result> {
-  return calculateNow(raw, vars, storeSolutions, angle)
-}
-
-/** calculate's work, run at once: the calculator's statements update their history in the call that starts them. */
-export function calculateNow(
+export function calculate(
   raw: string,
   vars: Vars,
   storeSolutions = false,

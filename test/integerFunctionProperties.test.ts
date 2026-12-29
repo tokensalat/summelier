@@ -10,8 +10,8 @@ const RUNS = propertyRuns(120)
 const RELATIVE_TOLERANCE = 1e-12
 const NO_VARS = {}
 
-const numericOf = async (input: string) => (await calculate(input, NO_VARS)).numeric
-const symbolicOf = async (input: string) => (await calculate(input, NO_VARS)).symbolic
+const numericOf = (input: string) => calculate(input, NO_VARS).numeric
+const symbolicOf = (input: string) => calculate(input, NO_VARS).symbolic
 
 const agrees = (actual: number, expected: number) =>
   Math.abs(actual - expected) <= RELATIVE_TOLERANCE * Math.max(1, Math.abs(expected))
@@ -29,78 +29,70 @@ const factorialOf = (n: number): number => (n <= 1 ? 1 : n * factorialOf(n - 1))
 
 const integer = (min: number, max: number) => fc.integer({ min, max })
 
-test('mod of a whole number by a positive whole number is in [0, divisor) and matches division', async () => {
-  await fc.assert(
-    fc.asyncProperty(integer(-1000, 1000), integer(1, 50), async (a, b) => {
+test('mod of a whole number by a positive whole number is in [0, divisor) and matches division', () => {
+  fc.assert(
+    fc.property(integer(-1000, 1000), integer(1, 50), (a, b) => {
       const expected = ((a % b) + b) % b
-      assert.equal(Number(await numericOf(`mod(${a}, ${b})`)), expected, `${a} mod ${b}`)
+      assert.equal(Number(numericOf(`mod(${a}, ${b})`)), expected, `${a} mod ${b}`)
     }),
     { seed: SEED, numRuns: RUNS },
   )
 })
 
-test('gcd of two whole numbers is the greatest common divisor', async () => {
-  await fc.assert(
-    fc.asyncProperty(integer(0, 1_000_000), integer(0, 1_000_000), async (a, b) => {
-      assert.equal(
-        Number(await numericOf(`gcd(${a}, ${b})`)),
-        greatestCommonDivisor(a, b),
-        `${a}, ${b}`,
-      )
+test('gcd of two whole numbers is the greatest common divisor', () => {
+  fc.assert(
+    fc.property(integer(0, 1_000_000), integer(0, 1_000_000), (a, b) => {
+      assert.equal(Number(numericOf(`gcd(${a}, ${b})`)), greatestCommonDivisor(a, b), `${a}, ${b}`)
     }),
     { seed: SEED, numRuns: RUNS },
   )
 })
 
-test('gcd times lcm is the product of two whole numbers', async () => {
-  await fc.assert(
-    fc.asyncProperty(integer(1, 10_000), integer(1, 10_000), async (a, b) => {
-      const product =
-        Number(await numericOf(`gcd(${a}, ${b})`)) * Number(await numericOf(`lcm(${a}, ${b})`))
+test('gcd times lcm is the product of two whole numbers', () => {
+  fc.assert(
+    fc.property(integer(1, 10_000), integer(1, 10_000), (a, b) => {
+      const product = Number(numericOf(`gcd(${a}, ${b})`)) * Number(numericOf(`lcm(${a}, ${b})`))
       assert.ok(agrees(product, a * b), `${a}, ${b}`)
     }),
     { seed: SEED, numRuns: RUNS },
   )
 })
 
-test('factorial of a whole number up to 18 is the product of the whole numbers up to it', async () => {
-  await fc.assert(
-    fc.asyncProperty(integer(0, 18), async (n) => {
-      assert.ok(agrees(Number(await numericOf(`factorial(${n})`)), factorialOf(n)), `${n}!`)
+test('factorial of a whole number up to 18 is the product of the whole numbers up to it', () => {
+  fc.assert(
+    fc.property(integer(0, 18), (n) => {
+      assert.ok(agrees(Number(numericOf(`factorial(${n})`)), factorialOf(n)), `${n}!`)
     }),
     { seed: SEED, numRuns: RUNS },
   )
 })
 
-test('combinations of n taken k is the same as n taken n minus k', async () => {
-  await fc.assert(
-    fc.asyncProperty(integer(0, 40), async (n) => {
+test('combinations of n taken k is the same as n taken n minus k', () => {
+  fc.assert(
+    fc.property(integer(0, 40), (n) => {
       const k = Math.floor(n / 3)
-      assert.equal(
-        await numericOf(`combinations(${n}, ${k})`),
-        await numericOf(`combinations(${n}, ${n - k})`),
-      )
+      assert.equal(numericOf(`combinations(${n}, ${k})`), numericOf(`combinations(${n}, ${n - k})`))
     }),
     { seed: SEED, numRuns: RUNS },
   )
 })
 
-test('permutations of n taken k are combinations times the factorial of k', async () => {
-  await fc.assert(
-    fc.asyncProperty(integer(0, 12), async (n) => {
+test('permutations of n taken k are combinations times the factorial of k', () => {
+  fc.assert(
+    fc.property(integer(0, 12), (n) => {
       const k = Math.floor(n / 2)
-      const permutations = Number(await numericOf(`permutations(${n}, ${k})`))
-      const combinations = Number(await numericOf(`combinations(${n}, ${k})`))
+      const permutations = Number(numericOf(`permutations(${n}, ${k})`))
+      const combinations = Number(numericOf(`combinations(${n}, ${k})`))
       assert.ok(agrees(permutations, combinations * factorialOf(k)), `P(${n}, ${k})`)
     }),
     { seed: SEED, numRuns: RUNS },
   )
 })
 
-test('isPrime agrees with trial division for a whole number up to 5000', async () => {
-  await fc.assert(
-    fc.asyncProperty(integer(0, 5000), async (n) => {
-      assert.equal(await numericOf(`isPrime(${n})`), String(isPrimeByDivision(n)), `${n}`)
+test('isPrime agrees with trial division for a whole number up to 5000', () => {
+  fc.assert(
+    fc.property(integer(0, 5000), (n) => {
+      assert.equal(numericOf(`isPrime(${n})`), String(isPrimeByDivision(n)), `${n}`)
     }),
     { seed: SEED, numRuns: RUNS },
   )
@@ -119,91 +111,87 @@ const binomialOf = (n: number, k: number): bigint => {
   return value
 }
 
-test('isPrime of a number with a fraction is false', async () => {
-  await fc.assert(
-    fc.asyncProperty(integer(0, 5000), async (n) => {
-      assert.equal(await numericOf(`isPrime(${n}.5)`), 'false', `${n}.5`)
+test('isPrime of a number with a fraction is false', () => {
+  fc.assert(
+    fc.property(integer(0, 5000), (n) => {
+      assert.equal(numericOf(`isPrime(${n}.5)`), 'false', `${n}.5`)
     }),
     { seed: SEED, numRuns: RUNS },
   )
 })
 
-test('isPrime refuses a whole number past 2^53, rather than testing its rounded double', async () => {
-  await assert.rejects(async () => await numericOf('isPrime(9007199254740993)'), /below 2\^53/)
+test('isPrime refuses a whole number past 2^53, rather than testing its rounded double', () => {
+  assert.throws(() => numericOf('isPrime(9007199254740993)'), /below 2\^53/)
 })
 
-test('mod of a whole number past 2^53 by a whole number is its exact remainder', async () => {
-  await fc.assert(
-    fc.asyncProperty(bigWhole, divisorUpToBillion, async (a, b) => {
-      assert.equal(await numericOf(`${a} mod ${b}`), (a % b).toString(), `${a} mod ${b}`)
+test('mod of a whole number past 2^53 by a whole number is its exact remainder', () => {
+  fc.assert(
+    fc.property(bigWhole, divisorUpToBillion, (a, b) => {
+      assert.equal(numericOf(`${a} mod ${b}`), (a % b).toString(), `${a} mod ${b}`)
     }),
     { seed: SEED, numRuns: RUNS },
   )
 })
 
-test('mod of a whole number past 2^53 keeps its last digit', async () => {
-  assert.equal(await numericOf('9007199254740993 mod 2'), '1')
+test('mod of a whole number past 2^53 keeps its last digit', () => {
+  assert.equal(numericOf('9007199254740993 mod 2'), '1')
 })
 
-test('mod of a whole number past 2^53 by a negative whole number has the divisor sign', async () => {
-  assert.equal(await numericOf('9007199254740993 mod -2'), '-1')
+test('mod of a whole number past 2^53 by a negative whole number has the divisor sign', () => {
+  assert.equal(numericOf('9007199254740993 mod -2'), '-1')
 })
 
-test('gcd of a whole number past 2^53 with 3 is 3', async () => {
-  assert.equal(await numericOf('gcd(9007199254740993, 3)'), '3')
+test('gcd of a whole number past 2^53 with 3 is 3', () => {
+  assert.equal(numericOf('gcd(9007199254740993, 3)'), '3')
 })
 
-test('gcd of two whole numbers past 2^53 is their exact greatest common divisor', async () => {
+test('gcd of two whole numbers past 2^53 is their exact greatest common divisor', () => {
   const sharedFactor = fc.bigInt({ min: 1n, max: 10n ** 12n })
   const cofactor = fc.bigInt({ min: 2n ** 53n, max: 2n ** 60n })
-  await fc.assert(
-    fc.asyncProperty(sharedFactor, cofactor, cofactor, async (g, x, y) => {
+  fc.assert(
+    fc.property(sharedFactor, cofactor, cofactor, (g, x, y) => {
       const expected = bigGreatestCommonDivisor(g * x, g * y)
-      assert.equal(
-        await symbolicOf(`gcd(${g * x}, ${g * y})`),
-        expected.toString(),
-        `${g * x}, ${g * y}`,
-      )
+      assert.equal(symbolicOf(`gcd(${g * x}, ${g * y})`), expected.toString(), `${g * x}, ${g * y}`)
     }),
     { seed: SEED, numRuns: RUNS },
   )
 })
 
-test('lcm of two whole numbers past 2^53 is their exact least common multiple', async () => {
+test('lcm of two whole numbers past 2^53 is their exact least common multiple', () => {
   const factor = fc.bigInt({ min: 2n ** 53n, max: 2n ** 60n })
-  await fc.assert(
-    fc.asyncProperty(factor, factor, async (a, b) => {
+  fc.assert(
+    fc.property(factor, factor, (a, b) => {
       const expected = (a * b) / bigGreatestCommonDivisor(a, b)
-      assert.equal(await symbolicOf(`lcm(${a}, ${b})`), expected.toString(), `${a}, ${b}`)
+      assert.equal(symbolicOf(`lcm(${a}, ${b})`), expected.toString(), `${a}, ${b}`)
     }),
     { seed: SEED, numRuns: RUNS },
   )
 })
 
-test('a power of 10 mod 7 is 1, as 10 mod 7 is 3 and 3^6 is 1 mod 7', async () => {
-  assert.equal(await numericOf('10^30 mod 7'), '1')
+test('a power of 10 mod 7 is 1, as 10 mod 7 is 3 and 3^6 is 1 mod 7', () => {
+  assert.equal(numericOf('10^30 mod 7'), '1')
 })
 
-test('a power of 10 mod a whole number is its exact remainder', async () => {
-  await fc.assert(
-    fc.asyncProperty(integer(0, 60), divisorUpToBillion, async (exponent, divisor) => {
+test('a power of 10 mod a whole number is its exact remainder', () => {
+  fc.assert(
+    fc.property(integer(0, 60), divisorUpToBillion, (exponent, divisor) => {
       const expected = 10n ** BigInt(exponent) % divisor
-      assert.equal(await numericOf(`10^${exponent} mod ${divisor}`), expected.toString())
+      assert.equal(numericOf(`10^${exponent} mod ${divisor}`), expected.toString())
     }),
     { seed: SEED, numRuns: RUNS },
   )
 })
 
-test('combinations of 60 taken 30 mod 1000 is 424', async () => {
-  assert.equal(await numericOf('combinations(60, 30) mod 1000'), '424')
+test('combinations of 60 taken 30 mod 1000 is 424', () => {
+  assert.equal(numericOf('combinations(60, 30) mod 1000'), '424')
 })
 
-test('combinations of n taken k mod a whole number is its exact remainder', async () => {
-  await fc.assert(
-    fc.asyncProperty(integer(0, 200), divisorUpToBillion, async (n, divisor) => {
+test('combinations of n taken k mod a whole number is its exact remainder', () => {
+  fc.assert(
+    fc.property(integer(0, 200), divisorUpToBillion, (n, divisor) => {
       const k = Math.floor(n / 2)
       const expected = binomialOf(n, k) % divisor
-      assert.equal(await numericOf(`combinations(${n}, ${k}) mod ${divisor}`), expected.toString())
+      assert.equal(numericOf(`combinations(${n}, ${k}) mod ${divisor}`), expected.toString())
     }),
     { seed: SEED, numRuns: RUNS },
   )
@@ -214,8 +202,8 @@ test(
   {
     todo: 'the numeric text shows 5 for 5 % 0, while the symbolic result is Indeterminate',
   },
-  async () => {
-    const value = await numericOf('5 % 0')
+  () => {
+    const value = numericOf('5 % 0')
     assert.ok(value === '' || !Number.isFinite(Number(value)), value)
   },
 )
@@ -225,7 +213,7 @@ test(
   {
     todo: 'round with negative places shows no value',
   },
-  async () => {
-    assert.equal(await numericOf('round(12345, -2)'), '12300')
+  () => {
+    assert.equal(numericOf('round(12345, -2)'), '12300')
   },
 )

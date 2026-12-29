@@ -22,8 +22,8 @@ const valueOf = (text: string): number => {
 const agrees = (actual: number, expected: number) =>
   Math.abs(actual - expected) <= RELATIVE_TOLERANCE * Math.abs(expected) + ABSOLUTE_FLOOR
 
-const degreeMode = async (input: string) => (await calculate(input, {}, false, 'deg')).numeric
-const radianMode = async (input: string) => (await calculate(input, {}, false, 'rad')).numeric
+const degreeMode = (input: string) => calculate(input, {}, false, 'deg').numeric
+const radianMode = (input: string) => calculate(input, {}, false, 'rad').numeric
 
 const angle = fc.integer({ min: -720, max: 720 })
 const TRIG = [
@@ -37,23 +37,23 @@ const trig = fc.constantFrom(...TRIG)
 const defined = (name: string, degrees: number) =>
   name !== 'tan' || ((degrees % 180) + 180) % 180 !== 90
 
-test('a trigonometric function of a whole number of degrees is its value in radians', async () => {
-  await fc.assert(
-    fc.asyncProperty(angle, trig, async (degrees, { name, at }) => {
+test('a trigonometric function of a whole number of degrees is its value in radians', () => {
+  fc.assert(
+    fc.property(angle, trig, (degrees, { name, at }) => {
       fc.pre(defined(name, degrees))
-      const shown = valueOf(await degreeMode(`${name}(${degrees})`))
+      const shown = valueOf(degreeMode(`${name}(${degrees})`))
       assert.ok(agrees(shown, at(degrees * DEGREES)), `${name}(${degrees})`)
     }),
     { seed: SEED, numRuns: RUNS },
   )
 })
 
-test('degree mode of a trigonometric call is radian mode of the same call written with deg', async () => {
-  await fc.assert(
-    fc.asyncProperty(angle, trig, async (degrees, { name }) => {
+test('degree mode of a trigonometric call is radian mode of the same call written with deg', () => {
+  fc.assert(
+    fc.property(angle, trig, (degrees, { name }) => {
       fc.pre(defined(name, degrees))
-      const inDegrees = valueOf(await degreeMode(`${name}(${degrees})`))
-      const inRadians = valueOf(await radianMode(`${name}(${degrees} deg)`))
+      const inDegrees = valueOf(degreeMode(`${name}(${degrees})`))
+      const inRadians = valueOf(radianMode(`${name}(${degrees} deg)`))
       assert.ok(agrees(inDegrees, inRadians), `${name}(${degrees})`)
     }),
     { seed: SEED, numRuns: RUNS },
@@ -62,10 +62,10 @@ test('degree mode of a trigonometric call is radian mode of the same call writte
 
 // inverse functions return degrees in degree mode, so the value shown is the radian value times 180/pi
 const unitInterval = fc.integer({ min: -99, max: 99 }).map((hundredths) => hundredths / 100)
-test('an inverse sine in degree mode is its radian value in degrees', async () => {
-  await fc.assert(
-    fc.asyncProperty(unitInterval, async (x) => {
-      const shown = valueOf(await degreeMode(`asin(${x})`))
+test('an inverse sine in degree mode is its radian value in degrees', () => {
+  fc.assert(
+    fc.property(unitInterval, (x) => {
+      const shown = valueOf(degreeMode(`asin(${x})`))
       assert.ok(agrees(shown, Math.asin(x) / DEGREES), `asin(${x})`)
     }),
     { seed: SEED, numRuns: RUNS },
@@ -74,11 +74,11 @@ test('an inverse sine in degree mode is its radian value in degrees', async () =
 
 // sin x = c has the roots asin(c) and 180 - asin(c) in each turn, so the roots mod 360 are those two
 const turned = (degrees: number) => ((degrees % 360) + 360) % 360
-test('solve sin(x) = c in degree mode gives exactly the two roots of each turn', async () => {
-  await fc.assert(
-    fc.asyncProperty(unitInterval, async (c) => {
+test('solve sin(x) = c in degree mode gives exactly the two roots of each turn', () => {
+  fc.assert(
+    fc.property(unitInterval, (c) => {
       fc.pre(Math.abs(c) < 0.99)
-      const { roots } = await calculate(`solve(sin(x) = ${c}, x)`, {}, false, 'deg')
+      const { roots } = calculate(`solve(sin(x) = ${c}, x)`, {}, false, 'deg')
       const principal = Math.asin(c) / DEGREES
       const expected = [turned(principal), turned(180 - principal)].sort((a, b) => a - b)
       const actual = (roots ?? []).map(turned).sort((a, b) => a - b)
@@ -92,20 +92,20 @@ test('solve sin(x) = c in degree mode gives exactly the two roots of each turn',
 })
 
 // the integral of cos over degrees is (180/pi) sin, with the upper end in degrees
-test('the integral of cos from 0 to a whole number of degrees is 180/pi times its sine', async () => {
-  await fc.assert(
-    fc.asyncProperty(angle, async (degrees) => {
-      const shown = valueOf(await degreeMode(`integrate(cos(x), x, 0, ${degrees})`))
+test('the integral of cos from 0 to a whole number of degrees is 180/pi times its sine', () => {
+  fc.assert(
+    fc.property(angle, (degrees) => {
+      const shown = valueOf(degreeMode(`integrate(cos(x), x, 0, ${degrees})`))
       assert.ok(agrees(shown, (180 / Math.PI) * Math.sin(degrees * DEGREES)), `to ${degrees}`)
     }),
     { seed: SEED, numRuns: RUNS },
   )
 })
 
-test('the integral of sin from a to b in degrees is 180/pi times the difference of cosines', async () => {
-  await fc.assert(
-    fc.asyncProperty(angle, angle, async (a, b) => {
-      const shown = valueOf(await degreeMode(`integrate(sin(x), x, ${a}, ${b})`))
+test('the integral of sin from a to b in degrees is 180/pi times the difference of cosines', () => {
+  fc.assert(
+    fc.property(angle, angle, (a, b) => {
+      const shown = valueOf(degreeMode(`integrate(sin(x), x, ${a}, ${b})`))
       const expected = (180 / Math.PI) * (Math.cos(a * DEGREES) - Math.cos(b * DEGREES))
       assert.ok(agrees(shown, expected), `from ${a} to ${b}`)
     }),
@@ -114,8 +114,8 @@ test('the integral of sin from a to b in degrees is 180/pi times the difference 
 })
 
 // the derivative of sin in degrees is (pi/180) cos of the angle in degrees; its shown text calls the radian cosine cos_rad
-test('the derivative of sin in degree mode is pi/180 times the cosine of the angle in degrees', async () => {
-  const { symbolic } = await calculate('diff(sin(x), x)', {}, false, 'deg')
+test('the derivative of sin in degree mode is pi/180 times the cosine of the angle in degrees', () => {
+  const { symbolic } = calculate('diff(sin(x), x)', {}, false, 'deg')
   const radianText = symbolic.replaceAll('cos_rad(', 'cos(')
   fc.assert(
     fc.property(angle, (degrees) => {
