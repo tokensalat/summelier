@@ -558,7 +558,6 @@ test('a result without an Error node is shown as before', () => {
     ['2*(y)*x', '2x * y'],
     ['gcd(x,i)', 'gcd(x, i)'],
     ['round(x, i)', 'round(x, i)'],
-    // rad only: deg leaks, see above
     ['x! + i!', 'factorial(x) + factorial(i)'],
     ['[x%i]', '[x % i]'],
     ['Error(y)', 'Error(y)'],
@@ -577,6 +576,7 @@ test('a result without an Error node is shown as before', () => {
     assert.equal(calculate(input, {}).symbolic, rad, `rad ${input}`)
     assert.equal(calculate(input, {}, false, 'deg').symbolic, deg, `deg ${input}`)
   }
+  // rad only: deg leaks, see above
   assert.equal(calculate('atan2(x, i)', {}).symbolic, 'atan2(x, i)')
   assert.throws(() => calculate('a%i', { a: '3' }), /takes real numbers/)
 })

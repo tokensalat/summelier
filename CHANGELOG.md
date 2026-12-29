@@ -1,3 +1,7 @@
+## A failed step shows what was typed, not Error(...) text (#106)
+
+- When a calculation step fails, such as `_%i`, `x%i` or `2*Sum`, the typed expression is shown instead of internal `Error(...)` text.
+
 ## Compute Engine 0.238.0-sumeral.6: roots of x^4 = -8 and x^12 = -32 (#105)
 
 - The app runs on the `0.238.0-sumeral.6` Compute Engine build from our fork.
