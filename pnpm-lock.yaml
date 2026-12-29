@@ -186,8 +186,8 @@ importers:
   .:
     dependencies:
       '@cortex-js/compute-engine':
-        specifier: https://github.com/tokensalat/compute-engine/releases/download/v0.237.0-sumeral.4/cortex-js-compute-engine-0.237.0-sumeral.4.tgz
-        version: https://github.com/tokensalat/compute-engine/releases/download/v0.237.0-sumeral.4/cortex-js-compute-engine-0.237.0-sumeral.4.tgz
+        specifier: https://github.com/tokensalat/compute-engine/releases/download/v0.238.0-sumeral.6/cortex-js-compute-engine-0.238.0-sumeral.6.tgz
+        version: https://github.com/tokensalat/compute-engine/releases/download/v0.238.0-sumeral.6/cortex-js-compute-engine-0.238.0-sumeral.6.tgz
       katex:
         specifier: ^0.19.1
         version: 0.19.1
@@ -799,9 +799,9 @@ packages:
   '@canvas/image-data@1.1.0':
     resolution: {integrity: sha512-QdObRRjRbcXGmM1tmJ+MrHcaz1MftF2+W7YI+MsphnsCrmtyfS0d5qJbk0MeSbUeyM/jCb0hmnkXPsy026L7dA==}
 
-  '@cortex-js/compute-engine@https://github.com/tokensalat/compute-engine/releases/download/v0.237.0-sumeral.4/cortex-js-compute-engine-0.237.0-sumeral.4.tgz':
-    resolution: {integrity: sha512-s/Byj1KHbrYc1YSFprCpUGpwc2WpbJCp4apJ/MWhv8/6Evpq/vK87W3UIZQtyaaOQkJasRGQff8hTXG6X5g+Bg==, tarball: https://github.com/tokensalat/compute-engine/releases/download/v0.237.0-sumeral.4/cortex-js-compute-engine-0.237.0-sumeral.4.tgz}
-    version: 0.237.0-sumeral.4
+  '@cortex-js/compute-engine@https://github.com/tokensalat/compute-engine/releases/download/v0.238.0-sumeral.6/cortex-js-compute-engine-0.238.0-sumeral.6.tgz':
+    resolution: {integrity: sha512-cd7/qtxEYRjEv5ZAbTrNY54xYyDMWtvOgEKjJfQZ5g8noQn5SRso+I8JoVn9cOGx0YO4MJnAArgAatTB6bZt9Q==, tarball: https://github.com/tokensalat/compute-engine/releases/download/v0.238.0-sumeral.6/cortex-js-compute-engine-0.238.0-sumeral.6.tgz}
+    version: 0.238.0-sumeral.6
     engines: {node: '>=26.13.0', npm: '>=10.5.0'}
     hasBin: true
 
@@ -4219,7 +4219,7 @@ snapshots:
 
   '@canvas/image-data@1.1.0': {}
 
-  '@cortex-js/compute-engine@https://github.com/tokensalat/compute-engine/releases/download/v0.237.0-sumeral.4/cortex-js-compute-engine-0.237.0-sumeral.4.tgz':
+  '@cortex-js/compute-engine@https://github.com/tokensalat/compute-engine/releases/download/v0.238.0-sumeral.6/cortex-js-compute-engine-0.238.0-sumeral.6.tgz':
     dependencies:
       '@arnog/colors': 0.8.2
       complex.js: 2.4.3

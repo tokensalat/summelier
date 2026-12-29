@@ -4,14 +4,14 @@ import { test } from 'node:test'
 import { parseChangelog } from '../src/changelog.ts'
 import { calculate } from '../src/engine.ts'
 
-const VERSION = '0.237.0-sumeral.4'
+const VERSION = '0.238.0-sumeral.6'
 // the build the upgrade entry (#90) shipped with; that entry stays as history
 const UPGRADE_VERSION = '0.237.0-sumeral.1'
 // the build that made both limits answer again (#91, #93); history too
 const LIMITS_VERSION = '0.237.0-sumeral.3'
 const PACKAGE = '@cortex-js/compute-engine'
 const FORK =
-  'https://github.com/tokensalat/compute-engine/releases/download/v0.237.0-sumeral.4/cortex-js-compute-engine-0.237.0-sumeral.4.tgz'
+  'https://github.com/tokensalat/compute-engine/releases/download/v0.238.0-sumeral.6/cortex-js-compute-engine-0.238.0-sumeral.6.tgz'
 
 const read = (path: string): string => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
 
@@ -77,6 +77,18 @@ test('solve gives the single roots 1/8 for x^(-1/3)=2 and 1/32 for 1/x^(1/5)=2',
   assert.equal(calculate('solve(1/x^(1/5)=2,x)', {}).symbolic, 'x = 1/32')
 })
 
+test('solve gives the four distinct roots 2^(1/4)*(+-1 +- i) of x^4=-8', () => {
+  assert.equal(
+    calculate('solve(x^4 = -8, x)', {}).symbolic,
+    'x in {(-(sqrt(2)/2) + sqrt(2)/2 * i) * 2^(3/4), (-(sqrt(2)/2) + -(sqrt(2)/2) * i) * 2^(3/4), (sqrt(2)/2 + sqrt(2)/2 * i) * 2^(3/4), (sqrt(2)/2 + -(sqrt(2)/2) * i) * 2^(3/4)}',
+  )
+})
+
+test('solve gives twelve distinct roots of x^12=-32', () => {
+  const roots = calculate('solve(x^12 = -32, x)', {}).symbolic.slice(0, -1).split('x in {')[1]
+  assert.equal(new Set(roots.split(', ')).size, 12, roots)
+})
+
 test('a rational coefficient beside an unknown function keeps its number form', () => {
   const shown = calculate('foo(x)+log10(x)/3', {})
   assert.equal(shown.symbolic, '1/3 * log(x, 10) + foo(x)')
@@ -125,4 +137,12 @@ test('the changelog says that the two limits answer again, above the upgrade ent
   })
   assert.ok(fix, `no entry above (#90) names ${LIMITS_VERSION} and both limits`)
   assert.ok((fix.pr ?? 0) > 90, `the new entry needs a PR number above 90, got ${fix.pr}`)
+})
+
+test('the changelog says the newest entry (#105) moves to the build that fixes the roots of x^4=-8', () => {
+  const entries = parseChangelog(read('CHANGELOG.md'))
+  const newest = entries[0]
+  assert.equal(newest.pr, 105, `the top entry is #${newest.pr}`)
+  const text = `${newest.title}\n${newest.items.join('\n')}`.replaceAll(' ', '')
+  for (const part of [VERSION, 'solve(x^4=-8,x)', 'x^12=-32']) assert.ok(text.includes(part), part)
 })

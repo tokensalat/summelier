@@ -1,3 +1,9 @@
+## Compute Engine 0.238.0-sumeral.6: roots of x^4 = -8 and x^12 = -32 (#105)
+
+- The app runs on the `0.238.0-sumeral.6` Compute Engine build from our fork.
+- `solve(x^4 = -8, x)` shows four distinct roots, `2^(1/4)` times `1 + i`, `1 - i`, `-1 + i` and `-1 - i`, where it showed the two real roots twice each and no imaginary ones.
+- `solve(x^12 = -32, x)` shows twelve distinct roots, each of which raises to -32, where it showed `1/2^(1/12)` and `-(1/2^(1/12))` twice each, values that are not roots, in place of four roots.
+
 ## Values too large to compare are refused, not called equal
 
 - `9^9^9 = 9^9^8`, `2^2000 = 2^2001`, `200! = 201!` and `exp(1000) = exp(1001)` no longer say `true`: both sides are too large for a number, so they are refused with "too large or infinite to compare" and a hint, the same for `solve` and for units, complex values and matrices such as `2^2000 km = 2^2001 km` and `[2^2000] = [2^2001]`.
