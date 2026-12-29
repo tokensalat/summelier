@@ -484,13 +484,13 @@ function echoText(node: MathNode): string {
 
 /** The input as written, for when math.js has no value to show. Its tex is the text's own grouping. */
 function echo(node: MathNode, inputTex: string, bound: Bound): Result {
+  return { inputTex, numeric: '', ...echoOf(node, bound) }
+}
+
+/** The symbolic text and its LaTeX for the input as written. */
+function echoOf(node: MathNode, bound: Bound) {
   const symbolic = echoText(node)
-  return {
-    inputTex,
-    numeric: '',
-    symbolic,
-    symbolicTex: typeset(parseAt(symbolic), unknownNamesOf(node, bound)).trim(),
-  }
+  return { symbolic, symbolicTex: typeset(parseAt(symbolic), unknownNamesOf(node, bound)).trim() }
 }
 
 /**
@@ -584,6 +584,9 @@ const namesOf = (
 const unknownNamesOf = (node: MathNode, bound: Bound): Names =>
   new Set([...bound, ...unknowns(node)])
 
+/** An Error node Compute Engine writes, as in 2Error(...); a name such as myError(x) is not one. */
+const ERROR_NODE = /(?<![A-Za-z_]\w*)Error\(/
+
 /** The symbolic form Compute Engine gives `node`, with `bound` names kept as plain symbols and unquoted. */
 function symbolicOf(node: MathNode, bound: Bound) {
   const boxed = box(node, bound)
@@ -598,6 +601,8 @@ function symbolicOf(node: MathNode, bound: Bound) {
   })()
   const shown = foldedExpression(simplified)
   const symbolic = symbolicText(shown)
+  // a failed step leaves an Error(...) node, which is never shown: the input as typed is
+  if (ERROR_NODE.test(symbolic)) return echoOf(node, bound)
   const exact = { symbolic, latex: shown.latex, numeric: '' }
   return { symbolic, symbolicTex: symbolicTexOf(exact, unknownNamesOf(node, bound)) }
 }
