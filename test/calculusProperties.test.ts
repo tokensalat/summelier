@@ -49,25 +49,63 @@ const valueOf = (text: string, scope: Record<string, number>): number | undefine
   }
 }
 
+const toleranceOf = (expected: number) => RELATIVE_TOLERANCE * (1 + Math.abs(expected))
+
 const agrees = (actual: number, expected: number) =>
-  Math.abs(actual - expected) <= RELATIVE_TOLERANCE * (1 + Math.abs(expected))
+  Math.abs(actual - expected) <= toleranceOf(expected)
+
+// rounding in the two function values can move the central difference by about eps*|f|/STEP;
+// a point where that exceeds the tolerance cannot show a wrong derivative, so it is not compared
+const roundingNoise = (above: number, below: number) =>
+  (Number.EPSILON * Math.max(Math.abs(above), Math.abs(below))) / STEP
+
+// the first sample point where the derivative disagrees with the central difference, if any
+const derivativeMismatch = (input: string, derivative: string): string | undefined => {
+  for (const x of POINTS) {
+    const above = valueOf(input, { ...SCOPE, x: x + STEP })
+    const below = valueOf(input, { ...SCOPE, x: x - STEP })
+    const got = valueOf(derivative, { ...SCOPE, x })
+    if (above === undefined || below === undefined || got === undefined) continue
+    const slope = (above - below) / (2 * STEP)
+    if (roundingNoise(above, below) > toleranceOf(slope)) continue
+    if (!agrees(got, slope)) return `diff(${input}) = ${derivative} at ${x}`
+  }
+  return undefined
+}
 
 test('diff agrees with a central difference of the expression at sample points', () => {
   fc.assert(
     fc.property(expression, (input) => {
       const result = resultOf(`diff(${input}, x)`)
       if (!result) return
-      for (const x of POINTS) {
-        const above = valueOf(input, { ...SCOPE, x: x + STEP })
-        const below = valueOf(input, { ...SCOPE, x: x - STEP })
-        const got = valueOf(result.symbolic, { ...SCOPE, x })
-        if (above === undefined || below === undefined || got === undefined) continue
-        const slope = (above - below) / (2 * STEP)
-        assert.ok(agrees(got, slope), `diff(${input}) = ${result.symbolic} at ${x}`)
-      }
+      const mismatch = derivativeMismatch(input, result.symbolic)
+      assert.ok(!mismatch, mismatch)
     }),
     { seed: SEED, numRuns: RUNS },
   )
+})
+
+// exp(27) is about 5e11, so the central difference of this expression is rounding noise and no
+// point is compared; the derivative is instead checked against that of the quotient alone
+test('diff of a quotient plus exp(27) matches the derivative of the quotient', () => {
+  const quotient = '(x) / ((x)^2 + 1)'
+  const input = `(${quotient}) + (exp((3)^3))`
+  const result = resultOf(`diff(${input}, x)`)
+  assert.ok(result, 'diff of the quotient plus exp(27) is refused')
+  assert.equal(derivativeMismatch(input, result.symbolic), undefined)
+  const reduced = calculate(`diff(${quotient}, x)`, VARS)
+  for (const x of POINTS) {
+    const got = valueOf(result.symbolic, { ...SCOPE, x })
+    const want = valueOf(reduced.symbolic, { ...SCOPE, x })
+    assert.ok(
+      got !== undefined && want !== undefined && agrees(got, want),
+      `${result.symbolic} at ${x}`,
+    )
+  }
+})
+
+test('a wrong derivative of an ordinary expression is reported as a mismatch', () => {
+  assert.ok(derivativeMismatch('x^2', '2*x + 1'))
 })
 
 test('an indefinite integral differentiates back to its integrand at sample points', () => {
@@ -164,14 +202,8 @@ test('diff of a hyperbolic or reciprocal call agrees with a central difference',
       const input = `${fn}(${inner})`
       const result = resultOf(`diff(${input}, x)`)
       assert.ok(result, `diff(${input}) is refused`)
-      for (const x of POINTS) {
-        const above = valueOf(input, { ...SCOPE, x: x + STEP })
-        const below = valueOf(input, { ...SCOPE, x: x - STEP })
-        const got = valueOf(result.symbolic, { ...SCOPE, x })
-        if (above === undefined || below === undefined || got === undefined) continue
-        const slope = (above - below) / (2 * STEP)
-        assert.ok(agrees(got, slope), `diff(${input}) = ${result.symbolic} at ${x}`)
-      }
+      const mismatch = derivativeMismatch(input, result.symbolic)
+      assert.ok(!mismatch, mismatch)
     }),
     { seed: SEED, numRuns: RUNS },
   )
