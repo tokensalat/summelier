@@ -585,7 +585,7 @@ const unknownNamesOf = (node: MathNode, bound: Bound): Names =>
   new Set([...bound, ...unknowns(node)])
 
 /** An Error node Compute Engine writes, as in 2Error(...); a name such as myError(x) is not one. */
-const ERROR_NODE = /(?<![A-Za-z_]\w*)Error\(/
+const ERROR_NODE = /Error\((?<![A-Za-z_]\d*Error\()/
 
 /** The symbolic form Compute Engine gives `node`, with `bound` names kept as plain symbols and unquoted. */
 function symbolicOf(node: MathNode, bound: Bound) {
